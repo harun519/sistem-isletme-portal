@@ -1,0 +1,93 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getSql } from "@/lib/db";
+import { getSessionUser, hashPassword } from "@/lib/auth";
+
+export const dynamic = "force-dynamic";
+
+export async function GET() {
+  try {
+    const me = await getSessionUser();
+    if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
+    if (me.rol !== "admin") return NextResponse.json({ error: "Yetkisiz erişim." }, { status: 403 });
+
+    const sql = getSql();
+    const rows = await sql`
+      SELECT u.id, u.ad_soyad, u.eposta, u.rol, u.sorumlu_ilce_id,
+             i.ad AS sorumlu_ilce_ad, u.aktif, u.olusturma_tarihi
+      FROM kullanicilar u
+      LEFT JOIN ilceler i ON i.id = u.sorumlu_ilce_id
+      ORDER BY u.rol ASC, u.ad_soyad ASC
+    `;
+    return NextResponse.json({ kullanicilar: rows });
+  } catch (err) {
+    console.error("admin kullanicilar GET error:", err);
+    return NextResponse.json({ error: "Kullanıcılar alınamadı." }, { status: 500 });
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const me = await getSessionUser();
+    if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
+    if (me.rol !== "admin") return NextResponse.json({ error: "Sadece admin kullanıcı ekleyebilir." }, { status: 403 });
+
+    const { ad_soyad, eposta, sifre, rol, sorumlu_ilce_id } = await req.json();
+    if (!ad_soyad || !eposta || !sifre) {
+      return NextResponse.json({ error: "Ad soyad, e-posta ve şifre zorunludur." }, { status: 400 });
+    }
+    if (String(sifre).length < 6) {
+      return NextResponse.json({ error: "Şifre en az 6 karakter olmalıdır." }, { status: 400 });
+    }
+    const sifre_hash = hashPassword(String(sifre));
+    const sql = getSql();
+    const inserted = await sql`
+      INSERT INTO kullanicilar (ad_soyad, eposta, rol, sorumlu_ilce_id, sifre_hash, aktif)
+      VALUES (
+        ${String(ad_soyad).trim()},
+        ${String(eposta).trim().toLowerCase()},
+        ${rol || "operator"},
+        ${sorumlu_ilce_id ? Number(sorumlu_ilce_id) : null},
+        ${sifre_hash},
+        TRUE
+      )
+      RETURNING id
+    `;
+    return NextResponse.json({ ok: true, id: inserted[0].id }, { status: 201 });
+  } catch (err: unknown) {
+    console.error("admin kullanicilar POST error:", err);
+    const msg = err instanceof Error ? err.message : "Kullanıcı eklenemedi.";
+    return NextResponse.json({ error: msg }, { status: 500 });
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  try {
+    const me = await getSessionUser();
+    if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
+    if (me.rol !== "admin") return NextResponse.json({ error: "Sadece admin güncelleme yapabilir." }, { status: 403 });
+
+    const { id, rol, aktif, sorumlu_ilce_id, yeni_sifre } = await req.json();
+    if (!id) return NextResponse.json({ error: "Kullanıcı ID zorunludur." }, { status: 400 });
+
+    const sql = getSql();
+    if (yeni_sifre && String(yeni_sifre).length >= 6) {
+      const sifre_hash = hashPassword(String(yeni_sifre));
+      await sql`
+        UPDATE kullanicilar
+        SET sifre_hash = ${sifre_hash}
+        WHERE id = ${id}
+      `;
+    }
+    await sql`
+      UPDATE kullanicilar
+      SET rol = COALESCE(${rol ?? null}, rol),
+          aktif = COALESCE(${aktif !== undefined ? Boolean(aktif) : null}, aktif),
+          sorumlu_ilce_id = ${sorumlu_ilce_id === "" ? null : sorumlu_ilce_id !== undefined ? Number(sorumlu_ilce_id) : null}
+      WHERE id = ${id}
+    `;
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    console.error("admin kullanicilar PATCH error:", err);
+    return NextResponse.json({ error: "Kullanıcı güncellenemedi." }, { status: 500 });
+  }
+}

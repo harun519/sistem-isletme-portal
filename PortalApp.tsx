@@ -1,0 +1,1336 @@
+"use client";
+
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  Activity,
+  AlertTriangle,
+  Database,
+  LayoutDashboard,
+  Lightbulb,
+  Lock,
+  LogOut,
+  Menu,
+  Plus,
+  RefreshCw,
+  Search,
+  Shield,
+  UserPlus,
+  Users,
+  X,
+  Zap,
+} from "lucide-react";
+
+type Ilce = { id: number; ad: string };
+
+type SessionUser = {
+  id: string;
+  ad_soyad: string;
+  eposta: string;
+  rol: "admin" | "operator" | "izleyici";
+  sorumlu_ilce_id: number | null;
+  sorumlu_ilce_ad: string | null;
+  aktif: boolean;
+};
+
+type AdminUserRow = SessionUser & {
+  olusturma_tarihi: string;
+};
+
+type AydinlatmaRow = {
+  id: number;
+  is_emri_no: string;
+  ilce: string;
+  ilce_id: number;
+  adres: string | null;
+  bekleme_suresi_gun: number;
+  durum: string;
+  aciklama: string | null;
+};
+
+type HucreRow = {
+  id: number;
+  sira_no: number | null;
+  ilce: string;
+  ilce_id: number;
+  trafo_id: string;
+  trafo_adi: string;
+  hucre_tipi: string;
+  durum: string;
+  aciklama: string | null;
+};
+
+type CrmRow = {
+  id: number;
+  talep_no: string;
+  ilce: string;
+  ilce_id: number;
+  mahalle: string | null;
+  trafo_adi: string | null;
+  talep_tarihi: string | null;
+  surec: string;
+  durum: string;
+  aciklama: string | null;
+};
+
+type ActiveView = "genel" | "crm" | "aydinlatma" | "hucreler" | "admin";
+
+const SUREC_SECENEKLERI = [
+  "GÜÇ ARTIŞI",
+  "İLAVE TRAFO",
+  "AG KOL İLAVE",
+  "AG KOL KAPASİTE ARTIŞI",
+  "EMNİYET MESAFESİ",
+];
+
+const AYDINLATMA_DURUMLAR = ["BEKLEMEDE", "EKİP YÖNLENDİRİLDİ", "TAMAMLANDI", "İPTAL"];
+const HUCRE_DURUMLAR = ["ARIZALI", "PARÇA BEKLİYOR", "ONARIMDA", "GİDERİLDİ"];
+const CRM_DURUMLAR = ["AÇIK", "İNCELEMEDE", "ONAYLANDI", "TAMAMLANDI", "İPTAL"];
+
+export default function PortalApp() {
+  const [oturumKontrol, setOturumKontrol] = useState(true);
+  const [kullanici, setKullanici] = useState<SessionUser | null>(null);
+
+  // Login form
+  const [loginEposta, setLoginEposta] = useState("");
+  const [loginSifre, setLoginSifre] = useState("");
+  const [loginHata, setLoginHata] = useState<string | null>(null);
+  const [girisYapiliyor, setGirisYapiliyor] = useState(false);
+
+  const [aktifGorunum, setAktifGorunum] = useState<ActiveView>("genel");
+  const [mobilMenuAcik, setMobilMenuAcik] = useState(false);
+
+  const [ilceler, setIlceler] = useState<Ilce[]>([]);
+  const [aydinlatmalar, setAydinlatmalar] = useState<AydinlatmaRow[]>([]);
+  const [hucreler, setHucreler] = useState<HucreRow[]>([]);
+  const [crmler, setCrmler] = useState<CrmRow[]>([]);
+  const [adminUsers, setAdminUsers] = useState<AdminUserRow[]>([]);
+  const [yukleniyor, setYukleniyor] = useState(false);
+  const [hata, setHata] = useState<string | null>(null);
+
+  const [arama, setArama] = useState("");
+  const [ilceFiltre, setIlceFiltre] = useState("TÜMÜ");
+  const [surecFiltre, setSurecFiltre] = useState("TÜMÜ");
+
+  const [modalAcik, setModalAcik] = useState(false);
+  const [formHata, setFormHata] = useState<string | null>(null);
+  const [kaydediliyor, setKaydediliyor] = useState(false);
+  const [formData, setFormData] = useState<Record<string, string>>({});
+
+  async function oturumuKontrolEt() {
+    setOturumKontrol(true);
+    try {
+      const res = await fetch("/api/auth/me");
+      if (res.ok) {
+        const json = await res.json();
+        setKullanici(json.user);
+      } else {
+        setKullanici(null);
+      }
+    } catch {
+      setKullanici(null);
+    } finally {
+      setOturumKontrol(false);
+    }
+  }
+
+  async function verileriYukle(me: SessionUser) {
+    setYukleniyor(true);
+    setHata(null);
+    try {
+      const reqs = [
+        fetch("/api/ilceler"),
+        fetch("/api/aydinlatma"),
+        fetch("/api/hucreler"),
+        fetch("/api/crm"),
+      ];
+      if (me.rol === "admin") {
+        reqs.push(fetch("/api/admin/kullanicilar"));
+      }
+      const responses = await Promise.all(reqs);
+      if (responses.some((r) => r.status === 401)) {
+        setKullanici(null);
+        return;
+      }
+      const [ilceJson, aydJson, hucJson, crmJson, adminJson] = await Promise.all(
+        responses.map((r) => r.json())
+      );
+      setIlceler(ilceJson.ilceler || []);
+      setAydinlatmalar(aydJson.rows || []);
+      setHucreler(hucJson.rows || []);
+      setCrmler(crmJson.rows || []);
+      if (adminJson?.kullanicilar) {
+        setAdminUsers(adminJson.kullanicilar);
+      }
+    } catch {
+      setHata("Veriler alınırken bağlantı hatası oluştu.");
+    } finally {
+      setYukleniyor(false);
+    }
+  }
+
+  useEffect(() => {
+    oturumuKontrolEt();
+  }, []);
+
+  useEffect(() => {
+    if (kullanici) {
+      verileriYukle(kullanici);
+    }
+  }, [kullanici]);
+
+  async function girisYap(e: React.FormEvent) {
+    e.preventDefault();
+    setGirisYapiliyor(true);
+    setLoginHata(null);
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ eposta: loginEposta, sifre: loginSifre }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json.error || "Giriş başarısız.");
+      }
+      await oturumuKontrolEt();
+    } catch (err: unknown) {
+      setLoginHata(err instanceof Error ? err.message : "Hata oluştu.");
+    } finally {
+      setGirisYapiliyor(false);
+    }
+  }
+
+  async function cikisYap() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    setKullanici(null);
+    setAktifGorunum("genel");
+  }
+
+  // Dashboard metrics per module
+  const crmOzet = useMemo(() => {
+    const guc = crmler.filter((r) => r.surec === "GÜÇ ARTIŞI").length;
+    const ilave = crmler.filter((r) => r.surec === "İLAVE TRAFO").length;
+    const ag = crmler.filter((r) => r.surec.startsWith("AG KOL")).length;
+    const emniyet = crmler.filter((r) => r.surec === "EMNİYET MESAFESİ").length;
+    const ilceSayilari: Record<string, number> = {};
+    crmler.forEach((r) => {
+      ilceSayilari[r.ilce] = (ilceSayilari[r.ilce] || 0) + 1;
+    });
+    const topIlceler = Object.entries(ilceSayilari).sort((a, b) => b[1] - a[1]);
+    return { guc, ilave, ag, emniyet, topIlceler };
+  }, [crmler]);
+
+  const aydOzet = useMemo(() => {
+    const bekleyen = aydinlatmalar.filter((r) => r.durum === "BEKLEMEDE");
+    const list = bekleyen.length > 0 ? bekleyen : aydinlatmalar;
+    const sureler = list.map((r) => Number(r.bekleme_suresi_gun || 0));
+    const ort = sureler.length ? sureler.reduce((a, b) => a + b, 0) / sureler.length : 0;
+    const maks = sureler.length ? Math.max(...sureler) : 0;
+    const ilceMap: Record<string, { adet: number; toplam: number; maks: number }> = {};
+    list.forEach((r) => {
+      const s = Number(r.bekleme_suresi_gun || 0);
+      if (!ilceMap[r.ilce]) ilceMap[r.ilce] = { adet: 0, toplam: 0, maks: 0 };
+      ilceMap[r.ilce].adet += 1;
+      ilceMap[r.ilce].toplam += s;
+      if (s > ilceMap[r.ilce].maks) ilceMap[r.ilce].maks = s;
+    });
+    const ilceSatirlari = Object.entries(ilceMap)
+      .map(([ilce, v]) => ({ ilce, adet: v.adet, ort: v.toplam / v.adet, maks: v.maks }))
+      .sort((a, b) => b.adet - a.adet);
+    return { toplam: aydinlatmalar.length, ort, maks, ilceSayisi: ilceSatirlari.length, ilceSatirlari };
+  }, [aydinlatmalar]);
+
+  const hucreOzet = useMemo(() => {
+    return {
+      toplam: hucreler.length,
+      arizali: hucreler.filter((r) => r.durum === "ARIZALI").length,
+      parca: hucreler.filter((r) => r.durum === "PARÇA BEKLİYOR").length,
+      onarim: hucreler.filter((r) => r.durum === "ONARIMDA").length,
+      giderildi: hucreler.filter((r) => r.durum === "GİDERİLDİ").length,
+    };
+  }, [hucreler]);
+
+  const filtreliCrm = useMemo(() => {
+    const q = arama.trim().toLowerCase();
+    return crmler.filter((r) => {
+      if (ilceFiltre !== "TÜMÜ" && r.ilce !== ilceFiltre) return false;
+      if (surecFiltre !== "TÜMÜ" && r.surec !== surecFiltre) return false;
+      if (!q) return true;
+      return (
+        r.talep_no.toLowerCase().includes(q) ||
+        r.ilce.toLowerCase().includes(q) ||
+        (r.mahalle || "").toLowerCase().includes(q) ||
+        (r.trafo_adi || "").toLowerCase().includes(q)
+      );
+    });
+  }, [crmler, arama, ilceFiltre, surecFiltre]);
+
+  const filtreliAydinlatma = useMemo(() => {
+    const q = arama.trim().toLowerCase();
+    return aydinlatmalar.filter((r) => {
+      if (ilceFiltre !== "TÜMÜ" && r.ilce !== ilceFiltre) return false;
+      if (!q) return true;
+      return (
+        r.is_emri_no.toLowerCase().includes(q) ||
+        r.ilce.toLowerCase().includes(q) ||
+        (r.adres || "").toLowerCase().includes(q)
+      );
+    });
+  }, [aydinlatmalar, arama, ilceFiltre]);
+
+  const filtreliHucreler = useMemo(() => {
+    const q = arama.trim().toLowerCase();
+    return hucreler.filter((r) => {
+      if (ilceFiltre !== "TÜMÜ" && r.ilce !== ilceFiltre) return false;
+      if (!q) return true;
+      return (
+        r.trafo_id.toLowerCase().includes(q) ||
+        r.trafo_adi.toLowerCase().includes(q) ||
+        r.hucre_tipi.toLowerCase().includes(q)
+      );
+    });
+  }, [hucreler, arama, ilceFiltre]);
+
+  async function guncelle(endpoint: string, payload: Record<string, unknown>) {
+    try {
+      const res = await fetch(endpoint, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Güncelleme başarısız");
+      if (kullanici) await verileriYukle(kullanici);
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Güncelleme sırasında hata oluştu.");
+    }
+  }
+
+  async function yeniKayitGonder(e: React.FormEvent) {
+    e.preventDefault();
+    setKaydediliyor(true);
+    setFormHata(null);
+    const endpoint =
+      aktifGorunum === "crm"
+        ? "/api/crm"
+        : aktifGorunum === "aydinlatma"
+        ? "/api/aydinlatma"
+        : aktifGorunum === "hucreler"
+        ? "/api/hucreler"
+        : "/api/admin/kullanicilar";
+
+    try {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(formData),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Kayıt eklenemedi.");
+      setModalAcik(false);
+      setFormData({});
+      if (kullanici) await verileriYukle(kullanici);
+    } catch (err: unknown) {
+      setFormHata(err instanceof Error ? err.message : "Hata oluştu.");
+    } finally {
+      setKaydediliyor(false);
+    }
+  }
+
+  function modalAc(hedef: ActiveView) {
+    setAktifGorunum(hedef);
+    setFormData({
+      ilce_id: kullanici?.sorumlu_ilce_id
+        ? String(kullanici.sorumlu_ilce_id)
+        : ilceler[0]?.id
+        ? String(ilceler[0].id)
+        : "",
+      surec: SUREC_SECENEKLERI[0],
+      rol: "operator",
+      sorumlu_ilce_id: "",
+    });
+    setFormHata(null);
+    setModalAcik(true);
+  }
+
+  function sekmeSec(view: ActiveView) {
+    setAktifGorunum(view);
+    setArama("");
+    setIlceFiltre("TÜMÜ");
+    setSurecFiltre("TÜMÜ");
+    setMobilMenuAcik(false);
+  }
+
+  if (oturumKontrol) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-500 text-sm">
+        Oturum kontrol ediliyor...
+      </div>
+    );
+  }
+
+  if (!kullanici) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-900 px-4">
+        <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-7 space-y-6">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 bg-amber-500 text-slate-950 rounded-xl">
+              <Zap className="w-6 h-6" />
+            </div>
+            <div>
+              <h1 className="text-lg font-bold text-slate-900">SİSTEM İŞLETME PORTALI</h1>
+              <p className="text-xs text-slate-500">Yetkili Kullanıcı Girişi</p>
+            </div>
+          </div>
+
+          {loginHata && (
+            <div className="bg-red-50 border border-red-200 text-red-700 text-xs px-3.5 py-2.5 rounded-lg">
+              {loginHata}
+            </div>
+          )}
+
+          <form onSubmit={girisYap} className="space-y-4">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">E-posta</label>
+              <input
+                type="email"
+                required
+                value={loginEposta}
+                onChange={(e) => setLoginEposta(e.target.value)}
+                placeholder="ornek@sistemisletme.tr"
+                className="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Şifre</label>
+              <input
+                type="password"
+                required
+                value={loginSifre}
+                onChange={(e) => setLoginSifre(e.target.value)}
+                placeholder="••••••••"
+                className="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={girisYapiliyor}
+              className="w-full flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium py-2.5 rounded-lg transition disabled:opacity-50"
+            >
+              <Lock className="w-4 h-4" />
+              {girisYapiliyor ? "Giriş yapılıyor..." : "Giriş Yap"}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  const duzenlemeYetkili = kullanici.rol !== "izleyici";
+
+  const menuOgeleri: {
+    id: ActiveView;
+    label: string;
+    icon: React.ReactNode;
+    badge?: number;
+  }[] = [
+    {
+      id: "genel",
+      label: "Genel Bakış",
+      icon: <LayoutDashboard className="w-4 h-4" />,
+    },
+    {
+      id: "crm",
+      label: "CRM Süreçleri",
+      icon: <Activity className="w-4 h-4" />,
+      badge: crmler.length,
+    },
+    {
+      id: "aydinlatma",
+      label: "Bekleyen Aydınlatmalar",
+      icon: <Lightbulb className="w-4 h-4" />,
+      badge: aydinlatmalar.length,
+    },
+    {
+      id: "hucreler",
+      label: "Arızalı Hücreler",
+      icon: <AlertTriangle className="w-4 h-4" />,
+      badge: hucreler.length,
+    },
+  ];
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
+      {/* Üst Başlık */}
+      <header className="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30">
+        <div className="px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => setMobilMenuAcik(!mobilMenuAcik)}
+              className="lg:hidden p-2 rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700"
+              aria-label="Menü"
+            >
+              {mobilMenuAcik ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+            </button>
+            <div className="p-2 bg-amber-500 text-slate-950 rounded-lg">
+              <Zap className="w-5 h-5" />
+            </div>
+            <div>
+              <h1 className="text-base sm:text-lg font-bold tracking-tight">SİSTEM İŞLETME PORTALI</h1>
+              <p className="text-xs text-slate-400">
+                {kullanici.ad_soyad} •{" "}
+                <span className="uppercase text-amber-300 font-semibold">{kullanici.rol}</span>
+                {kullanici.sorumlu_ilce_ad ? ` (${kullanici.sorumlu_ilce_ad})` : " (Tüm İlçeler)"}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="hidden md:inline-flex items-center gap-1.5 text-xs bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 px-2.5 py-1.5 rounded-full">
+              <Database className="w-3.5 h-3.5" /> Neon Canlı
+            </span>
+
+            {kullanici.rol === "admin" && (
+              <button
+                onClick={() => sekmeSec("admin")}
+                className={`inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border transition ${
+                  aktifGorunum === "admin"
+                    ? "bg-amber-500 text-slate-950 border-amber-400 font-semibold"
+                    : "bg-slate-800 hover:bg-slate-700 text-amber-300 border-slate-700"
+                }`}
+              >
+                <Shield className="w-3.5 h-3.5" />
+                <span>Kullanıcı & Yetkiler ({adminUsers.length})</span>
+              </button>
+            )}
+
+            <button
+              onClick={() => verileriYukle(kullanici)}
+              className="inline-flex items-center gap-1.5 text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg border border-slate-700 transition"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${yukleniyor ? "animate-spin" : ""}`} />
+              <span className="hidden sm:inline">Yenile</span>
+            </button>
+
+            <button
+              onClick={cikisYap}
+              className="inline-flex items-center gap-1.5 text-xs bg-rose-600/20 hover:bg-rose-600/30 text-rose-200 px-3 py-1.5 rounded-lg border border-rose-500/30 transition"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Çıkış</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <div className="flex-1 flex relative">
+        {/* Sol Yan Menü */}
+        <aside
+          className={`${
+            mobilMenuAcik ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
+          } fixed lg:static inset-y-0 left-0 z-20 w-64 bg-white border-r border-slate-200 flex flex-col justify-between transition-transform duration-200 pt-16 lg:pt-4`}
+        >
+          <div className="p-3 space-y-1">
+            <p className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              Operasyon Modülleri
+            </p>
+            {menuOgeleri.map((item) => {
+              const aktif = aktifGorunum === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => sekmeSec(item.id)}
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition ${
+                    aktif
+                      ? "bg-slate-900 text-white shadow-sm"
+                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    {item.icon}
+                    {item.label}
+                  </span>
+                  {item.badge !== undefined && (
+                    <span
+                      className={`text-xs px-2 py-0.5 rounded-full font-semibold ${
+                        aktif ? "bg-amber-500 text-slate-950" : "bg-slate-100 text-slate-600"
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="p-4 border-t border-slate-100">
+            <div className="bg-slate-50 rounded-xl p-3 border border-slate-200/70">
+              <p className="text-xs font-semibold text-slate-700">Modül Kapasitesi</p>
+              <p className="text-[11px] text-slate-500 mt-0.5">3 / 20 modül aktif</p>
+              <div className="w-full h-1.5 bg-slate-200 rounded-full mt-2 overflow-hidden">
+                <div className="h-full bg-amber-500 rounded-full" style={{ width: "15%" }} />
+              </div>
+            </div>
+          </div>
+        </aside>
+
+        {/* Ana İçerik Alanı */}
+        <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto space-y-6 overflow-x-hidden">
+          {hata && (
+            <div className="bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-xl text-sm">
+              {hata}
+            </div>
+          )}
+
+          {/* 1. GENEL BAKIŞ DASHBOARD */}
+          {aktifGorunum === "genel" && (
+            <div className="space-y-6">
+              <div>
+                <h2 className="text-xl font-bold text-slate-900">Genel Operasyon Özeti</h2>
+                <p className="text-sm text-slate-500">
+                  Tüm modüllerin anlık durumu — detay dashboard için kartlara veya sol menüye tıklayın.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <button
+                  onClick={() => sekmeSec("crm")}
+                  className="text-left bg-white border border-slate-200 hover:border-blue-400 rounded-2xl p-5 shadow-sm transition group"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-slate-500 uppercase">CRM Süreçleri</span>
+                    <div className="p-2.5 bg-blue-50 text-blue-600 rounded-xl group-hover:bg-blue-600 group-hover:text-white transition">
+                      <Activity className="w-5 h-5" />
+                    </div>
+                  </div>
+                  <p className="text-3xl font-bold text-slate-900 mt-3">{crmler.length}</p>
+                  <p className="text-xs text-slate-500 mt-2">
+                    Güç Artışı: {crmOzet.guc} • İlave Trafo: {crmOzet.ilave}
+                  </p>
+                </button>
+
+                <button
+                  onClick={() => sekmeSec("aydinlatma")}
+                  className="text-left bg-white border border-slate-200 hover:border-amber-400 rounded-2xl p-5 shadow-sm transition group"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-slate-500 uppercase">Bekleyen Aydınlatmalar</span>
+                    <div className="p-2.5 bg-amber-50 text-amber-600 rounded-xl group-hover:bg-amber-500 group-hover:text-white transition">
+                      <Lightbulb className="w-5 h-5" />
+                    </div>
+                  </div>
+                  <p className="text-3xl font-bold text-slate-900 mt-3">{aydinlatmalar.length}</p>
+                  <p className="text-xs text-slate-500 mt-2">
+                    Ort. Bekleme: {aydOzet.ort.toLocaleString("tr-TR", { maximumFractionDigits: 2 })} gün • Maks:{" "}
+                    {aydOzet.maks.toLocaleString("tr-TR", { maximumFractionDigits: 2 })} gün
+                  </p>
+                </button>
+
+                <button
+                  onClick={() => sekmeSec("hucreler")}
+                  className="text-left bg-white border border-slate-200 hover:border-rose-400 rounded-2xl p-5 shadow-sm transition group"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-slate-500 uppercase">Arızalı Hücreler</span>
+                    <div className="p-2.5 bg-rose-50 text-rose-600 rounded-xl group-hover:bg-rose-600 group-hover:text-white transition">
+                      <AlertTriangle className="w-5 h-5" />
+                    </div>
+                  </div>
+                  <p className="text-3xl font-bold text-slate-900 mt-3">{hucreler.length}</p>
+                  <p className="text-xs text-slate-500 mt-2">
+                    Arızalı: {hucreOzet.arizali} • Onarımda: {hucreOzet.onarim}
+                  </p>
+                </button>
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
+                <h3 className="text-sm font-bold text-slate-900 mb-3">İlçe Bazlı CRM Yoğunluğu</h3>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                  {crmOzet.topIlceler.map(([ilce, adet]) => (
+                    <div key={ilce} className="bg-slate-50 border border-slate-200/70 rounded-xl p-3">
+                      <p className="text-xs font-semibold text-slate-600">{ilce}</p>
+                      <p className="text-xl font-bold text-slate-900 mt-1">{adet}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 2. CRM SÜREÇLERİ DASHBOARD */}
+          {aktifGorunum === "crm" && (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-xl font-bold text-slate-900">CRM Süreçleri Dashboard</h2>
+                  <p className="text-sm text-slate-500">İlave trafo, güç artışı, AG kol ve emniyet mesafesi takibi</p>
+                </div>
+                {duzenlemeYetkili && (
+                  <button
+                    onClick={() => modalAc("crm")}
+                    className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium px-4 py-2.5 rounded-xl transition"
+                  >
+                    <Plus className="w-4 h-4" /> Yeni CRM Kaydı
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+                  <p className="text-xs text-slate-500 font-medium">Toplam Kayıt</p>
+                  <p className="text-2xl font-bold text-slate-900 mt-1">{crmler.length}</p>
+                </div>
+                <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+                  <p className="text-xs text-slate-500 font-medium">Güç Artışı</p>
+                  <p className="text-2xl font-bold text-blue-600 mt-1">{crmOzet.guc}</p>
+                </div>
+                <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+                  <p className="text-xs text-slate-500 font-medium">İlave Trafo</p>
+                  <p className="text-2xl font-bold text-amber-600 mt-1">{crmOzet.ilave}</p>
+                </div>
+                <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+                  <p className="text-xs text-slate-500 font-medium">AG Kol & Emniyet</p>
+                  <p className="text-2xl font-bold text-emerald-600 mt-1">{crmOzet.ag + crmOzet.emniyet}</p>
+                </div>
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+                <div className="p-4 bg-slate-50/70 border-b border-slate-200 flex flex-wrap gap-3">
+                  <div className="relative flex-1 min-w-[220px]">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                    <input
+                      type="text"
+                      value={arama}
+                      onChange={(e) => setArama(e.target.value)}
+                      placeholder="Talep no, mahalle veya trafo ara..."
+                      className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
+                    />
+                  </div>
+                  {!kullanici.sorumlu_ilce_id && (
+                    <select
+                      value={ilceFiltre}
+                      onChange={(e) => setIlceFiltre(e.target.value)}
+                      className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+                    >
+                      <option value="TÜMÜ">Tüm İlçeler</option>
+                      {ilceler.map((i) => (
+                        <option key={i.id} value={i.ad}>
+                          {i.ad}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <select
+                    value={surecFiltre}
+                    onChange={(e) => setSurecFiltre(e.target.value)}
+                    className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+                  >
+                    <option value="TÜMÜ">Tüm Süreçler</option>
+                    {SUREC_SECENEKLERI.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm text-left">
+                    <thead className="bg-slate-100 text-slate-600 text-xs uppercase">
+                      <tr>
+                        <th className="px-4 py-3">Talep No</th>
+                        <th className="px-4 py-3">İlçe</th>
+                        <th className="px-4 py-3">Mahalle</th>
+                        <th className="px-4 py-3">Trafo / Tesis</th>
+                        <th className="px-4 py-3">Tarih</th>
+                        <th className="px-4 py-3">Süreç</th>
+                        <th className="px-4 py-3">Durum</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {filtreliCrm.map((r) => (
+                        <tr key={r.id} className="hover:bg-slate-50">
+                          <td className="px-4 py-2.5 font-semibold bg-amber-100/70 text-slate-900 whitespace-nowrap">
+                            {r.talep_no}
+                          </td>
+                          <td className="px-4 py-2.5 font-medium">{r.ilce}</td>
+                          <td className="px-4 py-2.5 text-slate-600">{r.mahalle || "-"}</td>
+                          <td className="px-4 py-2.5 text-slate-700">{r.trafo_adi || "-"}</td>
+                          <td className="px-4 py-2.5 text-slate-500 whitespace-nowrap">{r.talep_tarihi || "-"}</td>
+                          <td className="px-4 py-2.5">
+                            <select
+                              disabled={!duzenlemeYetkili}
+                              value={r.surec}
+                              onChange={(e) => guncelle("/api/crm", { id: r.id, surec: e.target.value })}
+                              className="text-xs font-medium bg-white border border-slate-300 rounded-md px-2 py-1 disabled:opacity-60"
+                            >
+                              {SUREC_SECENEKLERI.map((s) => (
+                                <option key={s} value={s}>
+                                  {s}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <select
+                              disabled={!duzenlemeYetkili}
+                              value={r.durum}
+                              onChange={(e) => guncelle("/api/crm", { id: r.id, durum: e.target.value })}
+                              className="text-xs font-medium bg-white border border-slate-300 rounded-md px-2 py-1 disabled:opacity-60"
+                            >
+                              {CRM_DURUMLAR.map((d) => (
+                                <option key={d} value={d}>
+                                  {d}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 3. BEKLEYEN AYDINLATMALAR DASHBOARD */}
+          {aktifGorunum === "aydinlatma" && (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-xl font-bold text-slate-900">Bekleyen Aydınlatmalar Dashboard</h2>
+                  <p className="text-sm text-slate-500">Günlük bekleyen aydınlatma iş emirleri ve ilçe bekleme metrikleri</p>
+                </div>
+                {duzenlemeYetkili && (
+                  <button
+                    onClick={() => modalAc("aydinlatma")}
+                    className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium px-4 py-2.5 rounded-xl transition"
+                  >
+                    <Plus className="w-4 h-4" /> Yeni İş Emri Ekle
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+                  <p className="text-xs text-slate-500 font-medium">Toplam İş Emri</p>
+                  <p className="text-2xl font-bold text-slate-900 mt-1">{aydOzet.toplam}</p>
+                </div>
+                <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+                  <p className="text-xs text-slate-500 font-medium">Ortalama Bekleme</p>
+                  <p className="text-2xl font-bold text-amber-600 mt-1">
+                    {aydOzet.ort.toLocaleString("tr-TR", { maximumFractionDigits: 2 })} gün
+                  </p>
+                </div>
+                <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+                  <p className="text-xs text-slate-500 font-medium">Maksimum Bekleme</p>
+                  <p className="text-2xl font-bold text-rose-600 mt-1">
+                    {aydOzet.maks.toLocaleString("tr-TR", { maximumFractionDigits: 2 })} gün
+                  </p>
+                </div>
+                <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+                  <p className="text-xs text-slate-500 font-medium">Kapsanan İlçe</p>
+                  <p className="text-2xl font-bold text-slate-900 mt-1">{aydOzet.ilceSayisi}</p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {aydOzet.ilceSatirlari.map((row) => (
+                  <div key={row.ilce} className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm">
+                    <p className="text-xs font-bold text-slate-700">{row.ilce}</p>
+                    <p className="text-lg font-bold text-slate-900 mt-1">{row.adet} iş emri</p>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Ort: {row.ort.toLocaleString("tr-TR", { maximumFractionDigits: 2 })} • Maks:{" "}
+                      {row.maks.toLocaleString("tr-TR", { maximumFractionDigits: 2 })}
+                    </p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+                <div className="p-4 bg-slate-50/70 border-b border-slate-200 flex flex-wrap gap-3">
+                  <div className="relative flex-1 min-w-[220px]">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                    <input
+                      type="text"
+                      value={arama}
+                      onChange={(e) => setArama(e.target.value)}
+                      placeholder="İş emri no veya mahalle ara..."
+                      className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
+                    />
+                  </div>
+                  {!kullanici.sorumlu_ilce_id && (
+                    <select
+                      value={ilceFiltre}
+                      onChange={(e) => setIlceFiltre(e.target.value)}
+                      className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+                    >
+                      <option value="TÜMÜ">Tüm İlçeler</option>
+                      {ilceler.map((i) => (
+                        <option key={i.id} value={i.ad}>
+                          {i.ad}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm text-left">
+                    <thead className="bg-slate-100 text-slate-600 text-xs uppercase">
+                      <tr>
+                        <th className="px-4 py-3">İş Emri No</th>
+                        <th className="px-4 py-3">İlçe</th>
+                        <th className="px-4 py-3">Mahalle / Köy</th>
+                        <th className="px-4 py-3">Bekleme (Gün)</th>
+                        <th className="px-4 py-3">Durum</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {filtreliAydinlatma.map((r) => (
+                        <tr key={r.id} className="hover:bg-slate-50">
+                          <td className="px-4 py-2.5 font-semibold">{r.is_emri_no}</td>
+                          <td className="px-4 py-2.5 font-medium">{r.ilce}</td>
+                          <td className="px-4 py-2.5 text-slate-600">{r.adres || "-"}</td>
+                          <td className="px-4 py-2.5 font-semibold text-amber-700">
+                            {Number(r.bekleme_suresi_gun).toLocaleString("tr-TR")}
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <select
+                              disabled={!duzenlemeYetkili}
+                              value={r.durum}
+                              onChange={(e) => guncelle("/api/aydinlatma", { id: r.id, durum: e.target.value })}
+                              className="text-xs font-medium bg-white border border-slate-300 rounded-md px-2 py-1 disabled:opacity-60"
+                            >
+                              {AYDINLATMA_DURUMLAR.map((d) => (
+                                <option key={d} value={d}>
+                                  {d}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 4. ARIZALI HÜCRELER DASHBOARD */}
+          {aktifGorunum === "hucreler" && (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-xl font-bold text-slate-900">Arızalı Hücreler Dashboard</h2>
+                  <p className="text-sm text-slate-500">Trafo bazlı arızalı hücre envanteri ve onarım durumu</p>
+                </div>
+                {duzenlemeYetkili && (
+                  <button
+                    onClick={() => modalAc("hucreler")}
+                    className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium px-4 py-2.5 rounded-xl transition"
+                  >
+                    <Plus className="w-4 h-4" /> Yeni Hücre Kaydı
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+                  <p className="text-xs text-slate-500 font-medium">Toplam Kayıt</p>
+                  <p className="text-2xl font-bold text-slate-900 mt-1">{hucreOzet.toplam}</p>
+                </div>
+                <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+                  <p className="text-xs text-slate-500 font-medium">Arızalı</p>
+                  <p className="text-2xl font-bold text-rose-600 mt-1">{hucreOzet.arizali}</p>
+                </div>
+                <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+                  <p className="text-xs text-slate-500 font-medium">Parça Bekliyor / Onarımda</p>
+                  <p className="text-2xl font-bold text-amber-600 mt-1">{hucreOzet.parca + hucreOzet.onarim}</p>
+                </div>
+                <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+                  <p className="text-xs text-slate-500 font-medium">Giderildi</p>
+                  <p className="text-2xl font-bold text-emerald-600 mt-1">{hucreOzet.giderildi}</p>
+                </div>
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+                <div className="p-4 bg-slate-50/70 border-b border-slate-200 flex flex-wrap gap-3">
+                  <div className="relative flex-1 min-w-[220px]">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                    <input
+                      type="text"
+                      value={arama}
+                      onChange={(e) => setArama(e.target.value)}
+                      placeholder="Trafo ID, trafo adı veya hücre tipi ara..."
+                      className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
+                    />
+                  </div>
+                  {!kullanici.sorumlu_ilce_id && (
+                    <select
+                      value={ilceFiltre}
+                      onChange={(e) => setIlceFiltre(e.target.value)}
+                      className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+                    >
+                      <option value="TÜMÜ">Tüm İlçeler</option>
+                      {ilceler.map((i) => (
+                        <option key={i.id} value={i.ad}>
+                          {i.ad}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm text-left">
+                    <thead className="bg-slate-100 text-slate-600 text-xs uppercase">
+                      <tr>
+                        <th className="px-4 py-3">Sıra No</th>
+                        <th className="px-4 py-3">İlçe</th>
+                        <th className="px-4 py-3">Trafo ID</th>
+                        <th className="px-4 py-3">Trafo Adı</th>
+                        <th className="px-4 py-3">Hücre Tipi</th>
+                        <th className="px-4 py-3">Durum</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {filtreliHucreler.map((r) => (
+                        <tr key={r.id} className="hover:bg-slate-50">
+                          <td className="px-4 py-2.5">{r.sira_no ?? r.id}</td>
+                          <td className="px-4 py-2.5 font-medium">{r.ilce}</td>
+                          <td className="px-4 py-2.5 font-semibold">{r.trafo_id}</td>
+                          <td className="px-4 py-2.5">{r.trafo_adi}</td>
+                          <td className="px-4 py-2.5">{r.hucre_tipi}</td>
+                          <td className="px-4 py-2.5">
+                            <select
+                              disabled={!duzenlemeYetkili}
+                              value={r.durum}
+                              onChange={(e) => guncelle("/api/hucreler", { id: r.id, durum: e.target.value })}
+                              className="text-xs font-medium bg-white border border-slate-300 rounded-md px-2 py-1 disabled:opacity-60"
+                            >
+                              {HUCRE_DURUMLAR.map((d) => (
+                                <option key={d} value={d}>
+                                  {d}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                        </tr>
+                      ))}
+                      {filtreliHucreler.length === 0 && (
+                        <tr>
+                          <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
+                            Henüz arızalı hücre kaydı yok. Sağ üstteki &quot;Yeni Hücre Kaydı&quot; butonundan ekleyebilirsiniz.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 5. KULLANICI & YETKİ YÖNETİMİ (Üst menüden açılır) */}
+          {aktifGorunum === "admin" && kullanici.rol === "admin" && (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-xl font-bold text-slate-900">Kullanıcı & Yetki Yönetimi</h2>
+                  <p className="text-sm text-slate-500">12+ ekip üyesini tanımlayın, rol ve ilçe yetkilerini düzenleyin</p>
+                </div>
+                <button
+                  onClick={() => modalAc("admin")}
+                  className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium px-4 py-2.5 rounded-xl transition"
+                >
+                  <UserPlus className="w-4 h-4" /> Yeni Kullanıcı Ekle
+                </button>
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
+                <table className="w-full text-sm text-left">
+                  <thead className="bg-slate-100 text-slate-600 text-xs uppercase">
+                    <tr>
+                      <th className="px-4 py-3">Ad Soyad</th>
+                      <th className="px-4 py-3">E-posta</th>
+                      <th className="px-4 py-3">Rol</th>
+                      <th className="px-4 py-3">Sorumlu İlçe</th>
+                      <th className="px-4 py-3">Durum</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {adminUsers.map((u) => (
+                      <tr key={u.id} className="hover:bg-slate-50">
+                        <td className="px-4 py-2.5 font-semibold flex items-center gap-2">
+                          <Users className="w-4 h-4 text-slate-400" /> {u.ad_soyad}
+                        </td>
+                        <td className="px-4 py-2.5 text-slate-600">{u.eposta}</td>
+                        <td className="px-4 py-2.5">
+                          <select
+                            value={u.rol}
+                            onChange={(e) =>
+                              guncelle("/api/admin/kullanicilar", {
+                                id: u.id,
+                                rol: e.target.value,
+                                sorumlu_ilce_id: u.sorumlu_ilce_id ?? "",
+                              })
+                            }
+                            className="text-xs font-medium bg-white border border-slate-300 rounded-md px-2 py-1"
+                          >
+                            <option value="admin">Admin (Tam Yetki)</option>
+                            <option value="operator">Operatör (Okuma + Yazma)</option>
+                            <option value="izleyici">İzleyici (Sadece Okuma)</option>
+                          </select>
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <select
+                            value={u.sorumlu_ilce_id ?? ""}
+                            onChange={(e) =>
+                              guncelle("/api/admin/kullanicilar", {
+                                id: u.id,
+                                sorumlu_ilce_id: e.target.value,
+                              })
+                            }
+                            className="text-xs font-medium bg-white border border-slate-300 rounded-md px-2 py-1"
+                          >
+                            <option value="">Tüm İlçeler</option>
+                            {ilceler.map((i) => (
+                              <option key={i.id} value={i.id}>
+                                {i.ad}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <button
+                            onClick={() =>
+                              guncelle("/api/admin/kullanicilar", {
+                                id: u.id,
+                                aktif: !u.aktif,
+                                sorumlu_ilce_id: u.sorumlu_ilce_id ?? "",
+                              })
+                            }
+                            className={`text-xs font-semibold px-2.5 py-1 rounded-full ${
+                              u.aktif
+                                ? "bg-emerald-100 text-emerald-800"
+                                : "bg-slate-200 text-slate-600"
+                            }`}
+                          >
+                            {u.aktif ? "Aktif" : "Pasif"}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
+
+      {/* Yeni Kayıt / Yeni Kullanıcı Modal */}
+      {modalAcik && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-5 space-y-4">
+            <h2 className="text-base font-bold text-slate-900">
+              {aktifGorunum === "admin"
+                ? "Yeni Kullanıcı Tanımla"
+                : aktifGorunum === "crm"
+                ? "Yeni CRM Süreci Ekle"
+                : aktifGorunum === "aydinlatma"
+                ? "Yeni Bekleyen Aydınlatma Ekle"
+                : "Yeni Arızalı Hücre Ekle"}
+            </h2>
+            {formHata && <div className="text-xs text-red-700 bg-red-50 p-2.5 rounded-lg">{formHata}</div>}
+            <form onSubmit={yeniKayitGonder} className="space-y-3 text-sm">
+              {aktifGorunum === "admin" ? (
+                <>
+                  <input
+                    required
+                    placeholder="Ad Soyad"
+                    value={formData.ad_soyad || ""}
+                    onChange={(e) => setFormData({ ...formData, ad_soyad: e.target.value })}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                  />
+                  <input
+                    required
+                    type="email"
+                    placeholder="E-posta"
+                    value={formData.eposta || ""}
+                    onChange={(e) => setFormData({ ...formData, eposta: e.target.value })}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                  />
+                  <input
+                    required
+                    type="password"
+                    minLength={6}
+                    placeholder="Geçici Şifre (en az 6 karakter)"
+                    value={formData.sifre || ""}
+                    onChange={(e) => setFormData({ ...formData, sifre: e.target.value })}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                  />
+                  <select
+                    value={formData.rol || "operator"}
+                    onChange={(e) => setFormData({ ...formData, rol: e.target.value })}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                  >
+                    <option value="operator">Operatör (Okuma + Yazma)</option>
+                    <option value="izleyici">İzleyici (Sadece Okuma)</option>
+                    <option value="admin">Admin (Tam Yetki)</option>
+                  </select>
+                  <select
+                    value={formData.sorumlu_ilce_id || ""}
+                    onChange={(e) => setFormData({ ...formData, sorumlu_ilce_id: e.target.value })}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                  >
+                    <option value="">Tüm İlçeler</option>
+                    {ilceler.map((i) => (
+                      <option key={i.id} value={i.id}>
+                        Sadece {i.ad}
+                      </option>
+                    ))}
+                  </select>
+                </>
+              ) : (
+                <>
+                  {!kullanici.sorumlu_ilce_id && (
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">İlçe</label>
+                      <select
+                        required
+                        value={formData.ilce_id || ""}
+                        onChange={(e) => setFormData({ ...formData, ilce_id: e.target.value })}
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                      >
+                        {ilceler.map((i) => (
+                          <option key={i.id} value={i.id}>
+                            {i.ad}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  {aktifGorunum === "crm" && (
+                    <>
+                      <input
+                        required
+                        placeholder="Talep No (örn: 19800999)"
+                        value={formData.talep_no || ""}
+                        onChange={(e) => setFormData({ ...formData, talep_no: e.target.value })}
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                      />
+                      <input
+                        placeholder="Mahalle"
+                        value={formData.mahalle || ""}
+                        onChange={(e) => setFormData({ ...formData, mahalle: e.target.value })}
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                      />
+                      <input
+                        placeholder="Trafo / Tesis"
+                        value={formData.trafo_adi || ""}
+                        onChange={(e) => setFormData({ ...formData, trafo_adi: e.target.value })}
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                      />
+                      <input
+                        type="date"
+                        value={formData.talep_tarihi || ""}
+                        onChange={(e) => setFormData({ ...formData, talep_tarihi: e.target.value })}
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                      />
+                      <select
+                        value={formData.surec || SUREC_SECENEKLERI[0]}
+                        onChange={(e) => setFormData({ ...formData, surec: e.target.value })}
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                      >
+                        {SUREC_SECENEKLERI.map((s) => (
+                          <option key={s} value={s}>
+                            {s}
+                          </option>
+                        ))}
+                      </select>
+                    </>
+                  )}
+
+                  {aktifGorunum === "aydinlatma" && (
+                    <>
+                      <input
+                        required
+                        placeholder="İş Emri No"
+                        value={formData.is_emri_no || ""}
+                        onChange={(e) => setFormData({ ...formData, is_emri_no: e.target.value })}
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                      />
+                      <input
+                        placeholder="Mahalle / Köy"
+                        value={formData.adres || ""}
+                        onChange={(e) => setFormData({ ...formData, adres: e.target.value })}
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                      />
+                      <input
+                        type="number"
+                        step="0.01"
+                        placeholder="Bekleme Süresi (Gün)"
+                        value={formData.bekleme_suresi_gun || ""}
+                        onChange={(e) => setFormData({ ...formData, bekleme_suresi_gun: e.target.value })}
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                      />
+                    </>
+                  )}
+
+                  {aktifGorunum === "hucreler" && (
+                    <>
+                      <input
+                        required
+                        placeholder="Trafo ID"
+                        value={formData.trafo_id || ""}
+                        onChange={(e) => setFormData({ ...formData, trafo_id: e.target.value })}
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                      />
+                      <input
+                        required
+                        placeholder="Trafo Adı"
+                        value={formData.trafo_adi || ""}
+                        onChange={(e) => setFormData({ ...formData, trafo_adi: e.target.value })}
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                      />
+                      <input
+                        required
+                        placeholder="Hücre Tipi"
+                        value={formData.hucre_tipi || ""}
+                        onChange={(e) => setFormData({ ...formData, hucre_tipi: e.target.value })}
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                      />
+                    </>
+                  )}
+                </>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setModalAcik(false)}
+                  className="px-3.5 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg"
+                >
+                  İptal
+                </button>
+                <button
+                  type="submit"
+                  disabled={kaydediliyor}
+                  className="px-4 py-2 text-xs font-medium bg-slate-900 text-white rounded-lg hover:bg-slate-800 disabled:opacity-50"
+                >
+                  {kaydediliyor ? "Kaydediliyor..." : "Kaydet"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
