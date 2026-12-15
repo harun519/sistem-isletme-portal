@@ -91,3 +91,32 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: "Kullanıcı güncellenemedi." }, { status: 500 });
   }
 }
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const me = await getSessionUser();
+    if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
+    if (me.rol !== "admin") return NextResponse.json({ error: "Sadece admin kullanıcı silebilir." }, { status: 403 });
+
+    const { id } = await req.json();
+    if (!id) return NextResponse.json({ error: "Kullanıcı ID zorunludur." }, { status: 400 });
+    if (id === me.id) {
+      return NextResponse.json({ error: "Kendi aktif admin hesabınızı silemezsiniz." }, { status: 400 });
+    }
+
+    const sql = getSql();
+    await sql`UPDATE bekleyen_aydinlatmalar SET olusturan_id = NULL WHERE olusturan_id = ${id}`;
+    await sql`UPDATE bekleyen_aydinlatmalar SET guncelleyen_id = NULL WHERE guncelleyen_id = ${id}`;
+    await sql`UPDATE arizali_hucreler SET olusturan_id = NULL WHERE olusturan_id = ${id}`;
+    await sql`UPDATE arizali_hucreler SET guncelleyen_id = NULL WHERE guncelleyen_id = ${id}`;
+    await sql`UPDATE crm_surecleri SET olusturan_id = NULL WHERE olusturan_id = ${id}`;
+    await sql`UPDATE crm_surecleri SET guncelleyen_id = NULL WHERE guncelleyen_id = ${id}`;
+    await sql`UPDATE islem_loglari SET kullanici_id = NULL WHERE kullanici_id = ${id}`;
+    await sql`DELETE FROM kullanicilar WHERE id = ${id}`;
+
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    console.error("admin kullanicilar DELETE error:", err);
+    return NextResponse.json({ error: "Kullanıcı silinemedi." }, { status: 500 });
+  }
+}
