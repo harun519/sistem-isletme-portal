@@ -1823,6 +1823,13 @@ export default function PortalApp() {
                           <option value="">Seçiniz</option>
                           {a.secenekler.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
                         </select>
+                      ) : ["sira_no", "sira_numarasi", "sira"].includes(a.alan_kodu) ? (
+                        <input
+                          type="text"
+                          disabled
+                          value="Otomatik (sıradaki numara)"
+                          className="w-full border border-slate-200 bg-slate-50 text-slate-500 rounded-lg px-3 py-2 text-xs"
+                        />
                       ) : (
                         <input type={a.alan_tipi} value={ekFormData[a.alan_kodu] || ""} onChange={(e) => setEkFormData({ ...ekFormData, [a.alan_kodu]: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
                       )}

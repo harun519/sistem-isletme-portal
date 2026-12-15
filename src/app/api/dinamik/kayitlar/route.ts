@@ -45,9 +45,35 @@ export async function POST(req: NextRequest) {
     if (!modul_kodu) return NextResponse.json({ error: "Modül kodu zorunludur." }, { status: 400 });
 
     const sql = getSql();
+    const kayitVeri: Record<string, string> = { ...(veriler || {}) };
+
+    // Eğer modülde SIRA NO / SIRA NUMARASI alanı varsa ve boş bırakıldıysa otomatik numaralandır
+    const alanRows = await sql`
+      SELECT alan_kodu
+      FROM dinamik_alanlar
+      WHERE modul_kodu = ${String(modul_kodu)} AND aktif = TRUE
+        AND alan_kodu IN ('sira_no', 'sira_numarasi', 'sira')
+    `;
+    for (const a of alanRows) {
+      const kod = String(a.alan_kodu);
+      if (!kayitVeri[kod] || String(kayitVeri[kod]).trim() === "") {
+        const mevcutlar = await sql`
+          SELECT veriler->>${kod} AS val
+          FROM dinamik_kayitlar
+          WHERE modul_kodu = ${String(modul_kodu)}
+        `;
+        let maks = 0;
+        for (const m of mevcutlar) {
+          const n = Number(String(m.val || "").replace(/[^0-9]/g, ""));
+          if (Number.isFinite(n) && n > maks) maks = n;
+        }
+        kayitVeri[kod] = String(maks + 1);
+      }
+    }
+
     const inserted = await sql`
       INSERT INTO dinamik_kayitlar (modul_kodu, ilce_id, veriler, olusturan_id, guncelleyen_id)
-      VALUES (${String(modul_kodu)}, ${hedefIlce}, ${JSON.stringify(veriler || {})}::jsonb, ${me.id}, ${me.id})
+      VALUES (${String(modul_kodu)}, ${hedefIlce}, ${JSON.stringify(kayitVeri)}::jsonb, ${me.id}, ${me.id})
       RETURNING id
     `;
     return NextResponse.json({ ok: true, id: inserted[0].id }, { status: 201 });
