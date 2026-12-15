@@ -843,18 +843,19 @@ export default function PortalApp() {
             <p className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
               Modüller
             </p>
-            {[
-              { id: "genel", label: "Genel Bakış", icon: <LayoutDashboard className="w-4 h-4 shrink-0" /> },
-              { id: "crm", label: "CRM Süreçleri", icon: <Activity className="w-4 h-4 shrink-0" />, badge: crmler.length },
-              { id: "aydinlatma", label: "Bekleyen Aydınlatmalar", icon: <Lightbulb className="w-4 h-4 shrink-0" />, badge: aydinlatmalar.length },
-              { id: "hucreler", label: "Arızalı Hücreler", icon: <AlertTriangle className="w-4 h-4 shrink-0" />, badge: hucreler.length },
-              ...dinamikModuller.map((m) => ({
-                id: m.modul_kodu,
-                label: m.ad,
-                icon: <Layers className="w-4 h-4 shrink-0" />,
-                badge: undefined as number | undefined,
-              })),
-            ].map((item) => {
+            {(
+              [
+                { id: "genel", label: "Genel Bakış", icon: <LayoutDashboard className="w-4 h-4 shrink-0" /> },
+                { id: "crm", label: "CRM Süreçleri", icon: <Activity className="w-4 h-4 shrink-0" />, badge: crmler.length },
+                { id: "aydinlatma", label: "Bekleyen Aydınlatmalar", icon: <Lightbulb className="w-4 h-4 shrink-0" />, badge: aydinlatmalar.length },
+                { id: "hucreler", label: "Arızalı Hücreler", icon: <AlertTriangle className="w-4 h-4 shrink-0" />, badge: hucreler.length },
+                ...dinamikModuller.map((m) => ({
+                  id: m.modul_kodu,
+                  label: m.ad,
+                  icon: <Layers className="w-4 h-4 shrink-0" />,
+                })),
+              ] as Array<{ id: string; label: string; icon: React.ReactNode; badge?: number }>
+            ).map((item) => {
               const aktif = aktifGorunum === item.id;
               return (
                 <button
