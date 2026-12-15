@@ -1198,7 +1198,7 @@ export default function PortalApp() {
                     <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
                     <input type="text" value={arama} onChange={(e) => setArama(e.target.value)} placeholder="Talep no, mahalle veya trafo ara..." className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-lg" />
                   </div>
-                  {!kullanici.sorumlu_ilce_id && (
+                  {!kullanici.sorumlu_ilce_id && ["crm", "aydinlatma", "hucreler"].includes(aktifGorunum) && (
                     <select value={ilceFiltre} onChange={(e) => setIlceFiltre(e.target.value)} className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg">
                       <option value="TÜMÜ">Tüm İlçeler</option>
                       {ilceler.map((i) => <option key={i.id} value={i.ad}>{i.ad}</option>)}
@@ -1510,60 +1510,65 @@ export default function PortalApp() {
                   </button>
                 )}
               </div>
-              <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
-                <table className="w-full text-sm text-left">
-                  <thead className="bg-slate-100 text-slate-600 text-xs uppercase">
-                    <tr>
-                      <th className="px-4 py-3">ID</th>
-                      <th className="px-4 py-3">İlçe</th>
-                      {modulAlanlari(ozelModulObj.modul_kodu).map((a) => (
-                        <th key={a.alan_kodu} className="px-4 py-3">{a.alan_adi}</th>
-                      ))}
-                      <th className="px-4 py-3 text-right">İşlem</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200">
-                    {filtreliDinamik.map((r) => (
-                      <tr key={r.id} className="hover:bg-slate-50">
-                        <td className="px-4 py-2.5 font-semibold">{r.id}</td>
-                        <td className="px-4 py-2.5 font-medium">{r.ilce || "-"}</td>
-                        {modulAlanlari(ozelModulObj.modul_kodu).map((a) => (
-                          <td key={a.alan_kodu} className="px-4 py-2.5">
-                            {a.alan_tipi === "select" ? (
-                              <select
-                                disabled={!duzenlemeYetkili}
-                                value={r.veriler?.[a.alan_kodu] || ""}
-                                onChange={(e) => guncelle("/api/dinamik/kayitlar", { id: r.id, veriler: { [a.alan_kodu]: e.target.value } })}
-                                className="text-xs bg-white border border-slate-300 rounded-md px-2 py-1"
-                              >
-                                <option value="">Seçiniz</option>
-                                {a.secenekler.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
-                              </select>
-                            ) : (
-                              <span className="text-xs text-slate-700">{r.veriler?.[a.alan_kodu] || "-"}</span>
-                            )}
-                          </td>
-                        ))}
-                        <td className="px-4 py-2.5 text-right whitespace-nowrap">
-                          <button
-                            onClick={() => kayitSil("/api/dinamik/kayitlar", r.id, `#${r.id}`)}
-                            className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:bg-rose-50 px-2.5 py-1 rounded-lg"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" /> Sil
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                    {filtreliDinamik.length === 0 && (
+              {modulAlanlari(ozelModulObj.modul_kodu).length === 0 ? (
+                <div className="bg-white border border-dashed border-slate-300 rounded-xl p-8 text-center text-sm text-slate-500">
+                  Bu modülde henüz sütun tanımlanmadı.{" "}
+                  {kullanici.rol === "admin"
+                    ? "Yönetim Paneli → Modül & Sütun Tasarımcısı üzerinden soldan başlayarak kendi sütunlarınızı ekleyebilirsiniz."
+                    : "Yönetici tarafından sütun tanımlandığında burada görüntülenecektir."}
+                </div>
+              ) : (
+                <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
+                  <table className="w-full text-sm text-left">
+                    <thead className="bg-slate-100 text-slate-600 text-xs uppercase">
                       <tr>
-                        <td colSpan={3 + modulAlanlari(ozelModulObj.modul_kodu).length} className="px-4 py-8 text-center text-slate-400">
-                          Bu modülde henüz kayıt yok.
-                        </td>
+                        {modulAlanlari(ozelModulObj.modul_kodu).map((a) => (
+                          <th key={a.alan_kodu} className="px-4 py-3">{a.alan_adi}</th>
+                        ))}
+                        <th className="px-4 py-3 text-right">İşlem</th>
                       </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {filtreliDinamik.map((r) => (
+                        <tr key={r.id} className="hover:bg-slate-50">
+                          {modulAlanlari(ozelModulObj.modul_kodu).map((a) => (
+                            <td key={a.alan_kodu} className="px-4 py-2.5">
+                              {a.alan_tipi === "select" ? (
+                                <select
+                                  disabled={!duzenlemeYetkili}
+                                  value={r.veriler?.[a.alan_kodu] || ""}
+                                  onChange={(e) => guncelle("/api/dinamik/kayitlar", { id: r.id, veriler: { [a.alan_kodu]: e.target.value } })}
+                                  className="text-xs bg-white border border-slate-300 rounded-md px-2 py-1"
+                                >
+                                  <option value="">Seçiniz</option>
+                                  {a.secenekler.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
+                                </select>
+                              ) : (
+                                <span className="text-xs text-slate-700">{r.veriler?.[a.alan_kodu] || "-"}</span>
+                              )}
+                            </td>
+                          ))}
+                          <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                            <button
+                              onClick={() => kayitSil("/api/dinamik/kayitlar", r.id)}
+                              className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:bg-rose-50 px-2.5 py-1 rounded-lg"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" /> Sil
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                      {filtreliDinamik.length === 0 && (
+                        <tr>
+                          <td colSpan={1 + modulAlanlari(ozelModulObj.modul_kodu).length} className="px-4 py-8 text-center text-slate-400">
+                            Bu modülde henüz kayıt yok.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           )}
 
@@ -1805,6 +1810,11 @@ export default function PortalApp() {
                     </>
                   )}
                   {/* Dinamik ek sütunlar */}
+                  {!["crm", "aydinlatma", "hucreler"].includes(aktifGorunum) && modulAlanlari(aktifGorunum).length === 0 && (
+                    <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3">
+                      Bu modülde henüz sütun tanımlanmamış. Önce Yönetim Paneli → Modül &amp; Sütun Tasarımcısı üzerinden sütun ekleyin.
+                    </p>
+                  )}
                   {modulAlanlari(aktifGorunum).map((a) => (
                     <div key={a.alan_kodu}>
                       <label className="block text-xs font-medium text-slate-600 mb-1">{a.alan_adi}</label>
