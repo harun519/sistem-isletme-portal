@@ -5,6 +5,7 @@ import {
   Activity,
   AlertTriangle,
   Database,
+  FileSpreadsheet,
   FolderPlus,
   KeyRound,
   Layers,
@@ -18,11 +19,13 @@ import {
   Search,
   Shield,
   Trash2,
+  Upload,
   UserPlus,
   Users,
   X,
   Zap,
 } from "lucide-react";
+import { mapAydinlatmaRows, MappedAydinlatmaRow, parseExcelOrCsvFile } from "@/lib/excelParser";
 
 type Ilce = { id: number; ad: string };
 type SecenekRow = { id: number; kategori: string; deger: string; sira: number };
@@ -176,6 +179,14 @@ export default function PortalApp() {
   const [sifreHata, setSifreHata] = useState<string | null>(null);
   const [sifreBasari, setSifreBasari] = useState<string | null>(null);
   const [sifreKaydediliyor, setSifreKaydediliyor] = useState(false);
+
+  const [excelModalAcik, setExcelModalAcik] = useState(false);
+  const [excelDosyaAdi, setExcelDosyaAdi] = useState("");
+  const [excelMod, setExcelMod] = useState<"yenile" | "guncelle">("yenile");
+  const [excelSatirlar, setExcelSatirlar] = useState<MappedAydinlatmaRow[]>([]);
+  const [excelHata, setExcelHata] = useState<string | null>(null);
+  const [excelSonuc, setExcelSonuc] = useState<string | null>(null);
+  const [excelYukleniyor, setExcelYukleniyor] = useState(false);
 
   async function oturumuKontrolEt() {
     setOturumKontrol(true);
@@ -495,6 +506,70 @@ export default function PortalApp() {
     }
   }
 
+  async function kayitSil(endpoint: string, id: number, etiket?: string) {
+    if (!confirm(`${etiket ? `"${etiket}" kaydını` : "Bu kaydı"} silmek istediğinize emin misiniz?`)) return;
+    try {
+      const res = await fetch(endpoint, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Kayıt silinemedi.");
+      if (kullanici) await verileriYukle(kullanici);
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Silme sırasında hata oluştu.");
+    }
+  }
+
+  async function excelDosyaSec(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    setExcelHata(null);
+    setExcelSonuc(null);
+    if (!file) return;
+    setExcelDosyaAdi(file.name);
+    try {
+      const parsed = await parseExcelOrCsvFile(file);
+      const mapped = mapAydinlatmaRows(parsed.rows);
+      if (mapped.length === 0) {
+        setExcelSatirlar([]);
+        setExcelHata("Dosyada geçerli satır bulunamadı. 'İŞ EMRİ NO' ve 'İLÇE' sütunlarının olduğundan emin olun.");
+        return;
+      }
+      setExcelSatirlar(mapped);
+    } catch (err: unknown) {
+      setExcelSatirlar([]);
+      setExcelHata(err instanceof Error ? err.message : "Excel dosyası okunamadı.");
+    }
+  }
+
+  async function excelVeritabaninaAktar() {
+    if (excelSatirlar.length === 0) return;
+    setExcelYukleniyor(true);
+    setExcelHata(null);
+    setExcelSonuc(null);
+    try {
+      const res = await fetch("/api/aydinlatma/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rows: excelSatirlar, mod: excelMod }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Aktarım başarısız.");
+      const uyari = json.hataliIlceler?.length
+        ? ` (Eşleşmeyen ilçeler: ${json.hataliIlceler.join(", ")})`
+        : "";
+      setExcelSonuc(
+        `Aktarım tamamlandı: ${json.eklenen} eklendi, ${json.guncellenen} güncellendi, ${json.silinen} eski kayıt temizlendi, ${json.atlanan} atlandı.${uyari}`
+      );
+      if (kullanici) await verileriYukle(kullanici);
+    } catch (err: unknown) {
+      setExcelHata(err instanceof Error ? err.message : "Aktarım sırasında hata oluştu.");
+    } finally {
+      setExcelYukleniyor(false);
+    }
+  }
+
   async function yeniKayitGonder(e: React.FormEvent) {
     e.preventDefault();
     setKaydediliyor(true);
@@ -676,7 +751,7 @@ export default function PortalApp() {
     );
   }
 
-  const duzenlemeYetkili = kullanici.rol !== "izleyici";
+  const duzenlemeYetkili = true;
   const toplamAktifModul = 3 + dinamikModuller.length;
   const ozelModulObj = dinamikModuller.find((m) => m.modul_kodu === aktifGorunum);
 
@@ -908,6 +983,7 @@ export default function PortalApp() {
                         <th className="px-4 py-3">Süreç</th>
                         <th className="px-4 py-3">Durum</th>
                         {modulAlanlari("crm").map((a) => <th key={a.alan_kodu} className="px-4 py-3">{a.alan_adi}</th>)}
+                        <th className="px-4 py-3 text-right">İşlem</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200">
@@ -945,6 +1021,14 @@ export default function PortalApp() {
                               )}
                             </td>
                           ))}
+                          <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                            <button
+                              onClick={() => kayitSil("/api/crm", r.id, r.talep_no)}
+                              className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:bg-rose-50 px-2.5 py-1 rounded-lg"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" /> Sil
+                            </button>
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -962,9 +1046,23 @@ export default function PortalApp() {
                   <p className="text-sm text-slate-500">Günlük bekleyen aydınlatma iş emirleri ve ilçe bekleme metrikleri</p>
                 </div>
                 {duzenlemeYetkili && (
-                  <button onClick={() => modalAc("aydinlatma")} className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium px-4 py-2.5 rounded-xl">
-                    <Plus className="w-4 h-4" /> Yeni İş Emri Ekle
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      onClick={() => {
+                        setExcelDosyaAdi("");
+                        setExcelSatirlar([]);
+                        setExcelHata(null);
+                        setExcelSonuc(null);
+                        setExcelModalAcik(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium px-4 py-2.5 rounded-xl"
+                    >
+                      <FileSpreadsheet className="w-4 h-4" /> Excel Yükle (.xlsx / .csv)
+                    </button>
+                    <button onClick={() => modalAc("aydinlatma")} className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium px-4 py-2.5 rounded-xl">
+                      <Plus className="w-4 h-4" /> Yeni İş Emri Ekle
+                    </button>
+                  </div>
                 )}
               </div>
               <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
@@ -978,6 +1076,7 @@ export default function PortalApp() {
                         <th className="px-4 py-3">Bekleme (Gün)</th>
                         <th className="px-4 py-3">Durum</th>
                         {modulAlanlari("aydinlatma").map((a) => <th key={a.alan_kodu} className="px-4 py-3">{a.alan_adi}</th>)}
+                        <th className="px-4 py-3 text-right">İşlem</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200">
@@ -1009,6 +1108,14 @@ export default function PortalApp() {
                               )}
                             </td>
                           ))}
+                          <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                            <button
+                              onClick={() => kayitSil("/api/aydinlatma", r.id, r.is_emri_no)}
+                              className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:bg-rose-50 px-2.5 py-1 rounded-lg"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" /> Sil
+                            </button>
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -1043,6 +1150,7 @@ export default function PortalApp() {
                         <th className="px-4 py-3">Hücre Tipi</th>
                         <th className="px-4 py-3">Durum</th>
                         {modulAlanlari("hucreler").map((a) => <th key={a.alan_kodu} className="px-4 py-3">{a.alan_adi}</th>)}
+                        <th className="px-4 py-3 text-right">İşlem</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200">
@@ -1080,11 +1188,19 @@ export default function PortalApp() {
                               )}
                             </td>
                           ))}
+                          <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                            <button
+                              onClick={() => kayitSil("/api/hucreler", r.id, r.trafo_adi)}
+                              className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:bg-rose-50 px-2.5 py-1 rounded-lg"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" /> Sil
+                            </button>
+                          </td>
                         </tr>
                       ))}
                       {filtreliHucreler.length === 0 && (
                         <tr>
-                          <td colSpan={6 + modulAlanlari("hucreler").length} className="px-4 py-8 text-center text-slate-400">
+                          <td colSpan={7 + modulAlanlari("hucreler").length} className="px-4 py-8 text-center text-slate-400">
                             Henüz arızalı hücre kaydı yok.
                           </td>
                         </tr>
@@ -1119,6 +1235,7 @@ export default function PortalApp() {
                       {modulAlanlari(ozelModulObj.modul_kodu).map((a) => (
                         <th key={a.alan_kodu} className="px-4 py-3">{a.alan_adi}</th>
                       ))}
+                      <th className="px-4 py-3 text-right">İşlem</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200">
@@ -1143,11 +1260,19 @@ export default function PortalApp() {
                             )}
                           </td>
                         ))}
+                        <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                          <button
+                            onClick={() => kayitSil("/api/dinamik/kayitlar", r.id, `#${r.id}`)}
+                            className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:bg-rose-50 px-2.5 py-1 rounded-lg"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" /> Sil
+                          </button>
+                        </td>
                       </tr>
                     ))}
                     {filtreliDinamik.length === 0 && (
                       <tr>
-                        <td colSpan={2 + modulAlanlari(ozelModulObj.modul_kodu).length} className="px-4 py-8 text-center text-slate-400">
+                        <td colSpan={3 + modulAlanlari(ozelModulObj.modul_kodu).length} className="px-4 py-8 text-center text-slate-400">
                           Bu modülde henüz kayıt yok.
                         </td>
                       </tr>
@@ -1304,9 +1429,9 @@ export default function PortalApp() {
                           <td className="px-4 py-2.5 text-slate-600">{u.eposta}</td>
                           <td className="px-4 py-2.5">
                             <select value={u.rol} onChange={(e) => guncelle("/api/admin/kullanicilar", { id: u.id, rol: e.target.value, sorumlu_ilce_id: u.sorumlu_ilce_id ?? "" })} className="text-xs font-medium bg-white border border-slate-300 rounded-md px-2 py-1">
-                              <option value="admin">Admin (Tam Yetki)</option>
-                              <option value="operator">Operatör (Okuma + Yazma)</option>
-                              <option value="izleyici">İzleyici (Sadece Okuma)</option>
+                              <option value="admin">Admin (Tam Yetki + Tasarım)</option>
+                              <option value="operator">Kullanıcı (Ekleme / Düzenleme / Silme)</option>
+                              <option value="izleyici">Standart Kullanıcı (Ekleme / Düzenleme / Silme)</option>
                             </select>
                           </td>
                           <td className="px-4 py-2.5">
@@ -1416,6 +1541,122 @@ export default function PortalApp() {
                 <button type="submit" disabled={kaydediliyor} className="px-4 py-2 text-xs font-medium bg-slate-900 text-white rounded-lg">{kaydediliyor ? "Kaydediliyor..." : "Kaydet"}</button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {excelModalAcik && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-xl max-w-2xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 bg-emerald-100 text-emerald-700 rounded-xl">
+                  <FileSpreadsheet className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">Bekleyen Aydınlatmalar — Günlük Excel Yükle</h2>
+                  <p className="text-xs text-slate-500">Excel (.xlsx) veya CSV dosyanızı seçerek günlük listeyi hızlıca güncelleyin.</p>
+                </div>
+              </div>
+              <button onClick={() => setExcelModalAcik(false)} className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="bg-slate-50 border border-dashed border-slate-300 rounded-xl p-4 space-y-2">
+              <label className="block text-xs font-semibold text-slate-700">
+                1. Excel / CSV Dosyasını Seçin (Sütunlar: İŞ EMRİ NO, İLÇE, MAHALLE / KÖY, BEKLEME (GÜN), DURUM)
+              </label>
+              <input
+                type="file"
+                accept=".xlsx,.csv,.txt,.xls"
+                onChange={excelDosyaSec}
+                className="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-slate-900 file:text-white hover:file:bg-slate-800"
+              />
+              {excelDosyaAdi && (
+                <p className="text-xs text-slate-600">Seçilen dosya: <span className="font-semibold">{excelDosyaAdi}</span></p>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-slate-700">2. Güncelleme Yöntemi</label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setExcelMod("yenile")}
+                  className={`text-left p-3 rounded-xl border transition ${
+                    excelMod === "yenile" ? "border-emerald-600 bg-emerald-50 text-emerald-950" : "border-slate-200 bg-white text-slate-700"
+                  }`}
+                >
+                  <p className="font-bold">Günlük Listeyi Yenile (Önerilen)</p>
+                  <p className="text-[11px] opacity-80 mt-0.5">Mevcut Bekleyen Aydınlatmalar listesini temizler ve Excel&apos;deki güncel listeyi yükler.</p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setExcelMod("guncelle")}
+                  className={`text-left p-3 rounded-xl border transition ${
+                    excelMod === "guncelle" ? "border-emerald-600 bg-emerald-50 text-emerald-950" : "border-slate-200 bg-white text-slate-700"
+                  }`}
+                >
+                  <p className="font-bold">Ekle / Güncelle</p>
+                  <p className="text-[11px] opacity-80 mt-0.5">Mevcut kayıtları korur; aynı İş Emri No varsa günceller, yoksa yeni ekler.</p>
+                </button>
+              </div>
+            </div>
+
+            {excelHata && <div className="text-xs text-red-700 bg-red-50 border border-red-200 p-3 rounded-xl">{excelHata}</div>}
+            {excelSonuc && <div className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 p-3 rounded-xl font-medium">{excelSonuc}</div>}
+
+            {excelSatirlar.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-slate-700">
+                  Önizleme ({excelSatirlar.length} geçerli satır okundu — ilk 5 satır):
+                </p>
+                <div className="border border-slate-200 rounded-xl overflow-x-auto">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-slate-100 text-slate-600 uppercase">
+                      <tr>
+                        <th className="px-3 py-2">İş Emri No</th>
+                        <th className="px-3 py-2">İlçe</th>
+                        <th className="px-3 py-2">Mahalle / Köy</th>
+                        <th className="px-3 py-2">Bekleme</th>
+                        <th className="px-3 py-2">Durum</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {excelSatirlar.slice(0, 5).map((r, idx) => (
+                        <tr key={idx}>
+                          <td className="px-3 py-1.5 font-semibold">{r.is_emri_no}</td>
+                          <td className="px-3 py-1.5">{r.ilce}</td>
+                          <td className="px-3 py-1.5">{r.adres || "-"}</td>
+                          <td className="px-3 py-1.5">{r.bekleme_suresi_gun}</td>
+                          <td className="px-3 py-1.5">{r.durum}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setExcelModalAcik(false)}
+                className="px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-xl"
+              >
+                Kapat
+              </button>
+              <button
+                type="button"
+                disabled={excelYukleniyor || excelSatirlar.length === 0}
+                onClick={excelVeritabaninaAktar}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl disabled:opacity-50"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                {excelYukleniyor ? "Aktarılıyor..." : `${excelSatirlar.length} Kaydı Veritabanına Aktar`}
+              </button>
+            </div>
           </div>
         </div>
       )}

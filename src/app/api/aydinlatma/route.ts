@@ -37,7 +37,6 @@ export async function POST(req: NextRequest) {
   try {
     const me = await getSessionUser();
     if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
-    if (me.rol === "izleyici") return NextResponse.json({ error: "İzleyici rolü kayıt ekleyemez." }, { status: 403 });
 
     const body = await req.json();
     const { ek_alanlar: post_ek_alanlar, is_emri_no, ilce_id, adres, bekleme_suresi_gun, durum, aciklama } = body;
@@ -67,21 +66,31 @@ export async function PATCH(req: NextRequest) {
   try {
     const me = await getSessionUser();
     if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
-    if (me.rol === "izleyici") return NextResponse.json({ error: "İzleyici rolü güncelleme yapamaz." }, { status: 403 });
 
     const body = await req.json();
     const { id, ek_alanlar, durum, aciklama } = body;
     if (!id) return NextResponse.json({ error: "Kayıt ID zorunludur." }, { status: 400 });
 
     const sql = getSql();
-    await sql`
-      UPDATE bekleyen_aydinlatmalar
-      SET durum = COALESCE(${durum ?? null}, durum),
-          aciklama = COALESCE(${aciklama ?? null}, aciklama),
-          ek_alanlar = COALESCE(bekleyen_aydinlatmalar.ek_alanlar, '{}'::jsonb) || ${JSON.stringify(ek_alanlar || {})}::jsonb,
-          guncelleyen_id = ${me.id}
-      WHERE id = ${Number(id)}
-    `;
+    if (me.sorumlu_ilce_id) {
+      await sql`
+        UPDATE bekleyen_aydinlatmalar
+        SET durum = COALESCE(${durum ?? null}, durum),
+            aciklama = COALESCE(${aciklama ?? null}, aciklama),
+            ek_alanlar = COALESCE(bekleyen_aydinlatmalar.ek_alanlar, '{}'::jsonb) || ${JSON.stringify(ek_alanlar || {})}::jsonb,
+            guncelleyen_id = ${me.id}
+        WHERE id = ${Number(id)} AND ilce_id = ${me.sorumlu_ilce_id}
+      `;
+    } else {
+      await sql`
+        UPDATE bekleyen_aydinlatmalar
+        SET durum = COALESCE(${durum ?? null}, durum),
+            aciklama = COALESCE(${aciklama ?? null}, aciklama),
+            ek_alanlar = COALESCE(bekleyen_aydinlatmalar.ek_alanlar, '{}'::jsonb) || ${JSON.stringify(ek_alanlar || {})}::jsonb,
+            guncelleyen_id = ${me.id}
+        WHERE id = ${Number(id)}
+      `;
+    }
     await sql`
       INSERT INTO islem_loglari (modul_kodu, kayit_id, kullanici_id, islem_turu, yeni_deger)
       VALUES ('bekleyen_aydinlatmalar', ${Number(id)}, ${me.id}, 'GÜNCELLEME', ${JSON.stringify(body)}::jsonb)
@@ -90,5 +99,32 @@ export async function PATCH(req: NextRequest) {
   } catch (err) {
     console.error("aydinlatma PATCH error:", err);
     return NextResponse.json({ error: "Güncelleme başarısız." }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const me = await getSessionUser();
+    if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
+
+    const { id } = await req.json();
+    if (!id) return NextResponse.json({ error: "Kayıt ID zorunludur." }, { status: 400 });
+
+    const sql = getSql();
+    const deleted = me.sorumlu_ilce_id
+      ? await sql`DELETE FROM bekleyen_aydinlatmalar WHERE id = ${Number(id)} AND ilce_id = ${me.sorumlu_ilce_id} RETURNING id`
+      : await sql`DELETE FROM bekleyen_aydinlatmalar WHERE id = ${Number(id)} RETURNING id`;
+
+    if (deleted.length === 0) {
+      return NextResponse.json({ error: "Kayıt bulunamadı veya yetkiniz yok." }, { status: 404 });
+    }
+    await sql`
+      INSERT INTO islem_loglari (modul_kodu, kayit_id, kullanici_id, islem_turu, yeni_deger)
+      VALUES ('bekleyen_aydinlatmalar', ${Number(id)}, ${me.id}, 'SİLME', '{}'::jsonb)
+    `;
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    console.error("aydinlatma DELETE error:", err);
+    return NextResponse.json({ error: "Kayıt silinemedi." }, { status: 500 });
   }
 }

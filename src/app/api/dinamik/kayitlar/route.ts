@@ -39,7 +39,6 @@ export async function POST(req: NextRequest) {
   try {
     const me = await getSessionUser();
     if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
-    if (me.rol === "izleyici") return NextResponse.json({ error: "İzleyici kayıt ekleyemez." }, { status: 403 });
 
     const { modul_kodu, ilce_id, veriler } = await req.json();
     const hedefIlce = me.sorumlu_ilce_id || (ilce_id ? Number(ilce_id) : null);
@@ -62,22 +61,54 @@ export async function PATCH(req: NextRequest) {
   try {
     const me = await getSessionUser();
     if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
-    if (me.rol === "izleyici") return NextResponse.json({ error: "İzleyici güncelleme yapamaz." }, { status: 403 });
 
     const { id, veriler } = await req.json();
     if (!id) return NextResponse.json({ error: "Kayıt ID zorunludur." }, { status: 400 });
 
     const sql = getSql();
-    await sql`
-      UPDATE dinamik_kayitlar
-      SET veriler = veriler || ${JSON.stringify(veriler || {})}::jsonb,
-          guncelleyen_id = ${me.id},
-          guncelleme_tarihi = NOW()
-      WHERE id = ${Number(id)}
-    `;
+    if (me.sorumlu_ilce_id) {
+      await sql`
+        UPDATE dinamik_kayitlar
+        SET veriler = veriler || ${JSON.stringify(veriler || {})}::jsonb,
+            guncelleyen_id = ${me.id},
+            guncelleme_tarihi = NOW()
+        WHERE id = ${Number(id)} AND ilce_id = ${me.sorumlu_ilce_id}
+      `;
+    } else {
+      await sql`
+        UPDATE dinamik_kayitlar
+        SET veriler = veriler || ${JSON.stringify(veriler || {})}::jsonb,
+            guncelleyen_id = ${me.id},
+            guncelleme_tarihi = NOW()
+        WHERE id = ${Number(id)}
+      `;
+    }
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error("dinamik kayitlar PATCH error:", err);
     return NextResponse.json({ error: "Güncellenemedi." }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const me = await getSessionUser();
+    if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
+
+    const { id } = await req.json();
+    if (!id) return NextResponse.json({ error: "Kayıt ID zorunludur." }, { status: 400 });
+
+    const sql = getSql();
+    const deleted = me.sorumlu_ilce_id
+      ? await sql`DELETE FROM dinamik_kayitlar WHERE id = ${Number(id)} AND ilce_id = ${me.sorumlu_ilce_id} RETURNING id`
+      : await sql`DELETE FROM dinamik_kayitlar WHERE id = ${Number(id)} RETURNING id`;
+
+    if (deleted.length === 0) {
+      return NextResponse.json({ error: "Kayıt bulunamadı veya yetkiniz yok." }, { status: 404 });
+    }
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    console.error("dinamik kayitlar DELETE error:", err);
+    return NextResponse.json({ error: "Kayıt silinemedi." }, { status: 500 });
   }
 }
