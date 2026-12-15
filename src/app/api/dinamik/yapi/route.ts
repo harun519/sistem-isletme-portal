@@ -36,10 +36,26 @@ export async function GET() {
       WHERE aktif = TRUE
       ORDER BY sira ASC, id ASC
     `;
-    return NextResponse.json({ moduller, alanlar });
+    const sayimRows = me.sorumlu_ilce_id
+      ? await sql`
+          SELECT modul_kodu, COUNT(*)::int AS adet
+          FROM dinamik_kayitlar
+          WHERE ilce_id = ${me.sorumlu_ilce_id}
+          GROUP BY modul_kodu
+        `
+      : await sql`
+          SELECT modul_kodu, COUNT(*)::int AS adet
+          FROM dinamik_kayitlar
+          GROUP BY modul_kodu
+        `;
+    const kayitSayilari: Record<string, number> = {};
+    sayimRows.forEach((r) => {
+      kayitSayilari[String(r.modul_kodu)] = Number(r.adet || 0);
+    });
+    return NextResponse.json({ moduller, alanlar, kayitSayilari });
   } catch (err) {
     console.error("dinamik yapi GET error:", err);
-    return NextResponse.json({ moduller: [], alanlar: [] });
+    return NextResponse.json({ moduller: [], alanlar: [], kayitSayilari: {} });
   }
 }
 

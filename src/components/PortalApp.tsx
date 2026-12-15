@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   Activity,
   AlertTriangle,
+  ArrowRight,
   Database,
   Eye,
   EyeOff,
@@ -153,6 +154,8 @@ export default function PortalApp() {
   const [dinamikModuller, setDinamikModuller] = useState<DinamikModul[]>([]);
   const [dinamikAlanlar, setDinamikAlanlar] = useState<DinamikAlan[]>([]);
   const [dinamikKayitlar, setDinamikKayitlar] = useState<DinamikKayit[]>([]);
+  const [dinamikKayitSayilari, setDinamikKayitSayilari] = useState<Record<string, number>>({});
+  const [modulArama, setModulArama] = useState("");
 
   const [adminAltSekme, setAdminAltSekme] = useState<"kullanicilar" | "listeler" | "tasarimci">("kullanicilar");
   const [seciliKategori, setSeciliKategori] = useState("HUCRE_TIPI");
@@ -249,6 +252,7 @@ export default function PortalApp() {
       setSecenekler(secJson?.secenekler || []);
       setDinamikModuller(yapiJson?.moduller || []);
       setDinamikAlanlar(yapiJson?.alanlar || []);
+      setDinamikKayitSayilari(yapiJson?.kayitSayilari || {});
       if (adminJson?.kullanicilar) {
         setAdminUsers(adminJson.kullanicilar);
       }
@@ -443,6 +447,27 @@ export default function PortalApp() {
       giderildi: hucreler.filter((r) => r.durum === "GİDERİLDİ").length,
     };
   }, [hucreler]);
+
+  const toplamDinamikKayit = useMemo(
+    () => Object.values(dinamikKayitSayilari).reduce((acc, v) => acc + Number(v || 0), 0),
+    [dinamikKayitSayilari]
+  );
+
+  const ilceYogunluk = useMemo(() => {
+    const map: Record<string, { crm: number; ayd: number; huc: number; toplam: number }> = {};
+    const add = (ilce: string, key: "crm" | "ayd" | "huc") => {
+      if (!ilce) return;
+      if (!map[ilce]) map[ilce] = { crm: 0, ayd: 0, huc: 0, toplam: 0 };
+      map[ilce][key] += 1;
+      map[ilce].toplam += 1;
+    };
+    crmler.forEach((r) => add(r.ilce, "crm"));
+    aydinlatmalar.forEach((r) => add(r.ilce, "ayd"));
+    hucreler.forEach((r) => add(r.ilce, "huc"));
+    return Object.entries(map)
+      .map(([ilce, v]) => ({ ilce, ...v }))
+      .sort((a, b) => b.toplam - a.toplam);
+  }, [crmler, aydinlatmalar, hucreler]);
 
   const filtreliCrm = useMemo(() => {
     const q = arama.trim().toLowerCase();
@@ -923,6 +948,7 @@ export default function PortalApp() {
                   id: m.modul_kodu,
                   label: m.ad.toLocaleUpperCase("tr-TR"),
                   icon: <Layers className="w-4 h-4 shrink-0" />,
+                  badge: dinamikKayitSayilari[m.modul_kodu] ?? 0,
                 })),
               ] as Array<{ id: string; label: string; icon: React.ReactNode; badge?: number }>
             ).map((item) => {
@@ -965,35 +991,232 @@ export default function PortalApp() {
 
           {aktifGorunum === "genel" && (
             <div className="space-y-6">
-              <div>
-                <h2 className="text-xl font-bold text-slate-900">Genel Operasyon Özeti</h2>
-                <p className="text-sm text-slate-500">Tüm modüllerin anlık durumu — detay dashboard için kartlara veya sol menüye tıklayın.</p>
+              {/* Üst Özet Şeridi */}
+              <div className="bg-gradient-to-r from-slate-900 via-slate-900 to-slate-800 text-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-800">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <h2 className="text-xl font-bold tracking-tight">Genel Operasyon Özeti</h2>
+                    <p className="text-xs sm:text-sm text-slate-300 mt-1">
+                      Tüm aktif modüllerin canlı durumu — hızlı erişim için modül kartlarına tıklayın.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 text-xs">
+                    <span className="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 font-medium">
+                      Kapsam: {kullanici.sorumlu_ilce_ad || "Tüm İlçeler"}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-5">
+                  <div className="bg-slate-800/70 border border-slate-700/70 rounded-xl p-3.5">
+                    <p className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Aktif Modül</p>
+                    <p className="text-2xl font-bold text-white mt-1">
+                      {toplamAktifModul} <span className="text-xs font-normal text-slate-400">/ 20</span>
+                    </p>
+                    <div className="w-full h-1.5 bg-slate-700 rounded-full mt-2 overflow-hidden">
+                      <div className="h-full bg-amber-400 rounded-full" style={{ width: `${Math.min(100, (toplamAktifModul / 20) * 100)}%` }} />
+                    </div>
+                  </div>
+                  <div className="bg-slate-800/70 border border-slate-700/70 rounded-xl p-3.5">
+                    <p className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Toplam Kayıt</p>
+                    <p className="text-2xl font-bold text-white mt-1">
+                      {crmler.length + aydinlatmalar.length + hucreler.length + toplamDinamikKayit}
+                    </p>
+                    <p className="text-[11px] text-slate-400 mt-1">Tüm modüller toplamı</p>
+                  </div>
+                  <div className="bg-slate-800/70 border border-slate-700/70 rounded-xl p-3.5">
+                    <p className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Maks. Aydınlatma Bekleme</p>
+                    <p className="text-2xl font-bold text-amber-400 mt-1">
+                      {aydOzet.maks.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} <span className="text-xs font-normal text-slate-300">gün</span>
+                    </p>
+                    <p className="text-[11px] text-slate-400 mt-1">Ort: {aydOzet.ort.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} gün</p>
+                  </div>
+                  <div className="bg-slate-800/70 border border-slate-700/70 rounded-xl p-3.5">
+                    <p className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Arızalı Hücre</p>
+                    <p className="text-2xl font-bold text-rose-400 mt-1">{hucreOzet.arizali}</p>
+                    <p className="text-[11px] text-slate-400 mt-1">Onarımda: {hucreOzet.onarim} • Parça: {hucreOzet.parca}</p>
+                  </div>
+                </div>
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <button onClick={() => sekmeSec("crm")} className="text-left bg-white border border-slate-200 hover:border-blue-400 rounded-2xl p-5 shadow-sm transition">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-500 uppercase">CRM Süreçleri</span>
-                    <div className="p-2.5 bg-blue-50 text-blue-600 rounded-xl"><Activity className="w-5 h-5" /></div>
+
+              {/* Modül Kartları Izgarası (20+ modüle ölçeklenebilir) */}
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h3 className="text-sm font-bold uppercase tracking-wider text-slate-700">
+                    Tüm Modüller ({toplamAktifModul})
+                  </h3>
+                  <div className="relative w-full sm:w-64">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                    <input
+                      type="text"
+                      value={modulArama}
+                      onChange={(e) => setModulArama(e.target.value)}
+                      placeholder="Modül ara..."
+                      className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-900"
+                    />
                   </div>
-                  <p className="text-3xl font-bold text-slate-900 mt-3">{crmler.length}</p>
-                  <p className="text-xs text-slate-500 mt-2">Güç Artışı: {crmOzet.guc} • İlave Trafo: {crmOzet.ilave}</p>
-                </button>
-                <button onClick={() => sekmeSec("aydinlatma")} className="text-left bg-white border border-slate-200 hover:border-amber-400 rounded-2xl p-5 shadow-sm transition">
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                  {(
+                    [
+                      {
+                        id: "crm",
+                        ad: "CRM SÜREÇLERİ",
+                        adet: crmler.length,
+                        ozet: `Güç Artışı: ${crmOzet.guc} • İlave Trafo: ${crmOzet.ilave}`,
+                        renk: "border-t-blue-500 hover:border-blue-400",
+                        ikonBg: "bg-blue-50 text-blue-600",
+                        ikon: <Activity className="w-4 h-4" />,
+                      },
+                      {
+                        id: "aydinlatma",
+                        ad: "BEKLEYEN AYDINLATMALAR",
+                        adet: aydinlatmalar.length,
+                        ozet: `Ort: ${aydOzet.ort.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} gün • Maks: ${aydOzet.maks.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} gün`,
+                        renk: "border-t-amber-500 hover:border-amber-400",
+                        ikonBg: "bg-amber-50 text-amber-600",
+                        ikon: <Lightbulb className="w-4 h-4" />,
+                      },
+                      {
+                        id: "hucreler",
+                        ad: "ARIZALI HÜCRELER",
+                        adet: hucreler.length,
+                        ozet: `Arızalı: ${hucreOzet.arizali} • Onarımda: ${hucreOzet.onarim}`,
+                        renk: "border-t-rose-500 hover:border-rose-400",
+                        ikonBg: "bg-rose-50 text-rose-600",
+                        ikon: <AlertTriangle className="w-4 h-4" />,
+                      },
+                      ...dinamikModuller.map((m) => ({
+                        id: m.modul_kodu,
+                        ad: m.ad.toLocaleUpperCase("tr-TR"),
+                        adet: dinamikKayitSayilari[m.modul_kodu] ?? 0,
+                        ozet: m.aciklama || `${modulAlanlari(m.modul_kodu).length} özel sütun`,
+                        renk: "border-t-emerald-500 hover:border-emerald-400",
+                        ikonBg: "bg-emerald-50 text-emerald-600",
+                        ikon: <Layers className="w-4 h-4" />,
+                      })),
+                    ] as Array<{
+                      id: string;
+                      ad: string;
+                      adet: number;
+                      ozet: string;
+                      renk: string;
+                      ikonBg: string;
+                      ikon: React.ReactNode;
+                    }>
+                  )
+                    .filter((m) => !modulArama.trim() || m.ad.toLocaleLowerCase("tr-TR").includes(modulArama.trim().toLocaleLowerCase("tr-TR")))
+                    .map((m) => (
+                      <button
+                        key={m.id}
+                        onClick={() => sekmeSec(m.id)}
+                        className={`group text-left bg-white border border-slate-200 border-t-4 ${m.renk} rounded-2xl p-4 shadow-sm hover:shadow-md transition flex flex-col justify-between`}
+                      >
+                        <div>
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="text-xs font-bold text-slate-700 leading-snug line-clamp-2">{m.ad}</span>
+                            <div className={`p-2 rounded-xl shrink-0 ${m.ikonBg}`}>{m.ikon}</div>
+                          </div>
+                          <p className="text-3xl font-extrabold text-slate-900 mt-3">{m.adet}</p>
+                        </div>
+                        <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                          <span className="text-[11px] text-slate-500 truncate">{m.ozet}</span>
+                          <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-900 group-hover:translate-x-0.5 transition shrink-0" />
+                        </div>
+                      </button>
+                    ))}
+
+                  {kullanici.rol === "admin" && toplamAktifModul < 20 && !modulArama.trim() && (
+                    <button
+                      onClick={() => {
+                        setAdminAltSekme("tasarimci");
+                        sekmeSec("admin");
+                      }}
+                      className="text-left bg-slate-50/70 hover:bg-amber-50/60 border-2 border-dashed border-slate-300 hover:border-amber-400 rounded-2xl p-4 transition flex flex-col items-center justify-center text-center min-h-[140px]"
+                    >
+                      <div className="p-2.5 rounded-xl bg-white border border-slate-200 text-amber-600 shadow-sm mb-2">
+                        <FolderPlus className="w-5 h-5" />
+                      </div>
+                      <span className="text-xs font-bold text-slate-800">+ Yeni Modül Ekle</span>
+                      <span className="text-[11px] text-slate-500 mt-0.5">{20 - toplamAktifModul} modül kapasitesi kaldı</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Alt Analitik Özet (İlçe Yoğunluğu & Dağılım) */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-500 uppercase">Bekleyen Aydınlatmalar</span>
-                    <div className="p-2.5 bg-amber-50 text-amber-600 rounded-xl"><Lightbulb className="w-5 h-5" /></div>
+                    <h3 className="text-sm font-bold text-slate-900">İlçe Bazlı Operasyon Yoğunluğu</h3>
+                    <span className="text-[11px] text-slate-400">CRM + Aydınlatma + Hücre</span>
                   </div>
-                  <p className="text-3xl font-bold text-slate-900 mt-3">{aydinlatmalar.length}</p>
-                  <p className="text-xs text-slate-500 mt-2">Ort: {aydOzet.ort.toLocaleString("tr-TR", { maximumFractionDigits: 2 })} gün • Maks: {aydOzet.maks.toLocaleString("tr-TR", { maximumFractionDigits: 2 })} gün</p>
-                </button>
-                <button onClick={() => sekmeSec("hucreler")} className="text-left bg-white border border-slate-200 hover:border-rose-400 rounded-2xl p-5 shadow-sm transition">
+                  <div className="space-y-2.5">
+                    {ilceYogunluk.slice(0, 6).map((row) => {
+                      const maks = ilceYogunluk[0]?.toplam || 1;
+                      const pct = Math.max(6, Math.round((row.toplam / maks) * 100));
+                      return (
+                        <div key={row.ilce} className="space-y-1">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-semibold text-slate-700">{row.ilce}</span>
+                            <span className="text-slate-500">
+                              <strong className="text-slate-900">{row.toplam}</strong> kayıt
+                              <span className="text-[11px] text-slate-400 ml-1.5">
+                                ({row.crm} CRM • {row.ayd} Ayd. • {row.huc} Hc.)
+                              </span>
+                            </span>
+                          </div>
+                          <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                            <div className="h-full bg-slate-900 rounded-full" style={{ width: `${pct}%` }} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {ilceYogunluk.length === 0 && (
+                      <p className="text-xs text-slate-400 py-4 text-center">Henüz ilçe kaydı bulunmuyor.</p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-500 uppercase">Arızalı Hücreler</span>
-                    <div className="p-2.5 bg-rose-50 text-rose-600 rounded-xl"><AlertTriangle className="w-5 h-5" /></div>
+                    <h3 className="text-sm font-bold text-slate-900">Süreç &amp; Bekleme Özeti</h3>
+                    <span className="text-[11px] text-slate-400">Anlık Dağılım</span>
                   </div>
-                  <p className="text-3xl font-bold text-slate-900 mt-3">{hucreler.length}</p>
-                  <p className="text-xs text-slate-500 mt-2">Arızalı: {hucreOzet.arizali} • Onarımda: {hucreOzet.onarim}</p>
-                </button>
+                  <div className="grid grid-cols-2 gap-2.5 text-xs">
+                    <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-100">
+                      <p className="text-slate-500">Güç Artışı</p>
+                      <p className="text-lg font-bold text-blue-700 mt-0.5">{crmOzet.guc}</p>
+                    </div>
+                    <div className="p-3 rounded-xl bg-indigo-50/70 border border-indigo-100">
+                      <p className="text-slate-500">İlave Trafo</p>
+                      <p className="text-lg font-bold text-indigo-700 mt-0.5">{crmOzet.ilave}</p>
+                    </div>
+                    <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-100">
+                      <p className="text-slate-500">AG Kol</p>
+                      <p className="text-lg font-bold text-amber-700 mt-0.5">{crmOzet.ag}</p>
+                    </div>
+                    <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-100">
+                      <p className="text-slate-500">Emniyet Mesafesi</p>
+                      <p className="text-lg font-bold text-emerald-700 mt-0.5">{crmOzet.emniyet}</p>
+                    </div>
+                  </div>
+                  {aydOzet.ilceSatirlari.length > 0 && (
+                    <div className="pt-2 border-t border-slate-100">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">
+                        Aydınlatma Bekleyen İlk İlçeler
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {aydOzet.ilceSatirlari.slice(0, 5).map((i) => (
+                          <span key={i.ilce} className="text-[11px] bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg font-medium">
+                            {i.ilce}: <strong>{i.adet}</strong> ({i.maks.toLocaleString("tr-TR", { maximumFractionDigits: 0 })}g)
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           )}
