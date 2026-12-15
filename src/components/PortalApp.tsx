@@ -1531,23 +1531,27 @@ export default function PortalApp() {
                     <tbody className="divide-y divide-slate-200">
                       {filtreliDinamik.map((r) => (
                         <tr key={r.id} className="hover:bg-slate-50">
-                          {modulAlanlari(ozelModulObj.modul_kodu).map((a) => (
-                            <td key={a.alan_kodu} className="px-4 py-2.5">
-                              {a.alan_tipi === "select" ? (
-                                <select
-                                  disabled={!duzenlemeYetkili}
-                                  value={r.veriler?.[a.alan_kodu] || ""}
-                                  onChange={(e) => guncelle("/api/dinamik/kayitlar", { id: r.id, veriler: { [a.alan_kodu]: e.target.value } })}
-                                  className="text-xs bg-white border border-slate-300 rounded-md px-2 py-1"
-                                >
-                                  <option value="">Seçiniz</option>
-                                  {a.secenekler.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
-                                </select>
-                              ) : (
-                                <span className="text-xs text-slate-700">{r.veriler?.[a.alan_kodu] || "-"}</span>
-                              )}
-                            </td>
-                          ))}
+                          {modulAlanlari(ozelModulObj.modul_kodu).map((a) => {
+                            const isIlce = ["ilce", "ilce_adi"].includes(a.alan_kodu);
+                            const secenekListesi = isIlce && a.secenekler.length === 0 ? ilceler.map((i) => i.ad) : a.secenekler;
+                            return (
+                              <td key={a.alan_kodu} className="px-4 py-2.5">
+                                {a.alan_tipi === "select" || isIlce ? (
+                                  <select
+                                    disabled={!duzenlemeYetkili}
+                                    value={r.veriler?.[a.alan_kodu] || ""}
+                                    onChange={(e) => guncelle("/api/dinamik/kayitlar", { id: r.id, veriler: { [a.alan_kodu]: e.target.value } })}
+                                    className="text-xs bg-white border border-slate-300 rounded-md px-2 py-1"
+                                  >
+                                    <option value="">Seçiniz</option>
+                                    {secenekListesi.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
+                                  </select>
+                                ) : (
+                                  <span className="text-xs text-slate-700">{r.veriler?.[a.alan_kodu] || "-"}</span>
+                                )}
+                              </td>
+                            );
+                          })}
                           <td className="px-4 py-2.5 text-right whitespace-nowrap">
                             <button
                               onClick={() => kayitSil("/api/dinamik/kayitlar", r.id)}
@@ -1815,26 +1819,34 @@ export default function PortalApp() {
                       Bu modülde henüz sütun tanımlanmamış. Önce Yönetim Paneli → Modül &amp; Sütun Tasarımcısı üzerinden sütun ekleyin.
                     </p>
                   )}
-                  {modulAlanlari(aktifGorunum).map((a) => (
-                    <div key={a.alan_kodu}>
-                      <label className="block text-xs font-medium text-slate-600 mb-1">{a.alan_adi}</label>
-                      {a.alan_tipi === "select" ? (
-                        <select value={ekFormData[a.alan_kodu] || ""} onChange={(e) => setEkFormData({ ...ekFormData, [a.alan_kodu]: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">
-                          <option value="">Seçiniz</option>
-                          {a.secenekler.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
-                        </select>
-                      ) : ["sira_no", "sira_numarasi", "sira"].includes(a.alan_kodu) ? (
-                        <input
-                          type="text"
-                          disabled
-                          value="Otomatik (sıradaki numara)"
-                          className="w-full border border-slate-200 bg-slate-50 text-slate-500 rounded-lg px-3 py-2 text-xs"
-                        />
-                      ) : (
-                        <input type={a.alan_tipi} value={ekFormData[a.alan_kodu] || ""} onChange={(e) => setEkFormData({ ...ekFormData, [a.alan_kodu]: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
-                      )}
-                    </div>
-                  ))}
+                  {modulAlanlari(aktifGorunum).map((a) => {
+                    const isIlce = ["ilce", "ilce_adi"].includes(a.alan_kodu);
+                    const secenekListesi = isIlce && a.secenekler.length === 0 ? ilceler.map((i) => i.ad) : a.secenekler;
+                    return (
+                      <div key={a.alan_kodu}>
+                        <label className="block text-xs font-medium text-slate-600 mb-1">{a.alan_adi}</label>
+                        {a.alan_tipi === "select" || isIlce ? (
+                          <select
+                            value={ekFormData[a.alan_kodu] || (isIlce && kullanici.sorumlu_ilce_ad ? kullanici.sorumlu_ilce_ad : "")}
+                            onChange={(e) => setEkFormData({ ...ekFormData, [a.alan_kodu]: e.target.value })}
+                            className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                          >
+                            <option value="">Seçiniz</option>
+                            {secenekListesi.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
+                          </select>
+                        ) : ["sira_no", "sira_numarasi", "sira"].includes(a.alan_kodu) ? (
+                          <input
+                            type="text"
+                            disabled
+                            value="Otomatik (sıradaki numara)"
+                            className="w-full border border-slate-200 bg-slate-50 text-slate-500 rounded-lg px-3 py-2 text-xs"
+                          />
+                        ) : (
+                          <input type={a.alan_tipi} value={ekFormData[a.alan_kodu] || ""} onChange={(e) => setEkFormData({ ...ekFormData, [a.alan_kodu]: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                        )}
+                      </div>
+                    );
+                  })}
                 </>
               )}
               <div className="flex justify-end gap-2 pt-2">
