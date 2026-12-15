@@ -837,59 +837,45 @@ export default function PortalApp() {
         <aside
           className={`${
             mobilMenuAcik ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
-          } fixed lg:static inset-y-0 left-0 z-20 w-64 bg-white border-r border-slate-200 flex flex-col justify-between transition-transform duration-200 pt-16 lg:pt-4`}
+          } fixed lg:static inset-y-0 left-0 z-20 w-72 shrink-0 bg-white border-r border-slate-200 flex flex-col justify-between transition-transform duration-200 pt-16 lg:pt-4`}
         >
           <div className="p-3 space-y-1 overflow-y-auto">
             <p className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              Operasyon Modülleri
+              Modüller
             </p>
             {[
-              { id: "genel", label: "Genel Bakış", icon: <LayoutDashboard className="w-4 h-4" /> },
-              { id: "crm", label: "CRM Süreçleri", icon: <Activity className="w-4 h-4" />, badge: crmler.length },
-              { id: "aydinlatma", label: "Bekleyen Aydınlatmalar", icon: <Lightbulb className="w-4 h-4" />, badge: aydinlatmalar.length },
-              { id: "hucreler", label: "Arızalı Hücreler", icon: <AlertTriangle className="w-4 h-4" />, badge: hucreler.length },
+              { id: "genel", label: "Genel Bakış", icon: <LayoutDashboard className="w-4 h-4 shrink-0" /> },
+              { id: "crm", label: "CRM Süreçleri", icon: <Activity className="w-4 h-4 shrink-0" />, badge: crmler.length },
+              { id: "aydinlatma", label: "Bekleyen Aydınlatmalar", icon: <Lightbulb className="w-4 h-4 shrink-0" />, badge: aydinlatmalar.length },
+              { id: "hucreler", label: "Arızalı Hücreler", icon: <AlertTriangle className="w-4 h-4 shrink-0" />, badge: hucreler.length },
+              ...dinamikModuller.map((m) => ({
+                id: m.modul_kodu,
+                label: m.ad,
+                icon: <Layers className="w-4 h-4 shrink-0" />,
+                badge: undefined as number | undefined,
+              })),
             ].map((item) => {
               const aktif = aktifGorunum === item.id;
               return (
                 <button
                   key={item.id}
                   onClick={() => sekmeSec(item.id)}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition ${
+                  className={`w-full text-left flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-[13px] font-medium transition ${
                     aktif ? "bg-slate-900 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                   }`}
                 >
-                  <span className="flex items-center gap-2.5">{item.icon}{item.label}</span>
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    {item.icon}
+                    <span className="truncate">{item.label}</span>
+                  </span>
                   {item.badge !== undefined && (
-                    <span className={`text-xs px-2 py-0.5 rounded-full font-semibold ${aktif ? "bg-amber-500 text-slate-950" : "bg-slate-100 text-slate-600"}`}>
+                    <span className={`shrink-0 text-[11px] px-2 py-0.5 rounded-full font-semibold ${aktif ? "bg-amber-500 text-slate-950" : "bg-slate-100 text-slate-600"}`}>
                       {item.badge}
                     </span>
                   )}
                 </button>
               );
             })}
-
-            {dinamikModuller.length > 0 && (
-              <>
-                <p className="px-3 pt-4 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  Özel Modüller
-                </p>
-                {dinamikModuller.map((m) => {
-                  const aktif = aktifGorunum === m.modul_kodu;
-                  return (
-                    <button
-                      key={m.modul_kodu}
-                      onClick={() => sekmeSec(m.modul_kodu)}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition ${
-                        aktif ? "bg-slate-900 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                      }`}
-                    >
-                      <Layers className="w-4 h-4" />
-                      <span className="truncate">{m.ad}</span>
-                    </button>
-                  );
-                })}
-              </>
-            )}
           </div>
 
           <div className="p-4 border-t border-slate-100">
