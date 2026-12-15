@@ -86,6 +86,15 @@ const SUREC_SECENEKLERI = [
 
 const AYDINLATMA_DURUMLAR = ["BEKLEMEDE", "EKİP YÖNLENDİRİLDİ", "TAMAMLANDI", "İPTAL"];
 const HUCRE_DURUMLAR = ["ARIZALI", "PARÇA BEKLİYOR", "ONARIMDA", "GİDERİLDİ"];
+const HUCRE_TIPLERI = [
+  "GİRİŞ HÜCRESİ",
+  "ÇIKIŞ HÜCRESİ",
+  "TRAFO KORUMA HÜCRESİ",
+  "ÖLÇÜ HÜCRESİ",
+  "KUPLAJ HÜCRESİ",
+  "GERİLİM TRAFOSU HÜCRESİ",
+  "DİĞER",
+];
 const CRM_DURUMLAR = ["AÇIK", "İNCELEMEDE", "ONAYLANDI", "TAMAMLANDI", "İPTAL"];
 
 export default function PortalApp() {
@@ -403,6 +412,7 @@ export default function PortalApp() {
         ? String(ilceler[0].id)
         : "",
       surec: SUREC_SECENEKLERI[0],
+      hucre_tipi: HUCRE_TIPLERI[0],
       rol: "operator",
       sorumlu_ilce_id: "",
     });
@@ -1076,7 +1086,23 @@ export default function PortalApp() {
                           <td className="px-4 py-2.5 font-medium">{r.ilce}</td>
                           <td className="px-4 py-2.5 font-semibold">{r.trafo_id}</td>
                           <td className="px-4 py-2.5">{r.trafo_adi}</td>
-                          <td className="px-4 py-2.5">{r.hucre_tipi}</td>
+                          <td className="px-4 py-2.5">
+                            <select
+                              disabled={!duzenlemeYetkili}
+                              value={r.hucre_tipi}
+                              onChange={(e) => guncelle("/api/hucreler", { id: r.id, hucre_tipi: e.target.value })}
+                              className="text-xs font-medium bg-white border border-slate-300 rounded-md px-2 py-1 disabled:opacity-60"
+                            >
+                              {!HUCRE_TIPLERI.includes(r.hucre_tipi) && (
+                                <option value={r.hucre_tipi}>{r.hucre_tipi}</option>
+                              )}
+                              {HUCRE_TIPLERI.map((t) => (
+                                <option key={t} value={t}>
+                                  {t}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
                           <td className="px-4 py-2.5">
                             <select
                               disabled={!duzenlemeYetkili}
@@ -1384,13 +1410,21 @@ export default function PortalApp() {
                         onChange={(e) => setFormData({ ...formData, trafo_adi: e.target.value })}
                         className="w-full border border-slate-300 rounded-lg px-3 py-2"
                       />
-                      <input
-                        required
-                        placeholder="Hücre Tipi"
-                        value={formData.hucre_tipi || ""}
-                        onChange={(e) => setFormData({ ...formData, hucre_tipi: e.target.value })}
-                        className="w-full border border-slate-300 rounded-lg px-3 py-2"
-                      />
+                      <div>
+                        <label className="block text-xs font-medium text-slate-600 mb-1">Hücre Tipi</label>
+                        <select
+                          required
+                          value={formData.hucre_tipi || HUCRE_TIPLERI[0]}
+                          onChange={(e) => setFormData({ ...formData, hucre_tipi: e.target.value })}
+                          className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                        >
+                          {HUCRE_TIPLERI.map((t) => (
+                            <option key={t} value={t}>
+                              {t}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
                     </>
                   )}
                 </>

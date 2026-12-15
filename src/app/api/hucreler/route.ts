@@ -69,13 +69,14 @@ export async function PATCH(req: NextRequest) {
     if (me.rol === "izleyici") return NextResponse.json({ error: "İzleyici rolü güncelleme yapamaz." }, { status: 403 });
 
     const body = await req.json();
-    const { id, durum, aciklama } = body;
+    const { id, hucre_tipi, durum, aciklama } = body;
     if (!id) return NextResponse.json({ error: "Kayıt ID zorunludur." }, { status: 400 });
 
     const sql = getSql();
     await sql`
       UPDATE arizali_hucreler
-      SET durum = COALESCE(${durum ?? null}, durum),
+      SET hucre_tipi = COALESCE(${hucre_tipi ?? null}, hucre_tipi),
+          durum = COALESCE(${durum ?? null}, durum),
           aciklama = COALESCE(${aciklama ?? null}, aciklama),
           guncelleyen_id = ${me.id}
       WHERE id = ${Number(id)}
