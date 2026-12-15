@@ -845,13 +845,13 @@ export default function PortalApp() {
             </p>
             {(
               [
-                { id: "genel", label: "Genel Bakış", icon: <LayoutDashboard className="w-4 h-4 shrink-0" /> },
-                { id: "crm", label: "CRM Süreçleri", icon: <Activity className="w-4 h-4 shrink-0" />, badge: crmler.length },
-                { id: "aydinlatma", label: "Bekleyen Aydınlatmalar", icon: <Lightbulb className="w-4 h-4 shrink-0" />, badge: aydinlatmalar.length },
-                { id: "hucreler", label: "Arızalı Hücreler", icon: <AlertTriangle className="w-4 h-4 shrink-0" />, badge: hucreler.length },
+                { id: "genel", label: "GENEL BAKIŞ", icon: <LayoutDashboard className="w-4 h-4 shrink-0" /> },
+                { id: "crm", label: "CRM SÜREÇLERİ", icon: <Activity className="w-4 h-4 shrink-0" />, badge: crmler.length },
+                { id: "aydinlatma", label: "BEKLEYEN AYDINLATMALAR", icon: <Lightbulb className="w-4 h-4 shrink-0" />, badge: aydinlatmalar.length },
+                { id: "hucreler", label: "ARIZALI HÜCRELER", icon: <AlertTriangle className="w-4 h-4 shrink-0" />, badge: hucreler.length },
                 ...dinamikModuller.map((m) => ({
                   id: m.modul_kodu,
-                  label: m.ad,
+                  label: m.ad.toLocaleUpperCase("tr-TR"),
                   icon: <Layers className="w-4 h-4 shrink-0" />,
                 })),
               ] as Array<{ id: string; label: string; icon: React.ReactNode; badge?: number }>
