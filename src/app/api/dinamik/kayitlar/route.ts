@@ -1,0 +1,83 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getSql } from "@/lib/db";
+import { getSessionUser } from "@/lib/auth";
+
+export const dynamic = "force-dynamic";
+
+export async function GET(req: NextRequest) {
+  try {
+    const me = await getSessionUser();
+    if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
+
+    const modul = req.nextUrl.searchParams.get("modul");
+    if (!modul) return NextResponse.json({ rows: [] });
+
+    const sql = getSql();
+    const rows = me.sorumlu_ilce_id
+      ? await sql`
+          SELECT d.id, d.modul_kodu, d.ilce_id, i.ad AS ilce, d.veriler, d.guncelleme_tarihi
+          FROM dinamik_kayitlar d
+          LEFT JOIN ilceler i ON i.id = d.ilce_id
+          WHERE d.modul_kodu = ${modul} AND d.ilce_id = ${me.sorumlu_ilce_id}
+          ORDER BY d.id DESC
+        `
+      : await sql`
+          SELECT d.id, d.modul_kodu, d.ilce_id, i.ad AS ilce, d.veriler, d.guncelleme_tarihi
+          FROM dinamik_kayitlar d
+          LEFT JOIN ilceler i ON i.id = d.ilce_id
+          WHERE d.modul_kodu = ${modul}
+          ORDER BY d.id DESC
+        `;
+    return NextResponse.json({ rows });
+  } catch (err) {
+    console.error("dinamik kayitlar GET error:", err);
+    return NextResponse.json({ rows: [] });
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const me = await getSessionUser();
+    if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
+    if (me.rol === "izleyici") return NextResponse.json({ error: "İzleyici kayıt ekleyemez." }, { status: 403 });
+
+    const { modul_kodu, ilce_id, veriler } = await req.json();
+    const hedefIlce = me.sorumlu_ilce_id || (ilce_id ? Number(ilce_id) : null);
+    if (!modul_kodu) return NextResponse.json({ error: "Modül kodu zorunludur." }, { status: 400 });
+
+    const sql = getSql();
+    const inserted = await sql`
+      INSERT INTO dinamik_kayitlar (modul_kodu, ilce_id, veriler, olusturan_id, guncelleyen_id)
+      VALUES (${String(modul_kodu)}, ${hedefIlce}, ${JSON.stringify(veriler || {})}::jsonb, ${me.id}, ${me.id})
+      RETURNING id
+    `;
+    return NextResponse.json({ ok: true, id: inserted[0].id }, { status: 201 });
+  } catch (err) {
+    console.error("dinamik kayitlar POST error:", err);
+    return NextResponse.json({ error: "Kayıt eklenemedi." }, { status: 500 });
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  try {
+    const me = await getSessionUser();
+    if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
+    if (me.rol === "izleyici") return NextResponse.json({ error: "İzleyici güncelleme yapamaz." }, { status: 403 });
+
+    const { id, veriler } = await req.json();
+    if (!id) return NextResponse.json({ error: "Kayıt ID zorunludur." }, { status: 400 });
+
+    const sql = getSql();
+    await sql`
+      UPDATE dinamik_kayitlar
+      SET veriler = veriler || ${JSON.stringify(veriler || {})}::jsonb,
+          guncelleyen_id = ${me.id},
+          guncelleme_tarihi = NOW()
+      WHERE id = ${Number(id)}
+    `;
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    console.error("dinamik kayitlar PATCH error:", err);
+    return NextResponse.json({ error: "Güncellenemedi." }, { status: 500 });
+  }
+}

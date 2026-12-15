@@ -14,7 +14,7 @@ export async function GET() {
       ? await sql`
           SELECT c.id, c.talep_no, i.ad AS ilce, c.ilce_id, c.mahalle, c.trafo_adi,
                  TO_CHAR(c.talep_tarihi, 'DD.MM.YYYY') AS talep_tarihi,
-                 c.surec, c.durum, c.aciklama, c.guncelleme_tarihi
+                 c.surec, c.durum, c.aciklama, c.ek_alanlar, c.guncelleme_tarihi
           FROM crm_surecleri c
           JOIN ilceler i ON i.id = c.ilce_id
           WHERE c.ilce_id = ${me.sorumlu_ilce_id}
@@ -23,7 +23,7 @@ export async function GET() {
       : await sql`
           SELECT c.id, c.talep_no, i.ad AS ilce, c.ilce_id, c.mahalle, c.trafo_adi,
                  TO_CHAR(c.talep_tarihi, 'DD.MM.YYYY') AS talep_tarihi,
-                 c.surec, c.durum, c.aciklama, c.guncelleme_tarihi
+                 c.surec, c.durum, c.aciklama, c.ek_alanlar, c.guncelleme_tarihi
           FROM crm_surecleri c
           JOIN ilceler i ON i.id = c.ilce_id
           ORDER BY c.talep_tarihi DESC NULLS LAST, c.id DESC
@@ -42,14 +42,14 @@ export async function POST(req: NextRequest) {
     if (me.rol === "izleyici") return NextResponse.json({ error: "İzleyici rolü kayıt ekleyemez." }, { status: 403 });
 
     const body = await req.json();
-    const { talep_no, ilce_id, mahalle, trafo_adi, talep_tarihi, surec, durum, aciklama } = body;
+    const { ek_alanlar: post_ek_alanlar, talep_no, ilce_id, mahalle, trafo_adi, talep_tarihi, surec, durum, aciklama } = body;
     const hedefIlce = me.sorumlu_ilce_id || Number(ilce_id);
     if (!talep_no || !hedefIlce || !surec) {
       return NextResponse.json({ error: "Talep No, İlçe ve Süreç zorunludur." }, { status: 400 });
     }
     const sql = getSql();
     const inserted = await sql`
-      INSERT INTO crm_surecleri (talep_no, ilce_id, mahalle, trafo_adi, talep_tarihi, surec, durum, aciklama, olusturan_id, guncelleyen_id)
+      INSERT INTO crm_surecleri (talep_no, ilce_id, mahalle, trafo_adi, talep_tarihi, surec, durum, aciklama, ek_alanlar, olusturan_id, guncelleyen_id)
       VALUES (
         ${String(talep_no).trim()},
         ${hedefIlce},
@@ -83,7 +83,7 @@ export async function PATCH(req: NextRequest) {
     if (me.rol === "izleyici") return NextResponse.json({ error: "İzleyici rolü güncelleme yapamaz." }, { status: 403 });
 
     const body = await req.json();
-    const { id, surec, durum } = body;
+    const { id, ek_alanlar, surec, durum } = body;
     if (!id) return NextResponse.json({ error: "Kayıt ID zorunludur." }, { status: 400 });
 
     const sql = getSql();
@@ -91,6 +91,7 @@ export async function PATCH(req: NextRequest) {
       UPDATE crm_surecleri
       SET surec = COALESCE(${surec ?? null}, surec),
           durum = COALESCE(${durum ?? null}, durum),
+          ek_alanlar = COALESCE(crm_surecleri.ek_alanlar, '{}'::jsonb) || ${JSON.stringify(ek_alanlar || {})}::jsonb,
           guncelleyen_id = ${me.id}
       WHERE id = ${Number(id)}
     `;
