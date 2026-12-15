@@ -5,6 +5,7 @@ import {
   Activity,
   AlertTriangle,
   ArrowRight,
+  ArrowUpDown,
   Database,
   Eye,
   EyeOff,
@@ -132,6 +133,39 @@ const HUCRE_TIPLERI = [
 ];
 const CRM_DURUMLAR = ["AÇIK", "İNCELEMEDE", "ONAYLANDI", "TAMAMLANDI", "İPTAL"];
 
+function parseTrDateNum(d: string | null | undefined): number {
+  if (!d) return 0;
+  const trimmed = d.trim();
+  if (/^\d{2}\.\d{2}\.\d{4}$/.test(trimmed)) {
+    const [gun, ay, yil] = trimmed.split(".");
+    return Number(`${yil}${ay}${gun}`);
+  }
+  if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) {
+    return Number(trimmed.slice(0, 10).replace(/-/g, ""));
+  }
+  return 0;
+}
+
+function durumRenkSinifi(durum: string): string {
+  const d = (durum || "").trim().toLocaleUpperCase("tr-TR");
+  if (d === "TAMAMLANDI" || d === "GİDERİLDİ") return "bg-emerald-100 text-emerald-800 border-emerald-300";
+  if (d === "ONAYLANDI") return "bg-teal-100 text-teal-800 border-teal-300";
+  if (d === "İNCELEMEDE" || d === "ONARIMDA" || d === "EKİP YÖNLENDİRİLDİ") return "bg-amber-100 text-amber-800 border-amber-300";
+  if (d === "BEKLEMEDE" || d === "PARÇA BEKLİYOR") return "bg-orange-100 text-orange-800 border-orange-300";
+  if (d === "AÇIK") return "bg-sky-100 text-sky-800 border-sky-300";
+  if (d === "İPTAL" || d === "ARIZALI") return "bg-rose-100 text-rose-800 border-rose-300";
+  return "bg-slate-100 text-slate-800 border-slate-300";
+}
+
+function surecRenkSinifi(surec: string): string {
+  const s = (surec || "").trim().toLocaleUpperCase("tr-TR");
+  if (s === "GÜÇ ARTIŞI") return "bg-blue-100 text-blue-800 border-blue-300";
+  if (s === "İLAVE TRAFO") return "bg-purple-100 text-purple-800 border-purple-300";
+  if (s.startsWith("AG KOL")) return "bg-cyan-100 text-cyan-800 border-cyan-300";
+  if (s === "EMNİYET MESAFESİ") return "bg-amber-100 text-amber-800 border-amber-300";
+  return "bg-indigo-50 text-indigo-800 border-indigo-200";
+}
+
 export default function PortalApp() {
   const [oturumKontrol, setOturumKontrol] = useState(true);
   const [kullanici, setKullanici] = useState<SessionUser | null>(null);
@@ -174,6 +208,9 @@ export default function PortalApp() {
   const [arama, setArama] = useState("");
   const [ilceFiltre, setIlceFiltre] = useState("TÜMÜ");
   const [surecFiltre, setSurecFiltre] = useState("TÜMÜ");
+  const [crmSirala, setCrmSirala] = useState<
+    "tarih_desc" | "tarih_asc" | "ilce_asc" | "surec_asc" | "durum_asc" | "talep_asc" | "talep_desc"
+  >("tarih_desc");
 
   const [modalAcik, setModalAcik] = useState(false);
   const [formHata, setFormHata] = useState<string | null>(null);
@@ -471,7 +508,7 @@ export default function PortalApp() {
 
   const filtreliCrm = useMemo(() => {
     const q = arama.trim().toLowerCase();
-    return crmler.filter((r) => {
+    const list = crmler.filter((r) => {
       if (ilceFiltre !== "TÜMÜ" && r.ilce !== ilceFiltre) return false;
       if (surecFiltre !== "TÜMÜ" && r.surec !== surecFiltre) return false;
       if (!q) return true;
@@ -482,7 +519,17 @@ export default function PortalApp() {
         (r.trafo_adi || "").toLowerCase().includes(q)
       );
     });
-  }, [crmler, arama, ilceFiltre, surecFiltre]);
+    return [...list].sort((a, b) => {
+      if (crmSirala === "tarih_desc") return parseTrDateNum(b.talep_tarihi) - parseTrDateNum(a.talep_tarihi) || b.id - a.id;
+      if (crmSirala === "tarih_asc") return parseTrDateNum(a.talep_tarihi) - parseTrDateNum(b.talep_tarihi) || a.id - b.id;
+      if (crmSirala === "ilce_asc") return a.ilce.localeCompare(b.ilce, "tr-TR");
+      if (crmSirala === "surec_asc") return a.surec.localeCompare(b.surec, "tr-TR");
+      if (crmSirala === "durum_asc") return a.durum.localeCompare(b.durum, "tr-TR");
+      if (crmSirala === "talep_asc") return a.talep_no.localeCompare(b.talep_no, "tr-TR", { numeric: true });
+      if (crmSirala === "talep_desc") return b.talep_no.localeCompare(a.talep_no, "tr-TR", { numeric: true });
+      return 0;
+    });
+  }, [crmler, arama, ilceFiltre, surecFiltre, crmSirala]);
 
   const filtreliAydinlatma = useMemo(() => {
     const q = arama.trim().toLowerCase();
@@ -1161,18 +1208,64 @@ export default function PortalApp() {
                     <option value="TÜMÜ">Tüm Süreçler</option>
                     {crmSurecListesi.map((s) => <option key={s} value={s}>{s}</option>)}
                   </select>
+                  <div className="flex items-center gap-1.5 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5">
+                    <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <select
+                      value={crmSirala}
+                      onChange={(e) => setCrmSirala(e.target.value as typeof crmSirala)}
+                      className="text-sm bg-transparent focus:outline-none"
+                    >
+                      <option value="tarih_desc">Tarih (En Yeni)</option>
+                      <option value="tarih_asc">Tarih (En Eski)</option>
+                      <option value="ilce_asc">İlçe (A-Z)</option>
+                      <option value="surec_asc">Süreç (A-Z)</option>
+                      <option value="durum_asc">Durum (A-Z)</option>
+                      <option value="talep_asc">Talep No (Artan)</option>
+                      <option value="talep_desc">Talep No (Azalan)</option>
+                    </select>
+                  </div>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm text-left">
                     <thead className="bg-slate-100 text-slate-600 text-xs uppercase">
                       <tr>
-                        <th className="px-4 py-3">Talep No</th>
-                        <th className="px-4 py-3">İlçe</th>
+                        <th
+                          onClick={() => setCrmSirala(crmSirala === "talep_asc" ? "talep_desc" : "talep_asc")}
+                          className="px-4 py-3 cursor-pointer hover:text-slate-900 select-none"
+                          title="Talep No'ya göre sırala"
+                        >
+                          Talep No ↕
+                        </th>
+                        <th
+                          onClick={() => setCrmSirala("ilce_asc")}
+                          className="px-4 py-3 cursor-pointer hover:text-slate-900 select-none"
+                          title="İlçeye göre sırala"
+                        >
+                          İlçe ↕
+                        </th>
                         <th className="px-4 py-3">Mahalle</th>
                         <th className="px-4 py-3">Trafo / Tesis</th>
-                        <th className="px-4 py-3">Tarih</th>
-                        <th className="px-4 py-3">Süreç</th>
-                        <th className="px-4 py-3">Durum</th>
+                        <th
+                          onClick={() => setCrmSirala(crmSirala === "tarih_desc" ? "tarih_asc" : "tarih_desc")}
+                          className="px-4 py-3 cursor-pointer hover:text-slate-900 select-none whitespace-nowrap"
+                          title="Tarihe göre sırala"
+                        >
+                          Tarih {crmSirala === "tarih_desc" ? "↓" : crmSirala === "tarih_asc" ? "↑" : "↕"}
+                        </th>
+                        <th
+                          onClick={() => setCrmSirala("surec_asc")}
+                          className="px-4 py-3 cursor-pointer hover:text-slate-900 select-none"
+                          title="Sürece göre sırala"
+                        >
+                          Süreç ↕
+                        </th>
+                        <th
+                          onClick={() => setCrmSirala("durum_asc")}
+                          className="px-4 py-3 cursor-pointer hover:text-slate-900 select-none"
+                          title="Duruma göre sırala"
+                        >
+                          Durum ↕
+                        </th>
                         {modulAlanlari("crm").map((a) => <th key={a.alan_kodu} className="px-4 py-3">{a.alan_adi}</th>)}
                         <th className="px-4 py-3 text-right">İşlem</th>
                       </tr>
@@ -1186,13 +1279,13 @@ export default function PortalApp() {
                           <td className="px-4 py-2.5 text-slate-700">{r.trafo_adi || "-"}</td>
                           <td className="px-4 py-2.5 text-slate-500 whitespace-nowrap">{r.talep_tarihi || "-"}</td>
                           <td className="px-4 py-2.5">
-                            <select disabled={!duzenlemeYetkili} value={r.surec} onChange={(e) => guncelle("/api/crm", { id: r.id, surec: e.target.value })} className="text-xs font-medium bg-white border border-slate-300 rounded-md px-2 py-1">
-                              {crmSurecListesi.map((s) => <option key={s} value={s}>{s}</option>)}
+                            <select disabled={!duzenlemeYetkili} value={r.surec} onChange={(e) => guncelle("/api/crm", { id: r.id, surec: e.target.value })} className={`text-xs font-semibold border rounded-md px-2 py-1 ${surecRenkSinifi(r.surec)}`}>
+                              {crmSurecListesi.map((s) => <option key={s} value={s} className="bg-white text-slate-900">{s}</option>)}
                             </select>
                           </td>
                           <td className="px-4 py-2.5">
-                            <select disabled={!duzenlemeYetkili} value={r.durum} onChange={(e) => guncelle("/api/crm", { id: r.id, durum: e.target.value })} className="text-xs font-medium bg-white border border-slate-300 rounded-md px-2 py-1">
-                              {crmDurumListesi.map((d) => <option key={d} value={d}>{d}</option>)}
+                            <select disabled={!duzenlemeYetkili} value={r.durum} onChange={(e) => guncelle("/api/crm", { id: r.id, durum: e.target.value })} className={`text-xs font-semibold border rounded-md px-2 py-1 ${durumRenkSinifi(r.durum)}`}>
+                              {crmDurumListesi.map((d) => <option key={d} value={d} className="bg-white text-slate-900">{d}</option>)}
                             </select>
                           </td>
                           {modulAlanlari("crm").map((a) => (
@@ -1278,7 +1371,7 @@ export default function PortalApp() {
                           <td className="px-4 py-2.5 text-slate-600">{r.adres || "-"}</td>
                           <td className="px-4 py-2.5 font-semibold text-amber-700">{Number(r.bekleme_suresi_gun).toLocaleString("tr-TR")}</td>
                           <td className="px-4 py-2.5">
-                            <select disabled={!duzenlemeYetkili} value={r.durum} onChange={(e) => guncelle("/api/aydinlatma", { id: r.id, durum: e.target.value })} className="text-xs font-medium bg-white border border-slate-300 rounded-md px-2 py-1">
+                            <select disabled={!duzenlemeYetkili} value={r.durum} onChange={(e) => guncelle("/api/aydinlatma", { id: r.id, durum: e.target.value })} className={`text-xs font-semibold border rounded-md px-2 py-1 ${durumRenkSinifi(r.durum)}`}>
                               {aydDurumListesi.map((d) => <option key={d} value={d}>{d}</option>)}
                             </select>
                           </td>
@@ -1358,7 +1451,7 @@ export default function PortalApp() {
                             </select>
                           </td>
                           <td className="px-4 py-2.5">
-                            <select disabled={!duzenlemeYetkili} value={r.durum} onChange={(e) => guncelle("/api/hucreler", { id: r.id, durum: e.target.value })} className="text-xs font-medium bg-white border border-slate-300 rounded-md px-2 py-1">
+                            <select disabled={!duzenlemeYetkili} value={r.durum} onChange={(e) => guncelle("/api/hucreler", { id: r.id, durum: e.target.value })} className={`text-xs font-semibold border rounded-md px-2 py-1 ${durumRenkSinifi(r.durum)}`}>
                               {hucreDurumListesi.map((d) => <option key={d} value={d}>{d}</option>)}
                             </select>
                           </td>
