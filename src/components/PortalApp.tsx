@@ -30,6 +30,7 @@ import {
   Zap,
 } from "lucide-react";
 import { mapAydinlatmaRows, MappedAydinlatmaRow, parseExcelOrCsvFile } from "@/lib/excelParser";
+import loginBg from "@/assets/login-bg.jpg";
 
 type Ilce = { id: number; ad: string };
 type SecenekRow = { id: number; kategori: string; deger: string; sira: number };
@@ -704,22 +705,12 @@ export default function PortalApp() {
   if (!kullanici) {
     return (
       <div className="min-h-screen relative flex items-center justify-center bg-slate-950 px-4 py-10 overflow-hidden">
-        {/* Arka plan ambiyans ve teknik ızgara */}
+        {/* Arka plan trafo merkezi görseli ve koyu degrade katman */}
         <div
-          className="pointer-events-none absolute inset-0 opacity-25"
-          style={{
-            backgroundImage:
-              "radial-gradient(circle at 20% 20%, rgba(245, 158, 11, 0.35), transparent 45%), radial-gradient(circle at 80% 80%, rgba(59, 130, 246, 0.25), transparent 45%)",
-          }}
+          className="pointer-events-none absolute inset-0 bg-cover bg-center scale-105"
+          style={{ backgroundImage: `url(${loginBg.src})` }}
         />
-        <div
-          className="pointer-events-none absolute inset-0 opacity-10"
-          style={{
-            backgroundImage:
-              "linear-gradient(to right, #94a3b8 1px, transparent 1px), linear-gradient(to bottom, #94a3b8 1px, transparent 1px)",
-            backgroundSize: "40px 40px",
-          }}
-        />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-slate-950/80 via-slate-900/70 to-slate-950/85 backdrop-blur-[2px]" />
 
         <div className="relative z-10 w-full max-w-4xl grid grid-cols-1 md:grid-cols-12 rounded-3xl overflow-hidden shadow-2xl border border-slate-800/80 bg-slate-900/90 backdrop-blur">
           {/* Sol Tanıtım / Marka Paneli */}
@@ -731,26 +722,26 @@ export default function PortalApp() {
                 </div>
                 <div>
                   <h1 className="text-lg font-extrabold tracking-tight leading-tight">SİSTEM İŞLETME PORTALI</h1>
-                  <p className="text-xs text-amber-400 font-medium mt-0.5">Operasyon &amp; Saha Yönetim Merkezi</p>
+                  <p className="text-xs text-amber-400 font-medium mt-0.5">Dijital Operasyon &amp; Yönetim Platformu</p>
                 </div>
               </div>
 
               <p className="text-xs text-slate-300 leading-relaxed">
-                İlçe bazlı şebeke operasyonlarını, günlük aydınlatma iş emirlerini, CRM süreçlerini ve arızalı hücre takibini tek merkezden yönetin.
+                Tüm saha operasyonlarını, süreç takiplerini ve birim verilerini tek bir merkezi platform üzerinden gerçek zamanlı olarak yönetin.
               </p>
 
               <div className="space-y-2.5 pt-1">
                 <div className="flex items-center gap-3 bg-slate-800/60 border border-slate-700/60 rounded-xl px-3.5 py-2.5">
                   <Activity className="w-4 h-4 text-sky-400 shrink-0" />
-                  <span className="text-xs text-slate-200 font-medium">CRM Süreçleri &amp; İlçe Bazlı Takip</span>
+                  <span className="text-xs text-slate-200 font-medium">Canlı Veri &amp; Anlık Senkronizasyon</span>
                 </div>
                 <div className="flex items-center gap-3 bg-slate-800/60 border border-slate-700/60 rounded-xl px-3.5 py-2.5">
-                  <Lightbulb className="w-4 h-4 text-amber-400 shrink-0" />
-                  <span className="text-xs text-slate-200 font-medium">Günlük Excel ile Aydınlatma Aktarımı</span>
+                  <Shield className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span className="text-xs text-slate-200 font-medium">Birim &amp; Rol Bazlı Yetkilendirme</span>
                 </div>
                 <div className="flex items-center gap-3 bg-slate-800/60 border border-slate-700/60 rounded-xl px-3.5 py-2.5">
                   <Layers className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span className="text-xs text-slate-200 font-medium">Dinamik Modül &amp; Sütun Altyapısı</span>
+                  <span className="text-xs text-slate-200 font-medium">Esnek &amp; Genişletilebilir Modül Yapısı</span>
                 </div>
               </div>
             </div>
