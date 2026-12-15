@@ -1,33 +1,34 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSql } from "@/lib/db";
+import { getSessionUser } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
+    const me = await getSessionUser();
+    if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
+
     const sql = getSql();
-    const rows = await sql`
-      SELECT c.id, c.talep_no, i.ad AS ilce, c.ilce_id, c.mahalle, c.trafo_adi,
-             TO_CHAR(c.talep_tarihi, 'DD.MM.YYYY') AS talep_tarihi,
-             c.surec, c.durum, c.aciklama, c.guncelleme_tarihi
-      FROM crm_surecleri c
-      JOIN ilceler i ON i.id = c.ilce_id
-      ORDER BY c.talep_tarihi DESC NULLS LAST, c.id DESC
-    `;
-    const surecOzeti = await sql`
-      SELECT surec, COUNT(*)::int AS adet
-      FROM crm_surecleri
-      GROUP BY surec
-      ORDER BY adet DESC
-    `;
-    const ilceOzeti = await sql`
-      SELECT i.ad AS ilce, COUNT(*)::int AS adet
-      FROM crm_surecleri c
-      JOIN ilceler i ON i.id = c.ilce_id
-      GROUP BY i.ad
-      ORDER BY adet DESC
-    `;
-    return NextResponse.json({ rows, surecOzeti, ilceOzeti });
+    const rows = me.sorumlu_ilce_id
+      ? await sql`
+          SELECT c.id, c.talep_no, i.ad AS ilce, c.ilce_id, c.mahalle, c.trafo_adi,
+                 TO_CHAR(c.talep_tarihi, 'DD.MM.YYYY') AS talep_tarihi,
+                 c.surec, c.durum, c.aciklama, c.guncelleme_tarihi
+          FROM crm_surecleri c
+          JOIN ilceler i ON i.id = c.ilce_id
+          WHERE c.ilce_id = ${me.sorumlu_ilce_id}
+          ORDER BY c.talep_tarihi DESC NULLS LAST, c.id DESC
+        `
+      : await sql`
+          SELECT c.id, c.talep_no, i.ad AS ilce, c.ilce_id, c.mahalle, c.trafo_adi,
+                 TO_CHAR(c.talep_tarihi, 'DD.MM.YYYY') AS talep_tarihi,
+                 c.surec, c.durum, c.aciklama, c.guncelleme_tarihi
+          FROM crm_surecleri c
+          JOIN ilceler i ON i.id = c.ilce_id
+          ORDER BY c.talep_tarihi DESC NULLS LAST, c.id DESC
+        `;
+    return NextResponse.json({ rows });
   } catch (err) {
     console.error("crm GET error:", err);
     return NextResponse.json({ error: "CRM verileri alınamadı." }, { status: 500 });
@@ -36,29 +37,36 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    const me = await getSessionUser();
+    if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
+    if (me.rol === "izleyici") return NextResponse.json({ error: "İzleyici rolü kayıt ekleyemez." }, { status: 403 });
+
     const body = await req.json();
     const { talep_no, ilce_id, mahalle, trafo_adi, talep_tarihi, surec, durum, aciklama } = body;
-    if (!talep_no || !ilce_id || !surec) {
+    const hedefIlce = me.sorumlu_ilce_id || Number(ilce_id);
+    if (!talep_no || !hedefIlce || !surec) {
       return NextResponse.json({ error: "Talep No, İlçe ve Süreç zorunludur." }, { status: 400 });
     }
     const sql = getSql();
     const inserted = await sql`
-      INSERT INTO crm_surecleri (talep_no, ilce_id, mahalle, trafo_adi, talep_tarihi, surec, durum, aciklama)
+      INSERT INTO crm_surecleri (talep_no, ilce_id, mahalle, trafo_adi, talep_tarihi, surec, durum, aciklama, olusturan_id, guncelleyen_id)
       VALUES (
         ${String(talep_no).trim()},
-        ${Number(ilce_id)},
+        ${hedefIlce},
         ${mahalle || null},
         ${trafo_adi || null},
         ${talep_tarihi || null},
         ${String(surec).trim()},
         ${durum || "AÇIK"},
-        ${aciklama || null}
+        ${aciklama || null},
+        ${me.id},
+        ${me.id}
       )
       RETURNING id
     `;
     await sql`
-      INSERT INTO islem_loglari (modul_kodu, kayit_id, islem_turu, yeni_deger)
-      VALUES ('crm_surecleri', ${inserted[0].id}, 'EKLEME', ${JSON.stringify(body)}::jsonb)
+      INSERT INTO islem_loglari (modul_kodu, kayit_id, kullanici_id, islem_turu, yeni_deger)
+      VALUES ('crm_surecleri', ${inserted[0].id}, ${me.id}, 'EKLEME', ${JSON.stringify(body)}::jsonb)
     `;
     return NextResponse.json({ ok: true, id: inserted[0].id }, { status: 201 });
   } catch (err: unknown) {
@@ -70,21 +78,25 @@ export async function POST(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
+    const me = await getSessionUser();
+    if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
+    if (me.rol === "izleyici") return NextResponse.json({ error: "İzleyici rolü güncelleme yapamaz." }, { status: 403 });
+
     const body = await req.json();
     const { id, surec, durum } = body;
-    if (!id) {
-      return NextResponse.json({ error: "Kayıt ID zorunludur." }, { status: 400 });
-    }
+    if (!id) return NextResponse.json({ error: "Kayıt ID zorunludur." }, { status: 400 });
+
     const sql = getSql();
     await sql`
       UPDATE crm_surecleri
       SET surec = COALESCE(${surec ?? null}, surec),
-          durum = COALESCE(${durum ?? null}, durum)
+          durum = COALESCE(${durum ?? null}, durum),
+          guncelleyen_id = ${me.id}
       WHERE id = ${Number(id)}
     `;
     await sql`
-      INSERT INTO islem_loglari (modul_kodu, kayit_id, islem_turu, yeni_deger)
-      VALUES ('crm_surecleri', ${Number(id)}, 'GÜNCELLEME', ${JSON.stringify(body)}::jsonb)
+      INSERT INTO islem_loglari (modul_kodu, kayit_id, kullanici_id, islem_turu, yeni_deger)
+      VALUES ('crm_surecleri', ${Number(id)}, ${me.id}, 'GÜNCELLEME', ${JSON.stringify(body)}::jsonb)
     `;
     return NextResponse.json({ ok: true });
   } catch (err) {
