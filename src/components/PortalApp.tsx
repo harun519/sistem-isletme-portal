@@ -27,6 +27,7 @@ import {
   Trash2,
   Upload,
   UserPlus,
+  Video,
   Users,
   X,
   Zap,
@@ -119,6 +120,33 @@ type CrmRow = {
   ek_alanlar?: Record<string, string>;
 };
 
+type GtPerson = { ok: number; nok: number; name: string; business: string; suitable: number; unsuitable: number };
+type GtBusiness = { ok: number; nok: number; name: string; suitable: number; unsuitable: number };
+type GtDetail = { date: string; note: string; person: string; business: string; workOrder: string };
+type GtPayload = {
+  id?: string;
+  week?: number;
+  year?: number;
+  label?: string;
+  range?: string;
+  totals?: { ok: number; nok: number; total: number; suitable: number; unsuitable: number };
+  businesses?: GtBusiness[];
+  people?: GtPerson[];
+  badDetails?: GtDetail[];
+  nokDetails?: GtDetail[];
+};
+type GoruntuluTeyitHafta = {
+  id: number;
+  week_id: string;
+  yil: number;
+  hafta: number;
+  etiket: string;
+  tarih_araligi: string | null;
+  hedef_eslesme: number;
+  hedef_uygunluk: number;
+  payload: GtPayload;
+};
+
 const SUREC_SECENEKLERI = ["GÜÇ ARTIŞI", "İLAVE TRAFO", "AG KOL İLAVE", "AG KOL KAPASİTE ARTIŞI", "EMNİYET MESAFESİ"];
 const AYDINLATMA_DURUMLAR = ["BEKLEMEDE", "EKİP YÖNLENDİRİLDİ", "TAMAMLANDI", "İPTAL"];
 const HUCRE_DURUMLAR = ["ARIZALI", "PARÇA BEKLİYOR", "ONARIMDA", "GİDERİLDİ"];
@@ -190,6 +218,11 @@ export default function PortalApp() {
   const [dinamikKayitlar, setDinamikKayitlar] = useState<DinamikKayit[]>([]);
   const [dinamikKayitSayilari, setDinamikKayitSayilari] = useState<Record<string, number>>({});
   const [modulArama, setModulArama] = useState("");
+  const [goruntuluTeyitler, setGoruntuluTeyitler] = useState<GoruntuluTeyitHafta[]>([]);
+  const [seciliGtHafta, setSeciliGtHafta] = useState<string>("");
+  const [gtAltSekme, setGtAltSekme] = useState<"ilce" | "personel" | "detay">("ilce");
+  const [gtSyncYukleniyor, setGtSyncYukleniyor] = useState(false);
+  const [gtSyncMesaj, setGtSyncMesaj] = useState<string | null>(null);
 
   const [adminAltSekme, setAdminAltSekme] = useState<"kullanicilar" | "listeler" | "tasarimci">("kullanicilar");
   const [seciliKategori, setSeciliKategori] = useState("HUCRE_TIPI");
@@ -270,6 +303,7 @@ export default function PortalApp() {
         fetch("/api/crm"),
         fetch("/api/secenekler"),
         fetch("/api/dinamik/yapi"),
+        fetch("/api/goruntulu-teyit"),
       ];
       if (me.rol === "admin") {
         reqs.push(fetch("/api/admin/kullanicilar"));
@@ -279,7 +313,7 @@ export default function PortalApp() {
         setKullanici(null);
         return;
       }
-      const [ilceJson, aydJson, hucJson, crmJson, secJson, yapiJson, adminJson] = await Promise.all(
+      const [ilceJson, aydJson, hucJson, crmJson, secJson, yapiJson, gtJson, adminJson] = await Promise.all(
         responses.map((r) => r.json())
       );
       setIlceler(ilceJson.ilceler || []);
@@ -290,10 +324,15 @@ export default function PortalApp() {
       setDinamikModuller(yapiJson?.moduller || []);
       setDinamikAlanlar(yapiJson?.alanlar || []);
       setDinamikKayitSayilari(yapiJson?.kayitSayilari || {});
+      const gtRows: GoruntuluTeyitHafta[] = gtJson?.rows || [];
+      setGoruntuluTeyitler(gtRows);
+      if (gtRows.length > 0 && !seciliGtHafta) {
+        setSeciliGtHafta(gtRows[0].week_id);
+      }
       if (adminJson?.kullanicilar) {
         setAdminUsers(adminJson.kullanicilar);
       }
-      if (!["genel", "crm", "aydinlatma", "hucreler", "admin"].includes(aktifGorunum)) {
+      if (!["genel", "crm", "aydinlatma", "hucreler", "goruntulu_teyit", "admin"].includes(aktifGorunum)) {
         await dinamikKayitlariYukle(aktifGorunum);
       }
     } catch {
@@ -584,6 +623,24 @@ export default function PortalApp() {
     }
   }
 
+  async function gtSenkronizeEt() {
+    setGtSyncYukleniyor(true);
+    setGtSyncMesaj(null);
+    try {
+      const res = await fetch("/api/goruntulu-teyit/sync", { method: "POST" });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Senkronizasyon başarısız.");
+      setGtSyncMesaj(
+        `Supabase senkronizasyonu tamamlandı: ${json.toplamSupabase} hafta tarandı (${json.eklenen} yeni, ${json.guncellenen} güncellendi).`
+      );
+      if (kullanici) await verileriYukle(kullanici);
+    } catch (err: unknown) {
+      setGtSyncMesaj(err instanceof Error ? err.message : "Senkronizasyon hatası.");
+    } finally {
+      setGtSyncYukleniyor(false);
+    }
+  }
+
   async function kayitSil(endpoint: string, id: number, etiket?: string) {
     if (!confirm(`${etiket ? `"${etiket}" kaydını` : "Bu kaydı"} silmek istediğinize emin misiniz?`)) return;
     try {
@@ -761,7 +818,7 @@ export default function PortalApp() {
     setIlceFiltre("TÜMÜ");
     setSurecFiltre("TÜMÜ");
     setMobilMenuAcik(false);
-    if (!["genel", "crm", "aydinlatma", "hucreler", "admin"].includes(view)) {
+    if (!["genel", "crm", "aydinlatma", "hucreler", "goruntulu_teyit", "admin"].includes(view)) {
       await dinamikKayitlariYukle(view);
     }
   }
@@ -894,7 +951,7 @@ export default function PortalApp() {
   }
 
   const duzenlemeYetkili = true;
-  const toplamAktifModul = 3 + dinamikModuller.length;
+  const toplamAktifModul = 4 + dinamikModuller.length;
   const ozelModulObj = dinamikModuller.find((m) => m.modul_kodu === aktifGorunum);
 
   return (
@@ -991,6 +1048,7 @@ export default function PortalApp() {
                 { id: "crm", label: "CRM SÜREÇLERİ", icon: <Activity className="w-4 h-4 shrink-0" />, badge: crmler.length },
                 { id: "aydinlatma", label: "BEKLEYEN AYDINLATMALAR", icon: <Lightbulb className="w-4 h-4 shrink-0" />, badge: aydinlatmalar.length },
                 { id: "hucreler", label: "ARIZALI HÜCRELER", icon: <AlertTriangle className="w-4 h-4 shrink-0" />, badge: hucreler.length },
+                { id: "goruntulu_teyit", label: "GÖRÜNTÜLÜ TEYİT", icon: <Video className="w-4 h-4 shrink-0" />, badge: goruntuluTeyitler.length },
                 ...dinamikModuller.map((m) => ({
                   id: m.modul_kodu,
                   label: m.ad.toLocaleUpperCase("tr-TR"),
@@ -1133,6 +1191,17 @@ export default function PortalApp() {
                         renk: "border-t-rose-500 hover:border-rose-400",
                         ikonBg: "bg-rose-50 text-rose-600",
                         ikon: <AlertTriangle className="w-4 h-4" />,
+                      },
+                      {
+                        id: "goruntulu_teyit",
+                        ad: "GÖRÜNTÜLÜ TEYİT",
+                        adet: goruntuluTeyitler.length,
+                        ozet: goruntuluTeyitler[0]
+                          ? `Son: ${goruntuluTeyitler[0].etiket}`
+                          : "Supabase haftalık raporları",
+                        renk: "border-t-violet-500 hover:border-violet-400",
+                        ikonBg: "bg-violet-50 text-violet-600",
+                        ikon: <Video className="w-4 h-4" />,
                       },
                       ...dinamikModuller.map((m) => ({
                         id: m.modul_kodu,
@@ -1495,6 +1564,278 @@ export default function PortalApp() {
               </div>
             </div>
           )}
+
+          {aktifGorunum === "goruntulu_teyit" && (() => {
+            const aktifHafta =
+              goruntuluTeyitler.find((h) => h.week_id === seciliGtHafta) || goruntuluTeyitler[0] || null;
+            const pl = aktifHafta?.payload || {};
+            const totals = pl.totals || { ok: 0, nok: 0, total: 0, suitable: 0, unsuitable: 0 };
+            const eslesmeOran = totals.total > 0 ? Math.round((totals.ok / totals.total) * 1000) / 10 : 0;
+            const uygunlukOran = totals.ok > 0 ? Math.round((totals.suitable / totals.ok) * 1000) / 10 : 0;
+            const hedefE = Number(aktifHafta?.hedef_eslesme ?? 90);
+            const hedefU = Number(aktifHafta?.hedef_uygunluk ?? 90);
+
+            const ilceKisiti = kullanici.sorumlu_ilce_ad
+              ? kullanici.sorumlu_ilce_ad.toLocaleUpperCase("tr-TR")
+              : null;
+
+            const businesses = (pl.businesses || []).filter(
+              (b) => !ilceKisiti || b.name.trim().toLocaleUpperCase("tr-TR") === ilceKisiti
+            );
+            const q = arama.trim().toLocaleLowerCase("tr-TR");
+            const people = (pl.people || []).filter((pRow) => {
+              if (ilceKisiti && pRow.business.trim().toLocaleUpperCase("tr-TR") !== ilceKisiti) return false;
+              if (!q) return true;
+              return (
+                pRow.name.toLocaleLowerCase("tr-TR").includes(q) ||
+                pRow.business.toLocaleLowerCase("tr-TR").includes(q)
+              );
+            });
+            const detaylar = [
+              ...(pl.badDetails || []).map((d) => ({ ...d, tip: "UYGUNSUZ" })),
+              ...(pl.nokDetails || []).map((d) => ({ ...d, tip: "EŞLEŞMEDİ" })),
+            ].filter((d) => {
+              if (ilceKisiti && d.business.trim().toLocaleUpperCase("tr-TR") !== ilceKisiti) return false;
+              if (!q) return true;
+              return (
+                d.person.toLocaleLowerCase("tr-TR").includes(q) ||
+                d.business.toLocaleLowerCase("tr-TR").includes(q) ||
+                d.workOrder.toLocaleLowerCase("tr-TR").includes(q)
+              );
+            });
+
+            return (
+              <div className="space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-xl font-bold text-slate-900">Görüntülü Teyit Haftalık Raporları</h2>
+                    <p className="text-sm text-slate-500">
+                      Supabase Görüntülü Teyit uygulamasından senkronize edilen haftalık performans verileri
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {goruntuluTeyitler.length > 0 && (
+                      <select
+                        value={aktifHafta?.week_id || ""}
+                        onChange={(e) => setSeciliGtHafta(e.target.value)}
+                        className="px-3 py-2 text-xs font-semibold bg-white border border-slate-300 rounded-xl"
+                      >
+                        {goruntuluTeyitler.map((h) => (
+                          <option key={h.week_id} value={h.week_id}>
+                            {h.etiket}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    <button
+                      onClick={gtSenkronizeEt}
+                      disabled={gtSyncYukleniyor}
+                      className="inline-flex items-center gap-1.5 bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold px-4 py-2.5 rounded-xl disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-4 h-4 ${gtSyncYukleniyor ? "animate-spin" : ""}`} />
+                      {gtSyncYukleniyor ? "Eşitleniyor..." : "Supabase'den Güncelle"}
+                    </button>
+                  </div>
+                </div>
+
+                {gtSyncMesaj && (
+                  <div className="bg-violet-50 border border-violet-200 text-violet-900 px-4 py-3 rounded-xl text-xs font-medium">
+                    {gtSyncMesaj}
+                  </div>
+                )}
+
+                {!aktifHafta ? (
+                  <div className="bg-white border border-dashed border-slate-300 rounded-2xl p-8 text-center space-y-2">
+                    <p className="text-sm font-semibold text-slate-700">Henüz senkronize edilmiş haftalık rapor yok.</p>
+                    <p className="text-xs text-slate-500">
+                      Sağ üstteki &ldquo;Supabase&apos;den Güncelle&rdquo; butonuna basarak tüm haftalık raporları çekebilirsiniz.
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                      <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+                        <p className="text-xs font-semibold text-slate-500 uppercase">Toplam İş Emri</p>
+                        <p className="text-3xl font-bold text-slate-900 mt-2">{totals.total}</p>
+                        <p className="text-xs text-slate-400 mt-1">{aktifHafta.tarih_araligi || aktifHafta.week_id}</p>
+                      </div>
+                      <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+                        <p className="text-xs font-semibold text-slate-500 uppercase">Eşleşen (OK)</p>
+                        <p className="text-3xl font-bold text-slate-900 mt-2">
+                          {totals.ok}{" "}
+                          <span className={`text-sm font-bold ${eslesmeOran >= hedefE ? "text-emerald-600" : "text-rose-600"}`}>
+                            %{eslesmeOran}
+                          </span>
+                        </p>
+                        <p className="text-xs text-slate-400 mt-1">Hedef: %{hedefE} • NOK: {totals.nok}</p>
+                      </div>
+                      <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+                        <p className="text-xs font-semibold text-slate-500 uppercase">Uygun (Suitable)</p>
+                        <p className="text-3xl font-bold text-slate-900 mt-2">
+                          {totals.suitable}{" "}
+                          <span className={`text-sm font-bold ${uygunlukOran >= hedefU ? "text-emerald-600" : "text-amber-600"}`}>
+                            %{uygunlukOran}
+                          </span>
+                        </p>
+                        <p className="text-xs text-slate-400 mt-1">Hedef: %{hedefU}</p>
+                      </div>
+                      <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+                        <p className="text-xs font-semibold text-slate-500 uppercase">Uygunsuz / Eşleşmeyen</p>
+                        <p className="text-3xl font-bold text-rose-600 mt-2">{totals.unsuitable + totals.nok}</p>
+                        <p className="text-xs text-slate-400 mt-1">
+                          Uygunsuz: {totals.unsuitable} • Eşleşmeyen: {totals.nok}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          onClick={() => setGtAltSekme("ilce")}
+                          className={`px-3.5 py-2 rounded-xl text-xs font-semibold ${gtAltSekme === "ilce" ? "bg-slate-900 text-white" : "bg-white border border-slate-200 text-slate-700"}`}
+                        >
+                          İlçe / Birim Özeti ({businesses.length})
+                        </button>
+                        <button
+                          onClick={() => setGtAltSekme("personel")}
+                          className={`px-3.5 py-2 rounded-xl text-xs font-semibold ${gtAltSekme === "personel" ? "bg-slate-900 text-white" : "bg-white border border-slate-200 text-slate-700"}`}
+                        >
+                          Personel Performansı ({people.length})
+                        </button>
+                        <button
+                          onClick={() => setGtAltSekme("detay")}
+                          className={`px-3.5 py-2 rounded-xl text-xs font-semibold ${gtAltSekme === "detay" ? "bg-rose-600 text-white" : "bg-white border border-slate-200 text-slate-700"}`}
+                        >
+                          Uygunsuz &amp; Eşleşmeyen ({detaylar.length})
+                        </button>
+                      </div>
+
+                      {gtAltSekme !== "ilce" && (
+                        <div className="relative w-full sm:w-64">
+                          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                          <input
+                            type="text"
+                            value={arama}
+                            onChange={(e) => setArama(e.target.value)}
+                            placeholder="Personel, birim veya iş emri ara..."
+                            className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-xl"
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    {gtAltSekme === "ilce" && (
+                      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
+                        <table className="w-full text-sm text-left">
+                          <thead className="bg-slate-100 text-slate-600 text-xs uppercase">
+                            <tr>
+                              <th className="px-4 py-3">İlçe / Birim</th>
+                              <th className="px-4 py-3">Toplam</th>
+                              <th className="px-4 py-3">OK</th>
+                              <th className="px-4 py-3">NOK</th>
+                              <th className="px-4 py-3">Eşleşme %</th>
+                              <th className="px-4 py-3">Uygun</th>
+                              <th className="px-4 py-3">Uygunsuz</th>
+                              <th className="px-4 py-3">Uygunluk %</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-200">
+                            {businesses.map((b) => {
+                              const tot = b.ok + b.nok;
+                              const eOran = tot > 0 ? Math.round((b.ok / tot) * 1000) / 10 : 0;
+                              const uOran = b.ok > 0 ? Math.round((b.suitable / b.ok) * 1000) / 10 : 0;
+                              return (
+                                <tr key={b.name} className="hover:bg-slate-50">
+                                  <td className="px-4 py-2.5 font-semibold">{b.name}</td>
+                                  <td className="px-4 py-2.5">{tot}</td>
+                                  <td className="px-4 py-2.5 text-emerald-700 font-medium">{b.ok}</td>
+                                  <td className="px-4 py-2.5 text-rose-600 font-medium">{b.nok}</td>
+                                  <td className="px-4 py-2.5">
+                                    <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${eOran >= hedefE ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800"}`}>
+                                      %{eOran}
+                                    </span>
+                                  </td>
+                                  <td className="px-4 py-2.5 text-emerald-700 font-medium">{b.suitable}</td>
+                                  <td className="px-4 py-2.5 text-amber-700 font-medium">{b.unsuitable}</td>
+                                  <td className="px-4 py-2.5">
+                                    <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${uOran >= hedefU ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>
+                                      %{uOran}
+                                    </span>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+
+                    {gtAltSekme === "personel" && (
+                      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
+                        <table className="w-full text-sm text-left">
+                          <thead className="bg-slate-100 text-slate-600 text-xs uppercase">
+                            <tr>
+                              <th className="px-4 py-3">Personel</th>
+                              <th className="px-4 py-3">İlçe / Birim</th>
+                              <th className="px-4 py-3">OK</th>
+                              <th className="px-4 py-3">NOK</th>
+                              <th className="px-4 py-3">Uygun</th>
+                              <th className="px-4 py-3">Uygunsuz</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-200">
+                            {people.map((pr, idx) => (
+                              <tr key={`${pr.name}-${idx}`} className="hover:bg-slate-50">
+                                <td className="px-4 py-2.5 font-semibold">{pr.name}</td>
+                                <td className="px-4 py-2.5 font-medium text-slate-600">{pr.business}</td>
+                                <td className="px-4 py-2.5 text-emerald-700 font-medium">{pr.ok}</td>
+                                <td className="px-4 py-2.5 text-rose-600 font-medium">{pr.nok}</td>
+                                <td className="px-4 py-2.5 text-emerald-700 font-medium">{pr.suitable}</td>
+                                <td className="px-4 py-2.5 text-amber-700 font-medium">{pr.unsuitable}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+
+                    {gtAltSekme === "detay" && (
+                      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
+                        <table className="w-full text-sm text-left">
+                          <thead className="bg-slate-100 text-slate-600 text-xs uppercase">
+                            <tr>
+                              <th className="px-4 py-3">Tarih</th>
+                              <th className="px-4 py-3">Tür</th>
+                              <th className="px-4 py-3">İlçe / Birim</th>
+                              <th className="px-4 py-3">Personel</th>
+                              <th className="px-4 py-3">İş Emri No</th>
+                              <th className="px-4 py-3">Not</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-200">
+                            {detaylar.map((d, idx) => (
+                              <tr key={`${d.workOrder}-${idx}`} className="hover:bg-slate-50">
+                                <td className="px-4 py-2.5 whitespace-nowrap text-slate-600">{d.date}</td>
+                                <td className="px-4 py-2.5">
+                                  <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${d.tip === "UYGUNSUZ" ? "bg-amber-100 text-amber-800" : "bg-rose-100 text-rose-800"}`}>
+                                    {d.tip}
+                                  </span>
+                                </td>
+                                <td className="px-4 py-2.5 font-medium">{d.business}</td>
+                                <td className="px-4 py-2.5 font-semibold">{d.person}</td>
+                                <td className="px-4 py-2.5 font-mono text-xs">{d.workOrder}</td>
+                                <td className="px-4 py-2.5 text-xs text-slate-600">{d.note || "-"}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            );
+          })()}
 
           {/* ÖZEL / DİNAMİK MODÜL DASHBOARD */}
           {ozelModulObj && (
