@@ -23,6 +23,15 @@ import {
 } from "lucide-react";
 
 type Ilce = { id: number; ad: string };
+type SecenekRow = { id: number; kategori: string; deger: string; sira: number };
+
+const LISTE_KATEGORILERI = [
+  { id: "CRM_SUREC", label: "CRM Süreçleri" },
+  { id: "CRM_DURUM", label: "CRM Durumları" },
+  { id: "AYDINLATMA_DURUM", label: "Aydınlatma Durumları" },
+  { id: "HUCRE_TIPI", label: "Arızalı Hücre Tipleri" },
+  { id: "HUCRE_DURUM", label: "Arızalı Hücre Durumları" },
+];
 
 type SessionUser = {
   id: string;
@@ -115,6 +124,10 @@ export default function PortalApp() {
   const [hucreler, setHucreler] = useState<HucreRow[]>([]);
   const [crmler, setCrmler] = useState<CrmRow[]>([]);
   const [adminUsers, setAdminUsers] = useState<AdminUserRow[]>([]);
+  const [secenekler, setSecenekler] = useState<SecenekRow[]>([]);
+  const [adminAltSekme, setAdminAltSekme] = useState<"kullanicilar" | "listeler">("kullanicilar");
+  const [seciliKategori, setSeciliKategori] = useState("HUCRE_TIPI");
+  const [yeniSecenek, setYeniSecenek] = useState("");
   const [yukleniyor, setYukleniyor] = useState(false);
   const [hata, setHata] = useState<string | null>(null);
 
@@ -160,6 +173,7 @@ export default function PortalApp() {
         fetch("/api/aydinlatma"),
         fetch("/api/hucreler"),
         fetch("/api/crm"),
+        fetch("/api/secenekler"),
       ];
       if (me.rol === "admin") {
         reqs.push(fetch("/api/admin/kullanicilar"));
@@ -169,13 +183,14 @@ export default function PortalApp() {
         setKullanici(null);
         return;
       }
-      const [ilceJson, aydJson, hucJson, crmJson, adminJson] = await Promise.all(
+      const [ilceJson, aydJson, hucJson, crmJson, secJson, adminJson] = await Promise.all(
         responses.map((r) => r.json())
       );
       setIlceler(ilceJson.ilceler || []);
       setAydinlatmalar(aydJson.rows || []);
       setHucreler(hucJson.rows || []);
       setCrmler(crmJson.rows || []);
+      setSecenekler(secJson?.secenekler || []);
       if (adminJson?.kullanicilar) {
         setAdminUsers(adminJson.kullanicilar);
       }
@@ -222,6 +237,58 @@ export default function PortalApp() {
     await fetch("/api/auth/logout", { method: "POST" });
     setKullanici(null);
     setAktifGorunum("genel");
+  }
+
+  const crmSurecListesi = useMemo(() => {
+    const db = secenekler.filter((s) => s.kategori === "CRM_SUREC").map((s) => s.deger);
+    return db.length ? db : SUREC_SECENEKLERI;
+  }, [secenekler]);
+
+  const crmDurumListesi = useMemo(() => {
+    const db = secenekler.filter((s) => s.kategori === "CRM_DURUM").map((s) => s.deger);
+    return db.length ? db : CRM_DURUMLAR;
+  }, [secenekler]);
+
+  const aydDurumListesi = useMemo(() => {
+    const db = secenekler.filter((s) => s.kategori === "AYDINLATMA_DURUM").map((s) => s.deger);
+    return db.length ? db : AYDINLATMA_DURUMLAR;
+  }, [secenekler]);
+
+  const hucreTipListesi = useMemo(() => {
+    const db = secenekler.filter((s) => s.kategori === "HUCRE_TIPI").map((s) => s.deger);
+    return db.length ? db : HUCRE_TIPLERI;
+  }, [secenekler]);
+
+  const hucreDurumListesi = useMemo(() => {
+    const db = secenekler.filter((s) => s.kategori === "HUCRE_DURUM").map((s) => s.deger);
+    return db.length ? db : HUCRE_DURUMLAR;
+  }, [secenekler]);
+
+  async function secenekEkle(e: React.FormEvent) {
+    e.preventDefault();
+    if (!yeniSecenek.trim()) return;
+    const res = await fetch("/api/secenekler", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kategori: seciliKategori, deger: yeniSecenek }),
+    });
+    if (res.ok) {
+      setYeniSecenek("");
+      if (kullanici) await verileriYukle(kullanici);
+    } else {
+      alert("Seçenek eklenemedi.");
+    }
+  }
+
+  async function secenekSil(id: number) {
+    const res = await fetch("/api/secenekler", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id }),
+    });
+    if (res.ok && kullanici) {
+      await verileriYukle(kullanici);
+    }
   }
 
   // Dashboard metrics per module
@@ -411,8 +478,8 @@ export default function PortalApp() {
         : ilceler[0]?.id
         ? String(ilceler[0].id)
         : "",
-      surec: SUREC_SECENEKLERI[0],
-      hucre_tipi: HUCRE_TIPLERI[0],
+      surec: crmSurecListesi[0],
+      hucre_tipi: hucreTipListesi[0],
       rol: "operator",
       sorumlu_ilce_id: "",
     });
@@ -809,7 +876,7 @@ export default function PortalApp() {
                     className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
                   >
                     <option value="TÜMÜ">Tüm Süreçler</option>
-                    {SUREC_SECENEKLERI.map((s) => (
+                    {crmSurecListesi.map((s) => (
                       <option key={s} value={s}>
                         {s}
                       </option>
@@ -847,7 +914,7 @@ export default function PortalApp() {
                               onChange={(e) => guncelle("/api/crm", { id: r.id, surec: e.target.value })}
                               className="text-xs font-medium bg-white border border-slate-300 rounded-md px-2 py-1 disabled:opacity-60"
                             >
-                              {SUREC_SECENEKLERI.map((s) => (
+                              {crmSurecListesi.map((s) => (
                                 <option key={s} value={s}>
                                   {s}
                                 </option>
@@ -861,7 +928,7 @@ export default function PortalApp() {
                               onChange={(e) => guncelle("/api/crm", { id: r.id, durum: e.target.value })}
                               className="text-xs font-medium bg-white border border-slate-300 rounded-md px-2 py-1 disabled:opacity-60"
                             >
-                              {CRM_DURUMLAR.map((d) => (
+                              {crmDurumListesi.map((d) => (
                                 <option key={d} value={d}>
                                   {d}
                                 </option>
@@ -986,7 +1053,7 @@ export default function PortalApp() {
                               onChange={(e) => guncelle("/api/aydinlatma", { id: r.id, durum: e.target.value })}
                               className="text-xs font-medium bg-white border border-slate-300 rounded-md px-2 py-1 disabled:opacity-60"
                             >
-                              {AYDINLATMA_DURUMLAR.map((d) => (
+                              {aydDurumListesi.map((d) => (
                                 <option key={d} value={d}>
                                   {d}
                                 </option>
@@ -1093,10 +1160,10 @@ export default function PortalApp() {
                               onChange={(e) => guncelle("/api/hucreler", { id: r.id, hucre_tipi: e.target.value })}
                               className="text-xs font-medium bg-white border border-slate-300 rounded-md px-2 py-1 disabled:opacity-60"
                             >
-                              {!HUCRE_TIPLERI.includes(r.hucre_tipi) && (
+                              {!hucreTipListesi.includes(r.hucre_tipi) && (
                                 <option value={r.hucre_tipi}>{r.hucre_tipi}</option>
                               )}
-                              {HUCRE_TIPLERI.map((t) => (
+                              {hucreTipListesi.map((t) => (
                                 <option key={t} value={t}>
                                   {t}
                                 </option>
@@ -1110,7 +1177,7 @@ export default function PortalApp() {
                               onChange={(e) => guncelle("/api/hucreler", { id: r.id, durum: e.target.value })}
                               className="text-xs font-medium bg-white border border-slate-300 rounded-md px-2 py-1 disabled:opacity-60"
                             >
-                              {HUCRE_DURUMLAR.map((d) => (
+                              {hucreDurumListesi.map((d) => (
                                 <option key={d} value={d}>
                                   {d}
                                 </option>
@@ -1133,21 +1200,103 @@ export default function PortalApp() {
             </div>
           )}
 
-          {/* 5. KULLANICI & YETKİ YÖNETİMİ (Üst menüden açılır) */}
+          {/* 5. KULLANICI & YETKİ + COMBOBOX YÖNETİMİ (Üst menüden açılır) */}
           {aktifGorunum === "admin" && kullanici.rol === "admin" && (
             <div className="space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-xl font-bold text-slate-900">Kullanıcı & Yetki Yönetimi</h2>
-                  <p className="text-sm text-slate-500">12+ ekip üyesini tanımlayın, rol ve ilçe yetkilerini düzenleyin</p>
+                  <h2 className="text-xl font-bold text-slate-900">Yönetim Paneli</h2>
+                  <p className="text-sm text-slate-500">Kullanıcıları, yetkileri ve uygulamadaki açılır listeleri (combobox) yönetin</p>
                 </div>
-                <button
-                  onClick={() => modalAc("admin")}
-                  className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium px-4 py-2.5 rounded-xl transition"
-                >
-                  <UserPlus className="w-4 h-4" /> Yeni Kullanıcı Ekle
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setAdminAltSekme("kullanicilar")}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition ${
+                      adminAltSekme === "kullanicilar"
+                        ? "bg-slate-900 text-white"
+                        : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    Kullanıcılar ({adminUsers.length})
+                  </button>
+                  <button
+                    onClick={() => setAdminAltSekme("listeler")}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition ${
+                      adminAltSekme === "listeler"
+                        ? "bg-slate-900 text-white"
+                        : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    Açılır Listeler (Combobox)
+                  </button>
+                  {adminAltSekme === "kullanicilar" && (
+                    <button
+                      onClick={() => modalAc("admin")}
+                      className="inline-flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold px-4 py-2 rounded-xl transition"
+                    >
+                      <UserPlus className="w-4 h-4" /> Yeni Kullanıcı Ekle
+                    </button>
+                  )}
+                </div>
               </div>
+
+              {adminAltSekme === "listeler" ? (
+                <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
+                  <div className="flex flex-wrap gap-2">
+                    {LISTE_KATEGORILERI.map((k) => (
+                      <button
+                        key={k.id}
+                        onClick={() => setSeciliKategori(k.id)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
+                          seciliKategori === k.id
+                            ? "bg-slate-900 text-white border-slate-900"
+                            : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                        }`}
+                      >
+                        {k.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <form onSubmit={secenekEkle} className="flex flex-wrap gap-2">
+                    <input
+                      type="text"
+                      required
+                      value={yeniSecenek}
+                      onChange={(e) => setYeniSecenek(e.target.value)}
+                      placeholder="Yeni seçenek adı yazın (örn: KESİCİLİ HÜCRE)..."
+                      className="flex-1 min-w-[240px] border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                    />
+                    <button
+                      type="submit"
+                      className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-4 py-2 rounded-lg"
+                    >
+                      <Plus className="w-4 h-4" /> Listeye Ekle
+                    </button>
+                  </form>
+
+                  <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden">
+                    {secenekler
+                      .filter((s) => s.kategori === seciliKategori)
+                      .map((s) => (
+                        <div key={s.id} className="flex items-center justify-between px-4 py-2.5 bg-white hover:bg-slate-50">
+                          <span className="text-sm font-medium text-slate-800">{s.deger}</span>
+                          <button
+                            onClick={() => secenekSil(s.id)}
+                            className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:text-rose-800 hover:bg-rose-50 px-2.5 py-1 rounded-lg"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" /> Sil
+                          </button>
+                        </div>
+                      ))}
+                    {secenekler.filter((s) => s.kategori === seciliKategori).length === 0 && (
+                      <div className="px-4 py-6 text-center text-xs text-slate-400">
+                        Bu listede kayıtlı seçenek bulunamadı. Yukarıdan ekleyebilirsiniz.
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ) : (
 
               <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
                 <table className="w-full text-sm text-left">
@@ -1239,6 +1388,7 @@ export default function PortalApp() {
                   </tbody>
                 </table>
               </div>
+              )}
             </div>
           )}
         </main>
@@ -1355,11 +1505,11 @@ export default function PortalApp() {
                         className="w-full border border-slate-300 rounded-lg px-3 py-2"
                       />
                       <select
-                        value={formData.surec || SUREC_SECENEKLERI[0]}
+                        value={formData.surec || crmSurecListesi[0]}
                         onChange={(e) => setFormData({ ...formData, surec: e.target.value })}
                         className="w-full border border-slate-300 rounded-lg px-3 py-2"
                       >
-                        {SUREC_SECENEKLERI.map((s) => (
+                        {crmSurecListesi.map((s) => (
                           <option key={s} value={s}>
                             {s}
                           </option>
@@ -1414,11 +1564,11 @@ export default function PortalApp() {
                         <label className="block text-xs font-medium text-slate-600 mb-1">Hücre Tipi</label>
                         <select
                           required
-                          value={formData.hucre_tipi || HUCRE_TIPLERI[0]}
+                          value={formData.hucre_tipi || hucreTipListesi[0]}
                           onChange={(e) => setFormData({ ...formData, hucre_tipi: e.target.value })}
                           className="w-full border border-slate-300 rounded-lg px-3 py-2"
                         >
-                          {HUCRE_TIPLERI.map((t) => (
+                          {hucreTipListesi.map((t) => (
                             <option key={t} value={t}>
                               {t}
                             </option>
