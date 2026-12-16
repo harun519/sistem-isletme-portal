@@ -19,6 +19,7 @@ import {
   LogOut,
   Mail,
   Menu,
+  Pencil,
   Plus,
   RefreshCw,
   Search,
@@ -267,6 +268,7 @@ export default function PortalApp() {
   });
 
   const [modalAcik, setModalAcik] = useState(false);
+  const [duzenlenenId, setDuzenlenenId] = useState<number | null>(null);
   const [formHata, setFormHata] = useState<string | null>(null);
   const [kaydediliyor, setKaydediliyor] = useState(false);
   const [formData, setFormData] = useState<Record<string, string>>({});
@@ -889,21 +891,27 @@ export default function PortalApp() {
         ? "/api/admin/kullanicilar"
         : "/api/dinamik/kayitlar";
 
+    const isEdit = duzenlenenId !== null && aktifGorunum !== "admin";
     const bodyPayload = isOzelModul
-      ? { modul_kodu: aktifGorunum, ilce_id: null, veriler: ekFormData }
+      ? isEdit
+        ? { id: duzenlenenId, veriler: ekFormData }
+        : { modul_kodu: aktifGorunum, ilce_id: null, veriler: ekFormData }
       : aktifGorunum === "admin"
       ? formData
+      : isEdit
+      ? { id: duzenlenenId, ...formData, ek_alanlar: ekFormData }
       : { ...formData, ek_alanlar: ekFormData };
 
     try {
       const res = await fetch(endpoint, {
-        method: "POST",
+        method: isEdit ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(bodyPayload),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Kayıt eklenemedi.");
+      if (!res.ok) throw new Error(json.error || (isEdit ? "Kayıt güncellenemedi." : "Kayıt eklenemedi."));
       setModalAcik(false);
+      setDuzenlenenId(null);
       setFormData({});
       setEkFormData({});
       if (kullanici) await verileriYukle(kullanici);
@@ -963,6 +971,7 @@ export default function PortalApp() {
   }
 
   function modalAc(hedef: string) {
+    setDuzenlenenId(null);
     setAktifGorunum(hedef);
     setFormData({
       ilce_id: kullanici?.sorumlu_ilce_id
@@ -976,6 +985,49 @@ export default function PortalApp() {
       sorumlu_ilce_id: "",
     });
     setEkFormData({});
+    setFormHata(null);
+    setModalAcik(true);
+  }
+
+  function duzenleAc(hedef: string, row: Record<string, unknown>) {
+    setDuzenlenenId(Number(row.id));
+    setAktifGorunum(hedef);
+    const ilceObj = ilceler.find(
+      (i) => i.ad.toLocaleUpperCase("tr-TR") === String(row.ilce || "").toLocaleUpperCase("tr-TR")
+    );
+    if (hedef === "crm") {
+      setFormData({
+        ilce_id: ilceObj ? String(ilceObj.id) : "",
+        talep_no: String(row.talep_no || ""),
+        mahalle: String(row.mahalle || ""),
+        trafo_adi: String(row.trafo_adi || ""),
+        talep_tarihi: String(row.talep_tarihi || ""),
+        surec: String(row.surec || crmSurecListesi[0] || ""),
+        durum: String(row.durum || crmDurumListesi[0] || ""),
+      });
+      setEkFormData({ ...((row.ek_alanlar as Record<string, string>) || {}) });
+    } else if (hedef === "aydinlatma") {
+      setFormData({
+        ilce_id: ilceObj ? String(ilceObj.id) : "",
+        is_emri_no: String(row.is_emri_no || ""),
+        adres: String(row.adres || ""),
+        bekleme_suresi_gun: String(row.bekleme_suresi_gun ?? ""),
+        durum: String(row.durum || aydDurumListesi[0] || ""),
+      });
+      setEkFormData({ ...((row.ek_alanlar as Record<string, string>) || {}) });
+    } else if (hedef === "hucreler") {
+      setFormData({
+        ilce_id: ilceObj ? String(ilceObj.id) : "",
+        trafo_id: String(row.trafo_id || ""),
+        trafo_adi: String(row.trafo_adi || ""),
+        hucre_tipi: String(row.hucre_tipi || hucreTipListesi[0] || ""),
+        durum: String(row.durum || hucreDurumListesi[0] || ""),
+      });
+      setEkFormData({ ...((row.ek_alanlar as Record<string, string>) || {}) });
+    } else {
+      setFormData({});
+      setEkFormData({ ...((row.veriler as Record<string, string>) || {}) });
+    }
     setFormHata(null);
     setModalAcik(true);
   }
@@ -1546,7 +1598,15 @@ export default function PortalApp() {
                               )}
                             </td>
                           ))}
-                          <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                          <td className="px-4 py-2.5 text-right whitespace-nowrap space-x-1">
+                            {duzenlemeYetkili && (
+                              <button
+                                onClick={() => duzenleAc("crm", r as unknown as Record<string, unknown>)}
+                                className="inline-flex items-center gap-1 text-xs font-medium text-slate-700 hover:bg-slate-100 px-2.5 py-1 rounded-lg"
+                              >
+                                <Pencil className="w-3.5 h-3.5" /> Düzenle
+                              </button>
+                            )}
                             <button
                               onClick={() => kayitSil("/api/crm", r.id, r.talep_no)}
                               className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:bg-rose-50 px-2.5 py-1 rounded-lg"
@@ -1672,7 +1732,15 @@ export default function PortalApp() {
                               )}
                             </td>
                           ))}
-                          <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                          <td className="px-4 py-2.5 text-right whitespace-nowrap space-x-1">
+                            {duzenlemeYetkili && (
+                              <button
+                                onClick={() => duzenleAc("aydinlatma", r as unknown as Record<string, unknown>)}
+                                className="inline-flex items-center gap-1 text-xs font-medium text-slate-700 hover:bg-slate-100 px-2.5 py-1 rounded-lg"
+                              >
+                                <Pencil className="w-3.5 h-3.5" /> Düzenle
+                              </button>
+                            )}
                             <button
                               onClick={() => kayitSil("/api/aydinlatma", r.id, r.is_emri_no)}
                               className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:bg-rose-50 px-2.5 py-1 rounded-lg"
@@ -1793,7 +1861,15 @@ export default function PortalApp() {
                               )}
                             </td>
                           ))}
-                          <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                          <td className="px-4 py-2.5 text-right whitespace-nowrap space-x-1">
+                            {duzenlemeYetkili && (
+                              <button
+                                onClick={() => duzenleAc("hucreler", r as unknown as Record<string, unknown>)}
+                                className="inline-flex items-center gap-1 text-xs font-medium text-slate-700 hover:bg-slate-100 px-2.5 py-1 rounded-lg"
+                              >
+                                <Pencil className="w-3.5 h-3.5" /> Düzenle
+                              </button>
+                            )}
                             <button
                               onClick={() => kayitSil("/api/hucreler", r.id, r.trafo_adi)}
                               className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:bg-rose-50 px-2.5 py-1 rounded-lg"
@@ -2343,28 +2419,20 @@ export default function PortalApp() {
                     <tbody className="divide-y divide-slate-200">
                       {filtreliDinamik.map((r) => (
                         <tr key={r.id} className="hover:bg-slate-50">
-                          {modulAlanlari(ozelModulObj.modul_kodu).map((a) => {
-                            const isIlce = isIlceAlani(a);
-                            const secenekListesi = isIlce && a.secenekler.length === 0 ? ilceler.map((i) => i.ad) : a.secenekler;
-                            return (
-                              <td key={a.alan_kodu} className="px-4 py-2.5">
-                                {a.alan_tipi === "select" || isIlce ? (
-                                  <select
-                                    disabled={!duzenlemeYetkili}
-                                    value={r.veriler?.[a.alan_kodu] || ""}
-                                    onChange={(e) => guncelle("/api/dinamik/kayitlar", { id: r.id, veriler: { [a.alan_kodu]: e.target.value } })}
-                                    className="text-xs bg-white border border-slate-300 rounded-md px-2 py-1"
-                                  >
-                                    <option value="">Seçiniz</option>
-                                    {secenekListesi.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
-                                  </select>
-                                ) : (
-                                  <span className="text-xs text-slate-700">{r.veriler?.[a.alan_kodu] || "-"}</span>
-                                )}
-                              </td>
-                            );
-                          })}
-                          <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                          {modulAlanlari(ozelModulObj.modul_kodu).map((a) => (
+                            <td key={a.alan_kodu} className="px-4 py-2.5">
+                              <span className="text-xs text-slate-700 font-medium">{r.veriler?.[a.alan_kodu] || "-"}</span>
+                            </td>
+                          ))}
+                          <td className="px-4 py-2.5 text-right whitespace-nowrap space-x-1">
+                            {duzenlemeYetkili && (
+                              <button
+                                onClick={() => duzenleAc(ozelModulObj.modul_kodu, r as unknown as Record<string, unknown>)}
+                                className="inline-flex items-center gap-1 text-xs font-medium text-slate-700 hover:bg-slate-100 px-2.5 py-1 rounded-lg"
+                              >
+                                <Pencil className="w-3.5 h-3.5" /> Düzenle
+                              </button>
+                            )}
                             <button
                               onClick={() => kayitSil("/api/dinamik/kayitlar", r.id)}
                               className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:bg-rose-50 px-2.5 py-1 rounded-lg"
@@ -2573,7 +2641,7 @@ export default function PortalApp() {
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
           <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-5 space-y-4 max-h-[90vh] overflow-y-auto">
             <h2 className="text-base font-bold text-slate-900">
-              {aktifGorunum === "admin" ? "Yeni Kullanıcı Tanımla" : "Yeni Kayıt Ekle"}
+              {aktifGorunum === "admin" ? "Yeni Kullanıcı Tanımla" : duzenlenenId !== null ? "Kaydı Düzenle" : "Yeni Kayıt Ekle"}
             </h2>
             {formHata && <div className="text-xs text-red-700 bg-red-50 p-2.5 rounded-lg">{formHata}</div>}
             <form onSubmit={yeniKayitGonder} className="space-y-3 text-sm">

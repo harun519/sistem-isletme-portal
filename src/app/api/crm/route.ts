@@ -82,14 +82,19 @@ export async function PATCH(req: NextRequest) {
     if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
 
     const body = await req.json();
-    const { id, ek_alanlar, surec, durum } = body;
+    const { id, ilce_id, talep_no, mahalle, trafo_adi, talep_tarihi, ek_alanlar, surec, durum } = body;
     if (!id) return NextResponse.json({ error: "Kayıt ID zorunludur." }, { status: 400 });
 
     const sql = getSql();
+    const yeniIlce = !me.sorumlu_ilce_id && ilce_id ? Number(ilce_id) : null;
     if (me.sorumlu_ilce_id) {
       await sql`
         UPDATE crm_surecleri
-        SET surec = COALESCE(${surec ?? null}, surec),
+        SET talep_no = COALESCE(${talep_no ?? null}, talep_no),
+            mahalle = COALESCE(${mahalle ?? null}, mahalle),
+            trafo_adi = COALESCE(${trafo_adi ?? null}, trafo_adi),
+            talep_tarihi = COALESCE(${talep_tarihi ?? null}, talep_tarihi),
+            surec = COALESCE(${surec ?? null}, surec),
             durum = COALESCE(${durum ?? null}, durum),
             ek_alanlar = COALESCE(crm_surecleri.ek_alanlar, '{}'::jsonb) || ${JSON.stringify(ek_alanlar || {})}::jsonb,
             guncelleyen_id = ${me.id}
@@ -98,7 +103,12 @@ export async function PATCH(req: NextRequest) {
     } else {
       await sql`
         UPDATE crm_surecleri
-        SET surec = COALESCE(${surec ?? null}, surec),
+        SET ilce_id = COALESCE(${yeniIlce}, ilce_id),
+            talep_no = COALESCE(${talep_no ?? null}, talep_no),
+            mahalle = COALESCE(${mahalle ?? null}, mahalle),
+            trafo_adi = COALESCE(${trafo_adi ?? null}, trafo_adi),
+            talep_tarihi = COALESCE(${talep_tarihi ?? null}, talep_tarihi),
+            surec = COALESCE(${surec ?? null}, surec),
             durum = COALESCE(${durum ?? null}, durum),
             ek_alanlar = COALESCE(crm_surecleri.ek_alanlar, '{}'::jsonb) || ${JSON.stringify(ek_alanlar || {})}::jsonb,
             guncelleyen_id = ${me.id}

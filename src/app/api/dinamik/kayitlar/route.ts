@@ -113,6 +113,25 @@ export async function PATCH(req: NextRequest) {
     if (!id) return NextResponse.json({ error: "Kayıt ID zorunludur." }, { status: 400 });
 
     const sql = getSql();
+    let yeniIlce: number | null = null;
+    if (!me.sorumlu_ilce_id && veriler) {
+      const mevcut = await sql`SELECT modul_kodu FROM dinamik_kayitlar WHERE id = ${Number(id)}`;
+      const mk = mevcut[0]?.modul_kodu;
+      if (mk) {
+        const ilceAlanlar = await sql`SELECT alan_kodu, alan_adi FROM dinamik_alanlar WHERE modul_kodu = ${String(mk)} AND aktif = TRUE`;
+        const ilceKod = ilceAlanlar.find((a) => {
+          const ad = String(a.alan_adi || "").trim().toLocaleUpperCase("tr-TR");
+          const kod = String(a.alan_kodu || "");
+          return ["ilce", "ilce_adi", "i_lce", "i_l_e"].includes(kod) || ["İLÇE", "İLÇE ADI", "ILCE", "ILCE ADI"].includes(ad);
+        })?.alan_kodu;
+        const ilceDeger = ilceKod ? String(veriler[String(ilceKod)] || "").trim() : "";
+        if (ilceDeger) {
+          const ilceRows = await sql`SELECT id, ad FROM ilceler`;
+          const eslesen = ilceRows.find((i) => String(i.ad).trim().toLocaleUpperCase("tr-TR") === ilceDeger.toLocaleUpperCase("tr-TR"));
+          if (eslesen) yeniIlce = Number(eslesen.id);
+        }
+      }
+    }
     if (me.sorumlu_ilce_id) {
       await sql`
         UPDATE dinamik_kayitlar
@@ -124,7 +143,8 @@ export async function PATCH(req: NextRequest) {
     } else {
       await sql`
         UPDATE dinamik_kayitlar
-        SET veriler = veriler || ${JSON.stringify(veriler || {})}::jsonb,
+        SET ilce_id = COALESCE(${yeniIlce}, ilce_id),
+            veriler = veriler || ${JSON.stringify(veriler || {})}::jsonb,
             guncelleyen_id = ${me.id},
             guncelleme_tarihi = NOW()
         WHERE id = ${Number(id)}

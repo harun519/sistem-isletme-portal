@@ -68,14 +68,19 @@ export async function PATCH(req: NextRequest) {
     if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
 
     const body = await req.json();
-    const { id, ek_alanlar, durum, aciklama } = body;
+    const { id, ilce_id, is_emri_no, adres, bekleme_suresi_gun, ek_alanlar, durum, aciklama } = body;
     if (!id) return NextResponse.json({ error: "Kayıt ID zorunludur." }, { status: 400 });
 
     const sql = getSql();
+    const yeniIlce = !me.sorumlu_ilce_id && ilce_id ? Number(ilce_id) : null;
+    const bekleme = bekleme_suresi_gun !== undefined && bekleme_suresi_gun !== "" ? Number(bekleme_suresi_gun) : null;
     if (me.sorumlu_ilce_id) {
       await sql`
         UPDATE bekleyen_aydinlatmalar
-        SET durum = COALESCE(${durum ?? null}, durum),
+        SET is_emri_no = COALESCE(${is_emri_no ?? null}, is_emri_no),
+            adres = COALESCE(${adres ?? null}, adres),
+            bekleme_suresi_gun = COALESCE(${bekleme}, bekleme_suresi_gun),
+            durum = COALESCE(${durum ?? null}, durum),
             aciklama = COALESCE(${aciklama ?? null}, aciklama),
             ek_alanlar = COALESCE(bekleyen_aydinlatmalar.ek_alanlar, '{}'::jsonb) || ${JSON.stringify(ek_alanlar || {})}::jsonb,
             guncelleyen_id = ${me.id}
@@ -84,7 +89,11 @@ export async function PATCH(req: NextRequest) {
     } else {
       await sql`
         UPDATE bekleyen_aydinlatmalar
-        SET durum = COALESCE(${durum ?? null}, durum),
+        SET ilce_id = COALESCE(${yeniIlce}, ilce_id),
+            is_emri_no = COALESCE(${is_emri_no ?? null}, is_emri_no),
+            adres = COALESCE(${adres ?? null}, adres),
+            bekleme_suresi_gun = COALESCE(${bekleme}, bekleme_suresi_gun),
+            durum = COALESCE(${durum ?? null}, durum),
             aciklama = COALESCE(${aciklama ?? null}, aciklama),
             ek_alanlar = COALESCE(bekleyen_aydinlatmalar.ek_alanlar, '{}'::jsonb) || ${JSON.stringify(ek_alanlar || {})}::jsonb,
             guncelleyen_id = ${me.id}

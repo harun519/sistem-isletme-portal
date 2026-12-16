@@ -67,14 +67,17 @@ export async function PATCH(req: NextRequest) {
     if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
 
     const body = await req.json();
-    const { id, ek_alanlar, hucre_tipi, durum, aciklama } = body;
+    const { id, ilce_id, trafo_id, trafo_adi, ek_alanlar, hucre_tipi, durum, aciklama } = body;
     if (!id) return NextResponse.json({ error: "Kayıt ID zorunludur." }, { status: 400 });
 
     const sql = getSql();
+    const yeniIlce = !me.sorumlu_ilce_id && ilce_id ? Number(ilce_id) : null;
     if (me.sorumlu_ilce_id) {
       await sql`
         UPDATE arizali_hucreler
-        SET hucre_tipi = COALESCE(${hucre_tipi ?? null}, hucre_tipi),
+        SET trafo_id = COALESCE(${trafo_id ?? null}, trafo_id),
+            trafo_adi = COALESCE(${trafo_adi ?? null}, trafo_adi),
+            hucre_tipi = COALESCE(${hucre_tipi ?? null}, hucre_tipi),
             durum = COALESCE(${durum ?? null}, durum),
             aciklama = COALESCE(${aciklama ?? null}, aciklama),
             ek_alanlar = COALESCE(arizali_hucreler.ek_alanlar, '{}'::jsonb) || ${JSON.stringify(ek_alanlar || {})}::jsonb,
@@ -84,7 +87,10 @@ export async function PATCH(req: NextRequest) {
     } else {
       await sql`
         UPDATE arizali_hucreler
-        SET hucre_tipi = COALESCE(${hucre_tipi ?? null}, hucre_tipi),
+        SET ilce_id = COALESCE(${yeniIlce}, ilce_id),
+            trafo_id = COALESCE(${trafo_id ?? null}, trafo_id),
+            trafo_adi = COALESCE(${trafo_adi ?? null}, trafo_adi),
+            hucre_tipi = COALESCE(${hucre_tipi ?? null}, hucre_tipi),
             durum = COALESCE(${durum ?? null}, durum),
             aciklama = COALESCE(${aciklama ?? null}, aciklama),
             ek_alanlar = COALESCE(arizali_hucreler.ek_alanlar, '{}'::jsonb) || ${JSON.stringify(ek_alanlar || {})}::jsonb,
