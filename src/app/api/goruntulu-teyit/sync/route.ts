@@ -12,7 +12,7 @@ export async function POST() {
     const supabaseUrl = (
       process.env.GORUNTULU_TEYIT_SUPABASE_URL || "https://xyphsavbyhpwkcwmwzgw.supabase.co"
     ).replace(/\/+$/, "");
-    const supabaseKey = process.env.GORUNTULU_TEYIT_SUPABASE_KEY || "";
+    const supabaseKey = (process.env.GORUNTULU_TEYIT_SUPABASE_KEY || "").trim();
 
     if (!supabaseKey) {
       return NextResponse.json(
@@ -24,11 +24,13 @@ export async function POST() {
       );
     }
 
-    const headers = {
+    const headers: Record<string, string> = {
       apikey: supabaseKey,
-      Authorization: `Bearer ${supabaseKey}`,
       "Content-Type": "application/json",
     };
+    if (supabaseKey.startsWith("eyJ")) {
+      headers.Authorization = `Bearer ${supabaseKey}`;
+    }
 
     const [partsRes, targetsRes] = await Promise.all([
       fetch(`${supabaseUrl}/rest/v1/gt_week_parts?select=week_id,payload,content_hash,updated_at&order=week_id.desc`, {
@@ -44,7 +46,7 @@ export async function POST() {
     if (!partsRes.ok) {
       const txt = await partsRes.text();
       return NextResponse.json(
-        { error: `Supabase bağlantı hatası (${partsRes.status}): ${txt.slice(0, 180)}` },
+        { error: `Supabase bağlantı hatası (${partsRes.status}): ${txt.slice(0, 200)}` },
         { status: 502 }
       );
     }
@@ -66,6 +68,24 @@ export async function POST() {
     }
 
     const sql = getSql();
+
+    // Tablo henüz Neon'da oluşturulmadıysa otomatik oluştur
+    await sql`
+      CREATE TABLE IF NOT EXISTS goruntulu_teyit_haftalar (
+        id SERIAL PRIMARY KEY,
+        week_id TEXT UNIQUE NOT NULL,
+        yil INTEGER NOT NULL,
+        hafta INTEGER NOT NULL,
+        etiket TEXT NOT NULL,
+        tarih_araligi TEXT,
+        content_hash TEXT,
+        hedef_eslesme NUMERIC(5,2) NOT NULL DEFAULT 90,
+        hedef_uygunluk NUMERIC(5,2) NOT NULL DEFAULT 90,
+        payload JSONB NOT NULL,
+        guncelleme_tarihi TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `;
+
     let eklenen = 0;
     let guncellenen = 0;
 
@@ -120,8 +140,9 @@ export async function POST() {
       eklenen,
       guncellenen,
     });
-  } catch (err) {
+  } catch (err: unknown) {
     console.error("goruntulu-teyit sync error:", err);
-    return NextResponse.json({ error: "Supabase senkronizasyonu başarısız." }, { status: 500 });
+    const msg = err instanceof Error ? err.message : "Bilinmeyen hata";
+    return NextResponse.json({ error: `Senkronizasyon hatası: ${msg}` }, { status: 500 });
   }
 }
