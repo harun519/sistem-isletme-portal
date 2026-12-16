@@ -1315,7 +1315,7 @@ export default function PortalApp() {
           </div>
         </aside>
 
-        <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto space-y-6 overflow-x-hidden">
+        <main className="flex-1 p-3 sm:px-5 sm:py-5 w-full space-y-5 overflow-x-hidden">
           {hata && <div className="bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-xl text-sm">{hata}</div>}
 
           {aktifGorunum === "genel" && (
