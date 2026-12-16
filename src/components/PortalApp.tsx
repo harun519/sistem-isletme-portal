@@ -1570,8 +1570,8 @@ export default function PortalApp() {
               goruntuluTeyitler.find((h) => h.week_id === seciliGtHafta) || goruntuluTeyitler[0] || null;
             const pl = aktifHafta?.payload || {};
             const totals = pl.totals || { ok: 0, nok: 0, total: 0, suitable: 0, unsuitable: 0 };
-            const eslesmeOran = totals.total > 0 ? Math.round((totals.ok / totals.total) * 1000) / 10 : 0;
-            const uygunlukOran = totals.ok > 0 ? Math.round((totals.suitable / totals.ok) * 1000) / 10 : 0;
+            const eslesmeOran = totals.total > 0 ? Math.round((totals.ok / totals.total) * 10000) / 100 : 0;
+            const uygunlukOran = totals.total > 0 ? Math.round((totals.suitable / totals.total) * 10000) / 100 : 0;
             const hedefE = Number(aktifHafta?.hedef_eslesme ?? 90);
             const hedefU = Number(aktifHafta?.hedef_uygunluk ?? 90);
 
@@ -1664,7 +1664,7 @@ export default function PortalApp() {
                         <p className="text-3xl font-bold text-slate-900 mt-2">
                           {totals.ok}{" "}
                           <span className={`text-sm font-bold ${eslesmeOran >= hedefE ? "text-emerald-600" : "text-rose-600"}`}>
-                            %{eslesmeOran}
+                            %{eslesmeOran.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </span>
                         </p>
                         <p className="text-xs text-slate-400 mt-1">Hedef: %{hedefE} • NOK: {totals.nok}</p>
@@ -1674,7 +1674,7 @@ export default function PortalApp() {
                         <p className="text-3xl font-bold text-slate-900 mt-2">
                           {totals.suitable}{" "}
                           <span className={`text-sm font-bold ${uygunlukOran >= hedefU ? "text-emerald-600" : "text-amber-600"}`}>
-                            %{uygunlukOran}
+                            %{uygunlukOran.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </span>
                         </p>
                         <p className="text-xs text-slate-400 mt-1">Hedef: %{hedefU}</p>
@@ -1742,8 +1742,8 @@ export default function PortalApp() {
                           <tbody className="divide-y divide-slate-200">
                             {businesses.map((b) => {
                               const tot = b.ok + b.nok;
-                              const eOran = tot > 0 ? Math.round((b.ok / tot) * 1000) / 10 : 0;
-                              const uOran = b.ok > 0 ? Math.round((b.suitable / b.ok) * 1000) / 10 : 0;
+                              const eOran = tot > 0 ? Math.round((b.ok / tot) * 10000) / 100 : 0;
+                              const uOran = tot > 0 ? Math.round((b.suitable / tot) * 10000) / 100 : 0;
                               return (
                                 <tr key={b.name} className="hover:bg-slate-50">
                                   <td className="px-4 py-2.5 font-semibold">{b.name}</td>
@@ -1752,14 +1752,14 @@ export default function PortalApp() {
                                   <td className="px-4 py-2.5 text-rose-600 font-medium">{b.nok}</td>
                                   <td className="px-4 py-2.5">
                                     <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${eOran >= hedefE ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800"}`}>
-                                      %{eOran}
+                                      %{eOran.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                     </span>
                                   </td>
                                   <td className="px-4 py-2.5 text-emerald-700 font-medium">{b.suitable}</td>
                                   <td className="px-4 py-2.5 text-amber-700 font-medium">{b.unsuitable}</td>
                                   <td className="px-4 py-2.5">
                                     <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${uOran >= hedefU ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>
-                                      %{uOran}
+                                      %{uOran.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                     </span>
                                   </td>
                                 </tr>
