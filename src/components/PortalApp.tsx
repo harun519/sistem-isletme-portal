@@ -252,6 +252,19 @@ export default function PortalApp() {
   const [crmSirala, setCrmSirala] = useState<
     "tarih_desc" | "tarih_asc" | "ilce_asc" | "surec_asc" | "durum_asc" | "talep_asc" | "talep_desc"
   >("tarih_desc");
+  const [aydDurumFiltre, setAydDurumFiltre] = useState("TÜMÜ");
+  const [aydSirala, setAydSirala] = useState<
+    "bekleme_desc" | "bekleme_asc" | "is_emri_asc" | "is_emri_desc" | "ilce_asc" | "durum_asc"
+  >("bekleme_desc");
+  const [hucreDurumFiltre, setHucreDurumFiltre] = useState("TÜMÜ");
+  const [hucreSirala, setHucreSirala] = useState<
+    "id_desc" | "id_asc" | "ilce_asc" | "trafo_asc" | "tip_asc" | "durum_asc"
+  >("id_desc");
+  const [dinamikAlanFiltre, setDinamikAlanFiltre] = useState<Record<string, string>>({});
+  const [dinamikSirala, setDinamikSirala] = useState<{ alan: string; yon: "asc" | "desc" }>({
+    alan: "__id",
+    yon: "desc",
+  });
 
   const [modalAcik, setModalAcik] = useState(false);
   const [formHata, setFormHata] = useState<string | null>(null);
@@ -606,8 +619,9 @@ export default function PortalApp() {
 
   const filtreliAydinlatma = useMemo(() => {
     const q = arama.trim().toLowerCase();
-    return aydinlatmalar.filter((r) => {
+    const list = aydinlatmalar.filter((r) => {
       if (ilceFiltre !== "TÜMÜ" && r.ilce !== ilceFiltre) return false;
+      if (aydDurumFiltre !== "TÜMÜ" && r.durum !== aydDurumFiltre) return false;
       if (!q) return true;
       return (
         r.is_emri_no.toLowerCase().includes(q) ||
@@ -615,32 +629,96 @@ export default function PortalApp() {
         (r.adres || "").toLowerCase().includes(q)
       );
     });
-  }, [aydinlatmalar, arama, ilceFiltre]);
+    return [...list].sort((a, b) => {
+      if (aydSirala === "bekleme_desc") return Number(b.bekleme_suresi_gun) - Number(a.bekleme_suresi_gun) || b.id - a.id;
+      if (aydSirala === "bekleme_asc") return Number(a.bekleme_suresi_gun) - Number(b.bekleme_suresi_gun) || a.id - b.id;
+      if (aydSirala === "is_emri_asc") return a.is_emri_no.localeCompare(b.is_emri_no, "tr-TR", { numeric: true });
+      if (aydSirala === "is_emri_desc") return b.is_emri_no.localeCompare(a.is_emri_no, "tr-TR", { numeric: true });
+      if (aydSirala === "ilce_asc") return a.ilce.localeCompare(b.ilce, "tr-TR");
+      if (aydSirala === "durum_asc") return a.durum.localeCompare(b.durum, "tr-TR");
+      return 0;
+    });
+  }, [aydinlatmalar, arama, ilceFiltre, aydDurumFiltre, aydSirala]);
 
   const filtreliHucreler = useMemo(() => {
     const q = arama.trim().toLowerCase();
-    return hucreler.filter((r) => {
+    const list = hucreler.filter((r) => {
       if (ilceFiltre !== "TÜMÜ" && r.ilce !== ilceFiltre) return false;
+      if (hucreDurumFiltre !== "TÜMÜ" && r.durum !== hucreDurumFiltre) return false;
       if (!q) return true;
       return (
         r.trafo_id.toLowerCase().includes(q) ||
         r.trafo_adi.toLowerCase().includes(q) ||
-        r.hucre_tipi.toLowerCase().includes(q)
+        r.hucre_tipi.toLowerCase().includes(q) ||
+        r.ilce.toLowerCase().includes(q)
       );
     });
-  }, [hucreler, arama, ilceFiltre]);
+    return [...list].sort((a, b) => {
+      if (hucreSirala === "id_desc") return b.id - a.id;
+      if (hucreSirala === "id_asc") return a.id - b.id;
+      if (hucreSirala === "ilce_asc") return a.ilce.localeCompare(b.ilce, "tr-TR");
+      if (hucreSirala === "trafo_asc") return a.trafo_adi.localeCompare(b.trafo_adi, "tr-TR", { numeric: true });
+      if (hucreSirala === "tip_asc") return a.hucre_tipi.localeCompare(b.hucre_tipi, "tr-TR");
+      if (hucreSirala === "durum_asc") return a.durum.localeCompare(b.durum, "tr-TR");
+      return 0;
+    });
+  }, [hucreler, arama, ilceFiltre, hucreDurumFiltre, hucreSirala]);
 
   const filtreliDinamik = useMemo(() => {
     const q = arama.trim().toLowerCase();
-    return dinamikKayitlar.filter((r) => {
-      if (ilceFiltre !== "TÜMÜ" && r.ilce !== ilceFiltre) return false;
+    const alanlar = dinamikAlanlar.filter((a) => a.modul_kodu === aktifGorunum);
+    const ilceAlanKodlari = alanlar.filter((a) => isIlceAlani(a)).map((a) => a.alan_kodu);
+
+    const list = dinamikKayitlar.filter((r) => {
+      if (ilceFiltre !== "TÜMÜ") {
+        const satirIlce =
+          r.ilce ||
+          ilceAlanKodlari.map((k) => r.veriler?.[k]).find((v) => v && String(v).trim() !== "") ||
+          "";
+        if (String(satirIlce).trim().toLocaleUpperCase("tr-TR") !== ilceFiltre.trim().toLocaleUpperCase("tr-TR")) {
+          return false;
+        }
+      }
+      for (const [kod, fVal] of Object.entries(dinamikAlanFiltre)) {
+        if (fVal && fVal !== "TÜMÜ") {
+          if (String(r.veriler?.[kod] || "") !== fVal) return false;
+        }
+      }
       if (!q) return true;
       return (
         (r.ilce || "").toLowerCase().includes(q) ||
         Object.values(r.veriler || {}).some((v) => String(v).toLowerCase().includes(q))
       );
     });
-  }, [dinamikKayitlar, arama, ilceFiltre]);
+
+    const seciliAlan = alanlar.find((a) => a.alan_kodu === dinamikSirala.alan);
+    const dir = dinamikSirala.yon === "asc" ? 1 : -1;
+
+    return [...list].sort((a, b) => {
+      if (dinamikSirala.alan === "__id") {
+        return dir * (a.id - b.id);
+      }
+      const valA = String(a.veriler?.[dinamikSirala.alan] || "").trim();
+      const valB = String(b.veriler?.[dinamikSirala.alan] || "").trim();
+      if (!valA && !valB) return 0;
+      if (!valA) return 1;
+      if (!valB) return -1;
+
+      if (seciliAlan?.alan_tipi === "date") {
+        return dir * (parseTrDateNum(valA) - parseTrDateNum(valB));
+      }
+      const numA = Number(valA.replace(/\./g, "").replace(",", "."));
+      const numB = Number(valB.replace(/\./g, "").replace(",", "."));
+      if (
+        (seciliAlan?.alan_tipi === "number" || isSiraAlani(seciliAlan || ({} as DinamikAlan))) &&
+        Number.isFinite(numA) &&
+        Number.isFinite(numB)
+      ) {
+        return dir * (numA - numB);
+      }
+      return dir * valA.localeCompare(valB, "tr-TR", { numeric: true });
+    });
+  }, [dinamikKayitlar, dinamikAlanlar, aktifGorunum, arama, ilceFiltre, dinamikAlanFiltre, dinamikSirala]);
 
   async function guncelle(endpoint: string, payload: Record<string, unknown>) {
     try {
@@ -907,6 +985,10 @@ export default function PortalApp() {
     setArama("");
     setIlceFiltre("TÜMÜ");
     setSurecFiltre("TÜMÜ");
+    setAydDurumFiltre("TÜMÜ");
+    setHucreDurumFiltre("TÜMÜ");
+    setDinamikAlanFiltre({});
+    setDinamikSirala({ alan: "__id", yon: "desc" });
     setMobilMenuAcik(false);
     if (!["genel", "crm", "aydinlatma", "hucreler", "goruntulu_teyit", "admin"].includes(view)) {
       await dinamikKayitlariYukle(view);
@@ -1509,15 +1591,54 @@ export default function PortalApp() {
                 )}
               </div>
               <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+                <div className="p-4 bg-slate-50/70 border-b border-slate-200 flex flex-wrap gap-3">
+                  <div className="relative flex-1 min-w-[220px]">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                    <input type="text" value={arama} onChange={(e) => setArama(e.target.value)} placeholder="İş emri no, ilçe veya mahalle ara..." className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-lg" />
+                  </div>
+                  {!kullanici.sorumlu_ilce_id && (
+                    <select value={ilceFiltre} onChange={(e) => setIlceFiltre(e.target.value)} className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg">
+                      <option value="TÜMÜ">Tüm İlçeler</option>
+                      {ilceler.map((i) => <option key={i.id} value={i.ad}>{i.ad}</option>)}
+                    </select>
+                  )}
+                  <select value={aydDurumFiltre} onChange={(e) => setAydDurumFiltre(e.target.value)} className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg">
+                    <option value="TÜMÜ">Tüm Durumlar</option>
+                    {aydDurumListesi.map((d) => <option key={d} value={d}>{d}</option>)}
+                  </select>
+                  <div className="flex items-center gap-1.5 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5">
+                    <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <select
+                      value={aydSirala}
+                      onChange={(e) => setAydSirala(e.target.value as typeof aydSirala)}
+                      className="text-sm bg-transparent focus:outline-none"
+                    >
+                      <option value="bekleme_desc">Bekleme Süresi (Azalan)</option>
+                      <option value="bekleme_asc">Bekleme Süresi (Artan)</option>
+                      <option value="ilce_asc">İlçe (A-Z)</option>
+                      <option value="durum_asc">Durum (A-Z)</option>
+                      <option value="is_emri_asc">İş Emri No (Artan)</option>
+                      <option value="is_emri_desc">İş Emri No (Azalan)</option>
+                    </select>
+                  </div>
+                </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm text-left">
-                    <thead className="bg-slate-100 text-slate-600 text-xs uppercase">
+                    <thead className="bg-slate-100 text-slate-600 text-xs uppercase select-none">
                       <tr>
-                        <th className="px-4 py-3">İş Emri No</th>
-                        <th className="px-4 py-3">İlçe</th>
+                        <th onClick={() => setAydSirala(aydSirala === "is_emri_asc" ? "is_emri_desc" : "is_emri_asc")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                          İş Emri No {aydSirala === "is_emri_asc" ? "↑" : aydSirala === "is_emri_desc" ? "↓" : ""}
+                        </th>
+                        <th onClick={() => setAydSirala("ilce_asc")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                          İlçe {aydSirala === "ilce_asc" ? "↑" : ""}
+                        </th>
                         <th className="px-4 py-3">Mahalle / Köy</th>
-                        <th className="px-4 py-3">Bekleme (Gün)</th>
-                        <th className="px-4 py-3">Durum</th>
+                        <th onClick={() => setAydSirala(aydSirala === "bekleme_desc" ? "bekleme_asc" : "bekleme_desc")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                          Bekleme (Gün) {aydSirala === "bekleme_desc" ? "↓" : aydSirala === "bekleme_asc" ? "↑" : ""}
+                        </th>
+                        <th onClick={() => setAydSirala("durum_asc")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                          Durum {aydSirala === "durum_asc" ? "↑" : ""}
+                        </th>
                         {modulAlanlari("aydinlatma").map((a) => <th key={a.alan_kodu} className="px-4 py-3">{a.alan_adi}</th>)}
                         <th className="px-4 py-3 text-right">İşlem</th>
                       </tr>
@@ -1582,16 +1703,57 @@ export default function PortalApp() {
                 )}
               </div>
               <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+                <div className="p-4 bg-slate-50/70 border-b border-slate-200 flex flex-wrap gap-3">
+                  <div className="relative flex-1 min-w-[220px]">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                    <input type="text" value={arama} onChange={(e) => setArama(e.target.value)} placeholder="Trafo ID, trafo adı veya hücre tipi ara..." className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-lg" />
+                  </div>
+                  {!kullanici.sorumlu_ilce_id && (
+                    <select value={ilceFiltre} onChange={(e) => setIlceFiltre(e.target.value)} className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg">
+                      <option value="TÜMÜ">Tüm İlçeler</option>
+                      {ilceler.map((i) => <option key={i.id} value={i.ad}>{i.ad}</option>)}
+                    </select>
+                  )}
+                  <select value={hucreDurumFiltre} onChange={(e) => setHucreDurumFiltre(e.target.value)} className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg">
+                    <option value="TÜMÜ">Tüm Durumlar</option>
+                    {hucreDurumListesi.map((d) => <option key={d} value={d}>{d}</option>)}
+                  </select>
+                  <div className="flex items-center gap-1.5 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5">
+                    <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <select
+                      value={hucreSirala}
+                      onChange={(e) => setHucreSirala(e.target.value as typeof hucreSirala)}
+                      className="text-sm bg-transparent focus:outline-none"
+                    >
+                      <option value="id_desc">Sıra No (En Yeni)</option>
+                      <option value="id_asc">Sıra No (En Eski)</option>
+                      <option value="ilce_asc">İlçe (A-Z)</option>
+                      <option value="trafo_asc">Trafo Adı (A-Z)</option>
+                      <option value="tip_asc">Hücre Tipi (A-Z)</option>
+                      <option value="durum_asc">Durum (A-Z)</option>
+                    </select>
+                  </div>
+                </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm text-left">
-                    <thead className="bg-slate-100 text-slate-600 text-xs uppercase">
+                    <thead className="bg-slate-100 text-slate-600 text-xs uppercase select-none">
                       <tr>
-                        <th className="px-4 py-3">Sıra No</th>
-                        <th className="px-4 py-3">İlçe</th>
+                        <th onClick={() => setHucreSirala(hucreSirala === "id_desc" ? "id_asc" : "id_desc")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                          Sıra No {hucreSirala === "id_desc" ? "↓" : hucreSirala === "id_asc" ? "↑" : ""}
+                        </th>
+                        <th onClick={() => setHucreSirala("ilce_asc")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                          İlçe {hucreSirala === "ilce_asc" ? "↑" : ""}
+                        </th>
                         <th className="px-4 py-3">Trafo ID</th>
-                        <th className="px-4 py-3">Trafo Adı</th>
-                        <th className="px-4 py-3">Hücre Tipi</th>
-                        <th className="px-4 py-3">Durum</th>
+                        <th onClick={() => setHucreSirala("trafo_asc")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                          Trafo Adı {hucreSirala === "trafo_asc" ? "↑" : ""}
+                        </th>
+                        <th onClick={() => setHucreSirala("tip_asc")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                          Hücre Tipi {hucreSirala === "tip_asc" ? "↑" : ""}
+                        </th>
+                        <th onClick={() => setHucreSirala("durum_asc")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                          Durum {hucreSirala === "durum_asc" ? "↑" : ""}
+                        </th>
                         {modulAlanlari("hucreler").map((a) => <th key={a.alan_kodu} className="px-4 py-3">{a.alan_adi}</th>)}
                         <th className="px-4 py-3 text-right">İşlem</th>
                       </tr>
@@ -2089,12 +2251,91 @@ export default function PortalApp() {
                     : "Yönetici tarafından sütun tanımlandığında burada görüntülenecektir."}
                 </div>
               ) : (
-                <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
+                <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+                  <div className="p-4 bg-slate-50/70 border-b border-slate-200 flex flex-wrap gap-3">
+                    <div className="relative flex-1 min-w-[220px]">
+                      <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                      <input
+                        type="text"
+                        value={arama}
+                        onChange={(e) => setArama(e.target.value)}
+                        placeholder={`${ozelModulObj.ad} içinde ara...`}
+                        className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+                      />
+                    </div>
+                    {!kullanici.sorumlu_ilce_id && (
+                      <select
+                        value={ilceFiltre}
+                        onChange={(e) => setIlceFiltre(e.target.value)}
+                        className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+                      >
+                        <option value="TÜMÜ">Tüm İlçeler</option>
+                        {ilceler.map((i) => (
+                          <option key={i.id} value={i.ad}>{i.ad}</option>
+                        ))}
+                      </select>
+                    )}
+                    {modulAlanlari(ozelModulObj.modul_kodu)
+                      .filter((a) => a.alan_tipi === "select" && !isIlceAlani(a) && a.secenekler.length > 0)
+                      .map((a) => (
+                        <select
+                          key={`filtre-${a.alan_kodu}`}
+                          value={dinamikAlanFiltre[a.alan_kodu] || "TÜMÜ"}
+                          onChange={(e) =>
+                            setDinamikAlanFiltre((prev) => ({ ...prev, [a.alan_kodu]: e.target.value }))
+                          }
+                          className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+                        >
+                          <option value="TÜMÜ">Tüm {a.alan_adi}</option>
+                          {a.secenekler.map((opt) => (
+                            <option key={opt} value={opt}>{opt}</option>
+                          ))}
+                        </select>
+                      ))}
+                    <div className="flex items-center gap-1.5 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5">
+                      <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <select
+                        value={`${dinamikSirala.alan}::${dinamikSirala.yon}`}
+                        onChange={(e) => {
+                          const [alan, yon] = e.target.value.split("::") as [string, "asc" | "desc"];
+                          setDinamikSirala({ alan, yon });
+                        }}
+                        className="text-sm bg-transparent focus:outline-none"
+                      >
+                        <option value="__id::desc">En Yeni Kayıtlar</option>
+                        <option value="__id::asc">En Eski Kayıtlar</option>
+                        {modulAlanlari(ozelModulObj.modul_kodu).map((a) => (
+                          <optgroup key={`sort-${a.alan_kodu}`} label={a.alan_adi}>
+                            <option value={`${a.alan_kodu}::asc`}>
+                              {a.alan_adi} ({a.alan_tipi === "date" ? "En Eski" : a.alan_tipi === "number" || isSiraAlani(a) ? "Artan" : "A-Z"})
+                            </option>
+                            <option value={`${a.alan_kodu}::desc`}>
+                              {a.alan_adi} ({a.alan_tipi === "date" ? "En Yeni" : a.alan_tipi === "number" || isSiraAlani(a) ? "Azalan" : "Z-A"})
+                            </option>
+                          </optgroup>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  <div className="overflow-x-auto">
                   <table className="w-full text-sm text-left">
-                    <thead className="bg-slate-100 text-slate-600 text-xs uppercase">
+                    <thead className="bg-slate-100 text-slate-600 text-xs uppercase select-none">
                       <tr>
                         {modulAlanlari(ozelModulObj.modul_kodu).map((a) => (
-                          <th key={a.alan_kodu} className="px-4 py-3">{a.alan_adi}</th>
+                          <th
+                            key={a.alan_kodu}
+                            onClick={() =>
+                              setDinamikSirala((prev) =>
+                                prev.alan === a.alan_kodu
+                                  ? { alan: a.alan_kodu, yon: prev.yon === "asc" ? "desc" : "asc" }
+                                  : { alan: a.alan_kodu, yon: a.alan_tipi === "date" ? "desc" : "asc" }
+                              )
+                            }
+                            className="px-4 py-3 cursor-pointer hover:text-slate-900 whitespace-nowrap"
+                          >
+                            {a.alan_adi}{" "}
+                            {dinamikSirala.alan === a.alan_kodu ? (dinamikSirala.yon === "asc" ? "↑" : "↓") : ""}
+                          </th>
                         ))}
                         <th className="px-4 py-3 text-right">İşlem</th>
                       </tr>
@@ -2142,6 +2383,7 @@ export default function PortalApp() {
                       )}
                     </tbody>
                   </table>
+                  </div>
                 </div>
               )}
             </div>
