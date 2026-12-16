@@ -23,7 +23,15 @@ function normKey(s: string): string {
 
 function slugify(text: string): string {
   return text
+    .replace(/İ/g, "i")
+    .replace(/I/g, "i")
+    .replace(/Ğ/g, "g")
+    .replace(/Ü/g, "u")
+    .replace(/Ş/g, "s")
+    .replace(/Ö/g, "o")
+    .replace(/Ç/g, "c")
     .toLowerCase()
+    .replace(/\u0307/g, "")
     .replace(/ğ/g, "g")
     .replace(/ü/g, "u")
     .replace(/ş/g, "s")

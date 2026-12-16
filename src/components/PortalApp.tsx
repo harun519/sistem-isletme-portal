@@ -421,6 +421,22 @@ export default function PortalApp() {
     return dinamikAlanlar.filter((a) => a.modul_kodu === kod);
   }
 
+  function isIlceAlani(a: DinamikAlan) {
+    const ad = String(a.alan_adi || "").trim().toLocaleUpperCase("tr-TR");
+    return (
+      ["ilce", "ilce_adi", "i_lce", "i_l_e"].includes(a.alan_kodu) ||
+      ["İLÇE", "İLÇE ADI", "ILCE", "ILCE ADI"].includes(ad)
+    );
+  }
+
+  function isSiraAlani(a: DinamikAlan) {
+    const ad = String(a.alan_adi || "").trim().toLocaleUpperCase("tr-TR");
+    return (
+      ["sira_no", "sira_numarasi", "sira"].includes(a.alan_kodu) ||
+      ["SIRA NO", "SIRA NUMARASI", "SIRA"].includes(ad)
+    );
+  }
+
   async function secenekEkle(e: React.FormEvent) {
     e.preventDefault();
     if (!yeniSecenek.trim()) return;
@@ -796,7 +812,7 @@ export default function PortalApp() {
         : "/api/dinamik/kayitlar";
 
     const bodyPayload = isOzelModul
-      ? { modul_kodu: aktifGorunum, ilce_id: formData.ilce_id, veriler: ekFormData }
+      ? { modul_kodu: aktifGorunum, ilce_id: null, veriler: ekFormData }
       : aktifGorunum === "admin"
       ? formData
       : { ...formData, ek_alanlar: ekFormData };
@@ -2087,7 +2103,7 @@ export default function PortalApp() {
                       {filtreliDinamik.map((r) => (
                         <tr key={r.id} className="hover:bg-slate-50">
                           {modulAlanlari(ozelModulObj.modul_kodu).map((a) => {
-                            const isIlce = ["ilce", "ilce_adi"].includes(a.alan_kodu);
+                            const isIlce = isIlceAlani(a);
                             const secenekListesi = isIlce && a.secenekler.length === 0 ? ilceler.map((i) => i.ad) : a.secenekler;
                             return (
                               <td key={a.alan_kodu} className="px-4 py-2.5">
@@ -2336,7 +2352,7 @@ export default function PortalApp() {
                 </>
               ) : (
                 <>
-                  {!kullanici.sorumlu_ilce_id && (
+                  {!kullanici.sorumlu_ilce_id && ["crm", "aydinlatma", "hucreler"].includes(aktifGorunum) && (
                     <select required value={formData.ilce_id || ""} onChange={(e) => setFormData({ ...formData, ilce_id: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">
                       {ilceler.map((i) => <option key={i.id} value={i.id}>{i.ad}</option>)}
                     </select>
@@ -2375,7 +2391,7 @@ export default function PortalApp() {
                     </p>
                   )}
                   {modulAlanlari(aktifGorunum).map((a) => {
-                    const isIlce = ["ilce", "ilce_adi"].includes(a.alan_kodu);
+                    const isIlce = isIlceAlani(a);
                     const secenekListesi = isIlce && a.secenekler.length === 0 ? ilceler.map((i) => i.ad) : a.secenekler;
                     return (
                       <div key={a.alan_kodu}>
@@ -2389,7 +2405,7 @@ export default function PortalApp() {
                             <option value="">Seçiniz</option>
                             {secenekListesi.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
                           </select>
-                        ) : ["sira_no", "sira_numarasi", "sira"].includes(a.alan_kodu) ? (
+                        ) : isSiraAlani(a) ? (
                           <input
                             type="text"
                             disabled

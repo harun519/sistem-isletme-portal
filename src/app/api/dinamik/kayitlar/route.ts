@@ -41,11 +41,32 @@ export async function POST(req: NextRequest) {
     if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
 
     const { modul_kodu, ilce_id, veriler } = await req.json();
-    const hedefIlce = me.sorumlu_ilce_id || (ilce_id ? Number(ilce_id) : null);
     if (!modul_kodu) return NextResponse.json({ error: "Modül kodu zorunludur." }, { status: 400 });
 
     const sql = getSql();
     const kayitVeri: Record<string, string> = { ...(veriler || {}) };
+
+    let hedefIlce: number | null = me.sorumlu_ilce_id || (ilce_id ? Number(ilce_id) : null);
+    if (!hedefIlce) {
+      const ilceAlanlar = await sql`
+        SELECT alan_kodu, alan_adi
+        FROM dinamik_alanlar
+        WHERE modul_kodu = ${String(modul_kodu)} AND aktif = TRUE
+      `;
+      const ilceKod = ilceAlanlar.find((a) => {
+        const ad = String(a.alan_adi || "").trim().toLocaleUpperCase("tr-TR");
+        const kod = String(a.alan_kodu || "");
+        return ["ilce", "ilce_adi"].includes(kod) || ["İLÇE", "İLÇE ADI", "ILCE", "ILCE ADI"].includes(ad);
+      })?.alan_kodu;
+      const ilceDeger = ilceKod ? String(kayitVeri[String(ilceKod)] || "").trim() : "";
+      if (ilceDeger) {
+        const ilceRows = await sql`SELECT id, ad FROM ilceler`;
+        const eslesen = ilceRows.find(
+          (i) => String(i.ad).trim().toLocaleUpperCase("tr-TR") === ilceDeger.toLocaleUpperCase("tr-TR")
+        );
+        if (eslesen) hedefIlce = Number(eslesen.id);
+      }
+    }
 
     // Eğer modülde SIRA NO / SIRA NUMARASI alanı varsa ve boş bırakıldıysa otomatik numaralandır
     const alanRows = await sql`
