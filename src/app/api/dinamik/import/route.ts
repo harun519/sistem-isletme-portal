@@ -1,0 +1,219 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getSql } from "@/lib/db";
+import { getSessionUser } from "@/lib/auth";
+
+export const dynamic = "force-dynamic";
+
+function normTr(s: string): string {
+  return s.trim().toLocaleUpperCase("tr-TR").replace(/\s+/g, " ");
+}
+
+function normKey(s: string): string {
+  return s
+    .trim()
+    .toLocaleUpperCase("tr-TR")
+    .replace(/İ/g, "I")
+    .replace(/Ş/g, "S")
+    .replace(/Ğ/g, "G")
+    .replace(/Ü/g, "U")
+    .replace(/Ö/g, "O")
+    .replace(/Ç/g, "C")
+    .replace(/[^A-Z0-9]/g, "");
+}
+
+function slugify(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/ğ/g, "g")
+    .replace(/ü/g, "u")
+    .replace(/ş/g, "s")
+    .replace(/ı/g, "i")
+    .replace(/İ/g, "i")
+    .replace(/ö/g, "o")
+    .replace(/ç/g, "c")
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 50);
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const me = await getSessionUser();
+    if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
+
+    const body = await req.json();
+    const modulKodu = String(body?.modul_kodu || "").trim();
+    const headers = Array.isArray(body?.headers) ? (body.headers as string[]) : [];
+    const rows = Array.isArray(body?.rows) ? (body.rows as Record<string, string>[]) : [];
+    const mod: "ekle" | "yenile" = body?.mod === "yenile" ? "yenile" : "ekle";
+    const otomatikSutun = body?.otomatikSutun !== false;
+
+    if (!modulKodu) {
+      return NextResponse.json({ error: "Modül kodu zorunludur." }, { status: 400 });
+    }
+    if (rows.length === 0) {
+      return NextResponse.json({ error: "Yüklenecek geçerli satır bulunamadı." }, { status: 400 });
+    }
+
+    const sql = getSql();
+
+    // Mevcut alanları çek
+    const mevcutAlanlar = await sql`
+      SELECT id, alan_kodu, alan_adi, sira
+      FROM dinamik_alanlar
+      WHERE modul_kodu = ${modulKodu} AND aktif = TRUE
+      ORDER BY sira ASC, id ASC
+    `;
+
+    const headerToAlanKodu = new Map<string, string>();
+    const alanNormMap = new Map<string, string>();
+    let maxSira = 0;
+
+    mevcutAlanlar.forEach((a) => {
+      const kod = String(a.alan_kodu);
+      const ad = String(a.alan_adi);
+      alanNormMap.set(normKey(kod), kod);
+      alanNormMap.set(normKey(ad), kod);
+      const s = Number(a.sira || 0);
+      if (s > maxSira) maxSira = s;
+    });
+
+    let eklenenSutunlar = 0;
+    const tumBasliklar =
+      headers.length > 0 ? headers : Array.from(new Set(rows.flatMap((r) => Object.keys(r || {}))));
+
+    for (let i = 0; i < tumBasliklar.length; i++) {
+      const rawH = String(tumBasliklar[i] || "").trim();
+      if (!rawH) continue;
+      const nk = normKey(rawH);
+      const existingKod = alanNormMap.get(nk);
+      if (existingKod) {
+        headerToAlanKodu.set(rawH, existingKod);
+      } else if (otomatikSutun) {
+        const yeniKod = slugify(rawH) || `alan_${Date.now()}_${i}`;
+        maxSira += 1;
+        await sql`
+          INSERT INTO dinamik_alanlar (modul_kodu, alan_kodu, alan_adi, alan_tipi, secenekler, sira, aktif)
+          VALUES (${modulKodu}, ${yeniKod}, ${rawH.toLocaleUpperCase("tr-TR")}, 'text', '[]'::jsonb, ${maxSira}, TRUE)
+          ON CONFLICT (modul_kodu, alan_kodu) DO UPDATE
+          SET aktif = TRUE
+        `;
+        alanNormMap.set(nk, yeniKod);
+        alanNormMap.set(normKey(yeniKod), yeniKod);
+        headerToAlanKodu.set(rawH, yeniKod);
+        eklenenSutunlar++;
+      }
+    }
+
+    // İlçeleri çek
+    const ilceRows = await sql`SELECT id, ad FROM ilceler`;
+    const ilceMap = new Map<string, number>();
+    ilceRows.forEach((i) => {
+      ilceMap.set(normTr(String(i.ad)), Number(i.id));
+    });
+
+    // Eğer mod yenile ise mevcut kayıtları temizle
+    let silinen = 0;
+    if (mod === "yenile") {
+      if (me.sorumlu_ilce_id) {
+        const del = await sql`
+          DELETE FROM dinamik_kayitlar
+          WHERE modul_kodu = ${modulKodu} AND ilce_id = ${me.sorumlu_ilce_id}
+          RETURNING id
+        `;
+        silinen = del.length;
+      } else {
+        const del = await sql`
+          DELETE FROM dinamik_kayitlar
+          WHERE modul_kodu = ${modulKodu}
+          RETURNING id
+        `;
+        silinen = del.length;
+      }
+    }
+
+    // Sıra no otomatik artırma için mevcut maksimumu bul
+    const guncelAlanlar = await sql`
+      SELECT alan_kodu
+      FROM dinamik_alanlar
+      WHERE modul_kodu = ${modulKodu} AND aktif = TRUE
+        AND alan_kodu IN ('sira_no', 'sira_numarasi', 'sira')
+    `;
+    const siraAlanKodlari = guncelAlanlar.map((a) => String(a.alan_kodu));
+    const siraMaxMap: Record<string, number> = {};
+    for (const kod of siraAlanKodlari) {
+      const mevcutlar = await sql`
+        SELECT veriler->>${kod} AS val
+        FROM dinamik_kayitlar
+        WHERE modul_kodu = ${modulKodu}
+      `;
+      let maks = 0;
+      for (const m of mevcutlar) {
+        const n = Number(String(m.val || "").replace(/[^0-9]/g, ""));
+        if (Number.isFinite(n) && n > maks) maks = n;
+      }
+      siraMaxMap[kod] = maks;
+    }
+
+    let eklenen = 0;
+    let atlanan = 0;
+
+    for (const rawRow of rows) {
+      const veriler: Record<string, string> = {};
+      let ilceAdiDeger = "";
+
+      for (const [hKey, val] of Object.entries(rawRow || {})) {
+        const strVal = String(val ?? "").trim();
+        const nk = normKey(hKey);
+        if (["ILCE", "ILCEADI", "BIRIM"].includes(nk) && strVal) {
+          ilceAdiDeger = strVal;
+        }
+        const targetKod = headerToAlanKodu.get(hKey) || alanNormMap.get(nk);
+        if (targetKod && strVal !== "") {
+          veriler[targetKod] = strVal;
+        }
+      }
+
+      if (Object.keys(veriler).length === 0) {
+        atlanan++;
+        continue;
+      }
+
+      const matchedIlceId = ilceAdiDeger ? ilceMap.get(normTr(ilceAdiDeger)) : undefined;
+      if (me.sorumlu_ilce_id && matchedIlceId && matchedIlceId !== me.sorumlu_ilce_id) {
+        atlanan++;
+        continue;
+      }
+      const hedefIlce = me.sorumlu_ilce_id || matchedIlceId || null;
+
+      for (const kod of siraAlanKodlari) {
+        if (!veriler[kod] || veriler[kod].trim() === "") {
+          siraMaxMap[kod] = (siraMaxMap[kod] || 0) + 1;
+          veriler[kod] = String(siraMaxMap[kod]);
+        }
+      }
+
+      await sql`
+        INSERT INTO dinamik_kayitlar (modul_kodu, ilce_id, veriler, olusturan_id, guncelleyen_id)
+        VALUES (${modulKodu}, ${hedefIlce}, ${JSON.stringify(veriler)}::jsonb, ${me.id}, ${me.id})
+      `;
+      eklenen++;
+    }
+
+    await sql`
+      INSERT INTO islem_loglari (modul_kodu, kayit_id, kullanici_id, islem_turu, yeni_deger)
+      VALUES (${modulKodu}, 0, ${me.id}, 'EXCEL_YÜKLEME', ${JSON.stringify({ mod, eklenen, silinen, atlanan, eklenenSutunlar })}::jsonb)
+    `;
+
+    return NextResponse.json({
+      ok: true,
+      eklenen,
+      silinen,
+      atlanan,
+      eklenenSutunlar,
+    });
+  } catch (err) {
+    console.error("dinamik import error:", err);
+    return NextResponse.json({ error: "Excel verileri aktarılırken hata oluştu." }, { status: 500 });
+  }
+}

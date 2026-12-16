@@ -223,6 +223,14 @@ export default function PortalApp() {
   const [gtAltSekme, setGtAltSekme] = useState<"ilce" | "personel" | "detay">("ilce");
   const [gtSyncYukleniyor, setGtSyncYukleniyor] = useState(false);
   const [gtSyncMesaj, setGtSyncMesaj] = useState<string | null>(null);
+  const [gtIlceSirala, setGtIlceSirala] = useState<{
+    alan: "name" | "total" | "ok" | "nok" | "eslesme" | "suitable" | "unsuitable" | "uygunluk";
+    yon: "asc" | "desc";
+  }>({ alan: "uygunluk", yon: "desc" });
+  const [gtPersonelSirala, setGtPersonelSirala] = useState<{
+    alan: "name" | "business" | "ok" | "nok" | "suitable" | "unsuitable";
+    yon: "asc" | "desc";
+  }>({ alan: "nok", yon: "desc" });
 
   const [adminAltSekme, setAdminAltSekme] = useState<"kullanicilar" | "listeler" | "tasarimci">("kullanicilar");
   const [seciliKategori, setSeciliKategori] = useState("HUCRE_TIPI");
@@ -266,6 +274,16 @@ export default function PortalApp() {
   const [excelHata, setExcelHata] = useState<string | null>(null);
   const [excelSonuc, setExcelSonuc] = useState<string | null>(null);
   const [excelYukleniyor, setExcelYukleniyor] = useState(false);
+
+  const [dinamikExcelModalAcik, setDinamikExcelModalAcik] = useState(false);
+  const [dinamikExcelDosyaAdi, setDinamikExcelDosyaAdi] = useState("");
+  const [dinamikExcelMod, setDinamikExcelMod] = useState<"ekle" | "yenile">("ekle");
+  const [dinamikExcelOtomatikSutun, setDinamikExcelOtomatikSutun] = useState(true);
+  const [dinamikExcelBasliklar, setDinamikExcelBasliklar] = useState<string[]>([]);
+  const [dinamikExcelSatirlar, setDinamikExcelSatirlar] = useState<Record<string, string>[]>([]);
+  const [dinamikExcelHata, setDinamikExcelHata] = useState<string | null>(null);
+  const [dinamikExcelSonuc, setDinamikExcelSonuc] = useState<string | null>(null);
+  const [dinamikExcelYukleniyor, setDinamikExcelYukleniyor] = useState(false);
 
   async function oturumuKontrolEt() {
     setOturumKontrol(true);
@@ -702,6 +720,62 @@ export default function PortalApp() {
       setExcelHata(err instanceof Error ? err.message : "Aktarım sırasında hata oluştu.");
     } finally {
       setExcelYukleniyor(false);
+    }
+  }
+
+  async function dinamikExcelDosyaSec(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    setDinamikExcelHata(null);
+    setDinamikExcelSonuc(null);
+    if (!file) return;
+    setDinamikExcelDosyaAdi(file.name);
+    try {
+      const parsed = await parseExcelOrCsvFile(file);
+      if (parsed.rows.length === 0) {
+        setDinamikExcelBasliklar([]);
+        setDinamikExcelSatirlar([]);
+        setDinamikExcelHata("Dosyada geçerli satır bulunamadı.");
+        return;
+      }
+      setDinamikExcelBasliklar(parsed.headers);
+      setDinamikExcelSatirlar(parsed.rows);
+    } catch (err: unknown) {
+      setDinamikExcelBasliklar([]);
+      setDinamikExcelSatirlar([]);
+      setDinamikExcelHata(err instanceof Error ? err.message : "Excel dosyası okunamadı.");
+    }
+  }
+
+  async function dinamikExcelVeritabaninaAktar(modulKodu: string) {
+    if (dinamikExcelSatirlar.length === 0) return;
+    setDinamikExcelYukleniyor(true);
+    setDinamikExcelHata(null);
+    setDinamikExcelSonuc(null);
+    try {
+      const res = await fetch("/api/dinamik/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          modul_kodu: modulKodu,
+          headers: dinamikExcelBasliklar,
+          rows: dinamikExcelSatirlar,
+          mod: dinamikExcelMod,
+          otomatikSutun: dinamikExcelOtomatikSutun,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Aktarım başarısız.");
+      const sutunBilgi = json.eklenenSutunlar > 0 ? `, ${json.eklenenSutunlar} yeni sütun oluşturuldu` : "";
+      const silBilgi = json.silinen > 0 ? `, ${json.silinen} eski kayıt temizlendi` : "";
+      setDinamikExcelSonuc(
+        `Aktarım tamamlandı: ${json.eklenen} kayıt eklendi${silBilgi}${sutunBilgi}, ${json.atlanan} satır atlandı.`
+      );
+      if (kullanici) await verileriYukle(kullanici);
+      await dinamikKayitlariYukle(modulKodu);
+    } catch (err: unknown) {
+      setDinamikExcelHata(err instanceof Error ? err.message : "Aktarım sırasında hata oluştu.");
+    } finally {
+      setDinamikExcelYukleniyor(false);
     }
   }
 
@@ -1579,11 +1653,39 @@ export default function PortalApp() {
               ? kullanici.sorumlu_ilce_ad.toLocaleUpperCase("tr-TR")
               : null;
 
-            const businesses = (pl.businesses || []).filter(
+            const rawBusinesses = (pl.businesses || []).filter(
               (b) => !ilceKisiti || b.name.trim().toLocaleUpperCase("tr-TR") === ilceKisiti
             );
+            const businesses = [...rawBusinesses].sort((a, b) => {
+              const totA = a.ok + a.nok;
+              const totB = b.ok + b.nok;
+              const esA = totA > 0 ? a.ok / totA : 0;
+              const esB = totB > 0 ? b.ok / totB : 0;
+              const uyA = totA > 0 ? a.suitable / totA : 0;
+              const uyB = totB > 0 ? b.suitable / totB : 0;
+              const dir = gtIlceSirala.yon === "asc" ? 1 : -1;
+              switch (gtIlceSirala.alan) {
+                case "name":
+                  return dir * a.name.localeCompare(b.name, "tr-TR");
+                case "total":
+                  return dir * (totA - totB);
+                case "ok":
+                  return dir * (a.ok - b.ok);
+                case "nok":
+                  return dir * (a.nok - b.nok);
+                case "eslesme":
+                  return dir * (esA - esB);
+                case "suitable":
+                  return dir * (a.suitable - b.suitable);
+                case "unsuitable":
+                  return dir * (a.unsuitable - b.unsuitable);
+                case "uygunluk":
+                default:
+                  return dir * (uyA - uyB);
+              }
+            });
             const q = arama.trim().toLocaleLowerCase("tr-TR");
-            const people = (pl.people || []).filter((pRow) => {
+            const rawPeople = (pl.people || []).filter((pRow) => {
               if (ilceKisiti && pRow.business.trim().toLocaleUpperCase("tr-TR") !== ilceKisiti) return false;
               if (!q) return true;
               return (
@@ -1591,6 +1693,39 @@ export default function PortalApp() {
                 pRow.business.toLocaleLowerCase("tr-TR").includes(q)
               );
             });
+            const people = [...rawPeople].sort((a, b) => {
+              const dir = gtPersonelSirala.yon === "asc" ? 1 : -1;
+              switch (gtPersonelSirala.alan) {
+                case "name":
+                  return dir * a.name.localeCompare(b.name, "tr-TR");
+                case "business":
+                  return dir * a.business.localeCompare(b.business, "tr-TR");
+                case "ok":
+                  return dir * (a.ok - b.ok);
+                case "nok":
+                  return dir * (a.nok - b.nok);
+                case "suitable":
+                  return dir * (a.suitable - b.suitable);
+                case "unsuitable":
+                  return dir * (a.unsuitable - b.unsuitable);
+                default:
+                  return 0;
+              }
+            });
+            const toggleIlceSort = (alan: typeof gtIlceSirala.alan) => {
+              setGtIlceSirala((prev) =>
+                prev.alan === alan
+                  ? { alan, yon: prev.yon === "desc" ? "asc" : "desc" }
+                  : { alan, yon: alan === "name" ? "asc" : "desc" }
+              );
+            };
+            const togglePersonelSort = (alan: typeof gtPersonelSirala.alan) => {
+              setGtPersonelSirala((prev) =>
+                prev.alan === alan
+                  ? { alan, yon: prev.yon === "desc" ? "asc" : "desc" }
+                  : { alan, yon: alan === "name" || alan === "business" ? "asc" : "desc" }
+              );
+            };
             const detaylar = [
               ...(pl.badDetails || []).map((d) => ({ ...d, tip: "UYGUNSUZ" })),
               ...(pl.nokDetails || []).map((d) => ({ ...d, tip: "EŞLEŞMEDİ" })),
@@ -1710,33 +1845,85 @@ export default function PortalApp() {
                         </button>
                       </div>
 
-                      {gtAltSekme !== "ilce" && (
-                        <div className="relative w-full sm:w-64">
-                          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-                          <input
-                            type="text"
-                            value={arama}
-                            onChange={(e) => setArama(e.target.value)}
-                            placeholder="Personel, birim veya iş emri ara..."
-                            className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-xl"
-                          />
-                        </div>
-                      )}
+                      <div className="flex flex-wrap items-center gap-2">
+                        {gtAltSekme === "ilce" && (
+                          <select
+                            value={`${gtIlceSirala.alan}_${gtIlceSirala.yon}`}
+                            onChange={(e) => {
+                              const [alan, yon] = e.target.value.split("_") as [typeof gtIlceSirala.alan, "asc" | "desc"];
+                              setGtIlceSirala({ alan, yon });
+                            }}
+                            className="px-3 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded-xl text-slate-700"
+                          >
+                            <option value="uygunluk_desc">Sırala: Uygunluk % (Büyükten Küçüğe)</option>
+                            <option value="eslesme_desc">Sırala: Eşleşme % (Büyükten Küçüğe)</option>
+                            <option value="total_desc">Sırala: Toplam İş Emri (Büyükten Küçüğe)</option>
+                            <option value="ok_desc">Sırala: OK (Büyükten Küçüğe)</option>
+                            <option value="nok_desc">Sırala: NOK (Büyükten Küçüğe)</option>
+                            <option value="name_asc">Sırala: İlçe / Birim (A-Z)</option>
+                          </select>
+                        )}
+                        {gtAltSekme === "personel" && (
+                          <select
+                            value={`${gtPersonelSirala.alan}_${gtPersonelSirala.yon}`}
+                            onChange={(e) => {
+                              const [alan, yon] = e.target.value.split("_") as [typeof gtPersonelSirala.alan, "asc" | "desc"];
+                              setGtPersonelSirala({ alan, yon });
+                            }}
+                            className="px-3 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded-xl text-slate-700"
+                          >
+                            <option value="nok_desc">Sırala: NOK (Büyükten Küçüğe)</option>
+                            <option value="ok_desc">Sırala: OK (Büyükten Küçüğe)</option>
+                            <option value="suitable_desc">Sırala: Uygun (Büyükten Küçüğe)</option>
+                            <option value="unsuitable_desc">Sırala: Uygunsuz (Büyükten Küçüğe)</option>
+                            <option value="name_asc">Sırala: Personel (A-Z)</option>
+                            <option value="business_asc">Sırala: İlçe / Birim (A-Z)</option>
+                          </select>
+                        )}
+                        {gtAltSekme !== "ilce" && (
+                          <div className="relative w-full sm:w-64">
+                            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                            <input
+                              type="text"
+                              value={arama}
+                              onChange={(e) => setArama(e.target.value)}
+                              placeholder="Personel, birim veya iş emri ara..."
+                              className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-xl"
+                            />
+                          </div>
+                        )}
+                      </div>
                     </div>
 
                     {gtAltSekme === "ilce" && (
                       <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
                         <table className="w-full text-sm text-left">
-                          <thead className="bg-slate-100 text-slate-600 text-xs uppercase">
+                          <thead className="bg-slate-100 text-slate-600 text-xs uppercase select-none">
                             <tr>
-                              <th className="px-4 py-3">İlçe / Birim</th>
-                              <th className="px-4 py-3">Toplam</th>
-                              <th className="px-4 py-3">OK</th>
-                              <th className="px-4 py-3">NOK</th>
-                              <th className="px-4 py-3">Eşleşme %</th>
-                              <th className="px-4 py-3">Uygun</th>
-                              <th className="px-4 py-3">Uygunsuz</th>
-                              <th className="px-4 py-3">Uygunluk %</th>
+                              <th onClick={() => toggleIlceSort("name")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                                İlçe / Birim {gtIlceSirala.alan === "name" ? (gtIlceSirala.yon === "asc" ? "↑" : "↓") : ""}
+                              </th>
+                              <th onClick={() => toggleIlceSort("total")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                                Toplam {gtIlceSirala.alan === "total" ? (gtIlceSirala.yon === "asc" ? "↑" : "↓") : ""}
+                              </th>
+                              <th onClick={() => toggleIlceSort("ok")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                                OK {gtIlceSirala.alan === "ok" ? (gtIlceSirala.yon === "asc" ? "↑" : "↓") : ""}
+                              </th>
+                              <th onClick={() => toggleIlceSort("nok")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                                NOK {gtIlceSirala.alan === "nok" ? (gtIlceSirala.yon === "asc" ? "↑" : "↓") : ""}
+                              </th>
+                              <th onClick={() => toggleIlceSort("eslesme")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                                Eşleşme % {gtIlceSirala.alan === "eslesme" ? (gtIlceSirala.yon === "asc" ? "↑" : "↓") : ""}
+                              </th>
+                              <th onClick={() => toggleIlceSort("suitable")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                                Uygun {gtIlceSirala.alan === "suitable" ? (gtIlceSirala.yon === "asc" ? "↑" : "↓") : ""}
+                              </th>
+                              <th onClick={() => toggleIlceSort("unsuitable")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                                Uygunsuz {gtIlceSirala.alan === "unsuitable" ? (gtIlceSirala.yon === "asc" ? "↑" : "↓") : ""}
+                              </th>
+                              <th onClick={() => toggleIlceSort("uygunluk")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                                Uygunluk % {gtIlceSirala.alan === "uygunluk" ? (gtIlceSirala.yon === "asc" ? "↑" : "↓") : ""}
+                              </th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-200">
@@ -1773,14 +1960,26 @@ export default function PortalApp() {
                     {gtAltSekme === "personel" && (
                       <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
                         <table className="w-full text-sm text-left">
-                          <thead className="bg-slate-100 text-slate-600 text-xs uppercase">
+                          <thead className="bg-slate-100 text-slate-600 text-xs uppercase select-none">
                             <tr>
-                              <th className="px-4 py-3">Personel</th>
-                              <th className="px-4 py-3">İlçe / Birim</th>
-                              <th className="px-4 py-3">OK</th>
-                              <th className="px-4 py-3">NOK</th>
-                              <th className="px-4 py-3">Uygun</th>
-                              <th className="px-4 py-3">Uygunsuz</th>
+                              <th onClick={() => togglePersonelSort("name")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                                Personel {gtPersonelSirala.alan === "name" ? (gtPersonelSirala.yon === "asc" ? "↑" : "↓") : ""}
+                              </th>
+                              <th onClick={() => togglePersonelSort("business")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                                İlçe / Birim {gtPersonelSirala.alan === "business" ? (gtPersonelSirala.yon === "asc" ? "↑" : "↓") : ""}
+                              </th>
+                              <th onClick={() => togglePersonelSort("ok")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                                OK {gtPersonelSirala.alan === "ok" ? (gtPersonelSirala.yon === "asc" ? "↑" : "↓") : ""}
+                              </th>
+                              <th onClick={() => togglePersonelSort("nok")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                                NOK {gtPersonelSirala.alan === "nok" ? (gtPersonelSirala.yon === "asc" ? "↑" : "↓") : ""}
+                              </th>
+                              <th onClick={() => togglePersonelSort("suitable")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                                Uygun {gtPersonelSirala.alan === "suitable" ? (gtPersonelSirala.yon === "asc" ? "↑" : "↓") : ""}
+                              </th>
+                              <th onClick={() => togglePersonelSort("unsuitable")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                                Uygunsuz {gtPersonelSirala.alan === "unsuitable" ? (gtPersonelSirala.yon === "asc" ? "↑" : "↓") : ""}
+                              </th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-200">
@@ -1846,9 +2045,24 @@ export default function PortalApp() {
                   <p className="text-sm text-slate-500">{ozelModulObj.aciklama || "Özel operasyon modülü"}</p>
                 </div>
                 {duzenlemeYetkili && (
-                  <button onClick={() => modalAc(ozelModulObj.modul_kodu)} className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium px-4 py-2.5 rounded-xl">
-                    <Plus className="w-4 h-4" /> Yeni Kayıt Ekle
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      onClick={() => {
+                        setDinamikExcelDosyaAdi("");
+                        setDinamikExcelBasliklar([]);
+                        setDinamikExcelSatirlar([]);
+                        setDinamikExcelHata(null);
+                        setDinamikExcelSonuc(null);
+                        setDinamikExcelModalAcik(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium px-4 py-2.5 rounded-xl"
+                    >
+                      <FileSpreadsheet className="w-4 h-4" /> Excel Yükle (.xlsx / .csv)
+                    </button>
+                    <button onClick={() => modalAc(ozelModulObj.modul_kodu)} className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium px-4 py-2.5 rounded-xl">
+                      <Plus className="w-4 h-4" /> Yeni Kayıt Ekle
+                    </button>
+                  </div>
                 )}
               </div>
               {modulAlanlari(ozelModulObj.modul_kodu).length === 0 ? (
@@ -2309,6 +2523,127 @@ export default function PortalApp() {
               >
                 <Upload className="w-3.5 h-3.5" />
                 {excelYukleniyor ? "Aktarılıyor..." : `${excelSatirlar.length} Kaydı Veritabanına Aktar`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {dinamikExcelModalAcik && ozelModulObj && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-xl max-w-3xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="bg-emerald-100 text-emerald-700 p-2 rounded-xl">
+                  <FileSpreadsheet className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">{ozelModulObj.ad} — Excel Yükle</h2>
+                  <p className="text-xs text-slate-500">Excel (.xlsx) veya CSV dosyanızı seçerek modüle toplu kayıt aktarın.</p>
+                </div>
+              </div>
+              <button onClick={() => setDinamikExcelModalAcik(false)} className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-slate-700">
+                1. Excel / CSV Dosyasını Seçin
+              </label>
+              <input
+                type="file"
+                accept=".xlsx,.csv"
+                onChange={dinamikExcelDosyaSec}
+                className="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-slate-900 file:text-white hover:file:bg-slate-800 cursor-pointer"
+              />
+              {dinamikExcelDosyaAdi && (
+                <p className="text-xs text-slate-600">Seçilen dosya: <span className="font-semibold">{dinamikExcelDosyaAdi}</span></p>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-slate-700">2. Yükleme Yöntemi</label>
+              <div className="grid sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setDinamikExcelMod("ekle")}
+                  className={`text-left p-3 rounded-xl border text-xs transition ${
+                    dinamikExcelMod === "ekle" ? "border-emerald-600 bg-emerald-50 text-emerald-950" : "border-slate-200 bg-white text-slate-700"
+                  }`}
+                >
+                  <p className="font-bold">Mevcut Listeye Ekle</p>
+                  <p className="text-[11px] opacity-80 mt-0.5">Mevcut kayıtlar korunur, Excel&apos;deki satırlar altına eklenir.</p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDinamikExcelMod("yenile")}
+                  className={`text-left p-3 rounded-xl border text-xs transition ${
+                    dinamikExcelMod === "yenile" ? "border-emerald-600 bg-emerald-50 text-emerald-950" : "border-slate-200 bg-white text-slate-700"
+                  }`}
+                >
+                  <p className="font-bold">Mevcut Listeyi Temizle ve Yükle</p>
+                  <p className="text-[11px] opacity-80 mt-0.5">Modüldeki eski kayıtları siler ve Excel&apos;deki güncel listeyi yükler.</p>
+                </button>
+              </div>
+              <label className="inline-flex items-center gap-2 text-xs text-slate-700 pt-1 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={dinamikExcelOtomatikSutun}
+                  onChange={(e) => setDinamikExcelOtomatikSutun(e.target.checked)}
+                  className="rounded border-slate-300 text-emerald-600"
+                />
+                Modülde henüz tanımlı olmayan Excel sütunlarını otomatik oluştur
+              </label>
+            </div>
+
+            {dinamikExcelHata && <div className="text-xs text-red-700 bg-red-50 border border-red-200 p-3 rounded-xl">{dinamikExcelHata}</div>}
+            {dinamikExcelSonuc && <div className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 p-3 rounded-xl font-medium">{dinamikExcelSonuc}</div>}
+
+            {dinamikExcelSatirlar.length > 0 && (
+              <div className="border border-slate-200 rounded-xl overflow-hidden">
+                <div className="bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 border-b border-slate-200">
+                  Önizleme ({dinamikExcelSatirlar.length} satır okundu — ilk 5 satır):
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-slate-100 text-slate-600">
+                      <tr>
+                        {dinamikExcelBasliklar.map((h) => (
+                          <th key={h} className="px-3 py-2 whitespace-nowrap">{h}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {dinamikExcelSatirlar.slice(0, 5).map((r, idx) => (
+                        <tr key={idx}>
+                          {dinamikExcelBasliklar.map((h) => (
+                            <td key={h} className="px-3 py-1.5 whitespace-nowrap">{r[h] || "-"}</td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDinamikExcelModalAcik(false)}
+                className="px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-xl"
+              >
+                Kapat
+              </button>
+              <button
+                type="button"
+                disabled={dinamikExcelYukleniyor || dinamikExcelSatirlar.length === 0}
+                onClick={() => dinamikExcelVeritabaninaAktar(ozelModulObj.modul_kodu)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl disabled:opacity-50"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                {dinamikExcelYukleniyor ? "Aktarılıyor..." : `${dinamikExcelSatirlar.length} Kaydı Veritabanına Aktar`}
               </button>
             </div>
           </div>
