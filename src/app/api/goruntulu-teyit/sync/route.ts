@@ -1,17 +1,47 @@
+import https from "https";
 import { NextResponse } from "next/server";
 import { getSql } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
+function httpsGetJson(urlStr: string, headers: Record<string, string>): Promise<{ status: number; data: unknown; raw: string }> {
+  return new Promise((resolve, reject) => {
+    const req = https.get(urlStr, { headers, timeout: 15000 }, (res) => {
+      const chunks: Buffer[] = [];
+      res.on("data", (c) => chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c)));
+      res.on("end", () => {
+        const raw = Buffer.concat(chunks).toString("utf-8");
+        let data: unknown = null;
+        try {
+          data = JSON.parse(raw);
+        } catch {
+          data = null;
+        }
+        resolve({ status: res.statusCode || 500, data, raw });
+      });
+    });
+    req.on("timeout", () => {
+      req.destroy(new Error("Supabase yanıt süresi zaman aşımına uğradı (15sn)."));
+    });
+    req.on("error", (err) => reject(err));
+  });
+}
+
 export async function POST() {
   try {
     const me = await getSessionUser();
     if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
 
-    const supabaseUrl = (
+    let rawUrl = (
       process.env.GORUNTULU_TEYIT_SUPABASE_URL || "https://xyphsavbyhpwkcwmwzgw.supabase.co"
-    ).replace(/\/+$/, "");
+    )
+      .trim()
+      .replace(/\/+$/, "");
+    if (!rawUrl.startsWith("http://") && !rawUrl.startsWith("https://")) {
+      rawUrl = `https://${rawUrl}`;
+    }
+
     const supabaseKey = (process.env.GORUNTULU_TEYIT_SUPABASE_KEY || "").trim();
 
     if (!supabaseKey) {
@@ -26,32 +56,28 @@ export async function POST() {
 
     const headers: Record<string, string> = {
       apikey: supabaseKey,
-      "Content-Type": "application/json",
+      Accept: "application/json",
     };
     if (supabaseKey.startsWith("eyJ")) {
       headers.Authorization = `Bearer ${supabaseKey}`;
     }
 
     const [partsRes, targetsRes] = await Promise.all([
-      fetch(`${supabaseUrl}/rest/v1/gt_week_parts?select=week_id,payload,content_hash,updated_at&order=week_id.desc`, {
-        headers,
-        cache: "no-store",
-      }),
-      fetch(`${supabaseUrl}/rest/v1/gt_report_targets?select=id,match,suit&limit=1`, {
-        headers,
-        cache: "no-store",
-      }),
+      httpsGetJson(
+        `${rawUrl}/rest/v1/gt_week_parts?select=week_id,payload,content_hash,updated_at&order=week_id.desc`,
+        headers
+      ),
+      httpsGetJson(`${rawUrl}/rest/v1/gt_report_targets?select=id,match,suit&limit=1`, headers),
     ]);
 
-    if (!partsRes.ok) {
-      const txt = await partsRes.text();
+    if (partsRes.status < 200 || partsRes.status >= 300) {
       return NextResponse.json(
-        { error: `Supabase bağlantı hatası (${partsRes.status}): ${txt.slice(0, 200)}` },
+        { error: `Supabase bağlantı hatası (${partsRes.status}): ${partsRes.raw.slice(0, 220)}` },
         { status: 502 }
       );
     }
 
-    const parts = (await partsRes.json()) as Array<{
+    const parts = (Array.isArray(partsRes.data) ? partsRes.data : []) as Array<{
       week_id: string;
       payload: Record<string, unknown>;
       content_hash?: string;
@@ -59,17 +85,16 @@ export async function POST() {
 
     let hedefEslesme = 90;
     let hedefUygunluk = 90;
-    if (targetsRes.ok) {
-      const tJson = (await targetsRes.json()) as Array<{ match?: number; suit?: number }>;
-      if (tJson?.[0]) {
-        hedefEslesme = Number(tJson[0].match ?? 90);
-        hedefUygunluk = Number(tJson[0].suit ?? 90);
+    if (targetsRes.status >= 200 && targetsRes.status < 300 && Array.isArray(targetsRes.data)) {
+      const first = targetsRes.data[0] as { match?: number; suit?: number } | undefined;
+      if (first) {
+        hedefEslesme = Number(first.match ?? 90);
+        hedefUygunluk = Number(first.suit ?? 90);
       }
     }
 
     const sql = getSql();
 
-    // Tablo henüz Neon'da oluşturulmadıysa otomatik oluştur
     await sql`
       CREATE TABLE IF NOT EXISTS goruntulu_teyit_haftalar (
         id SERIAL PRIMARY KEY,
@@ -142,7 +167,8 @@ export async function POST() {
     });
   } catch (err: unknown) {
     console.error("goruntulu-teyit sync error:", err);
-    const msg = err instanceof Error ? err.message : "Bilinmeyen hata";
-    return NextResponse.json({ error: `Senkronizasyon hatası: ${msg}` }, { status: 500 });
+    const e = err as Error & { code?: string; cause?: { message?: string; code?: string } };
+    const detail = e?.cause?.message || e?.code || e?.message || "Bilinmeyen hata";
+    return NextResponse.json({ error: `Senkronizasyon hatası: ${detail}` }, { status: 500 });
   }
 }
