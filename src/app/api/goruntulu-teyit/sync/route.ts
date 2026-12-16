@@ -34,7 +34,7 @@ export async function POST() {
     if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
 
     let rawUrl = (
-      process.env.GORUNTULU_TEYIT_SUPABASE_URL || "https://xyphsavbyhpwkcwmwzgw.supabase.co"
+      process.env.GORUNTULU_TEYIT_SUPABASE_URL || "https://xyphsavbyhpwkcwmvzgw.supabase.co"
     )
       .trim()
       .replace(/\/+$/, "");
