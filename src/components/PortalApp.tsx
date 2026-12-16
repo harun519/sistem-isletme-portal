@@ -7,6 +7,7 @@ import {
   ArrowRight,
   ArrowUpDown,
   Database,
+  Download,
   Eye,
   EyeOff,
   FileSpreadsheet,
@@ -34,6 +35,8 @@ import {
   Zap,
 } from "lucide-react";
 import { mapAydinlatmaRows, MappedAydinlatmaRow, parseExcelOrCsvFile } from "@/lib/excelParser";
+import { exportRowsToXlsx } from "@/lib/excelExport";
+import IslemGecmisiTab from "@/components/IslemGecmisiTab";
 import loginBg from "@/assets/login-bg.jpg";
 
 type Ilce = { id: number; ad: string };
@@ -233,7 +236,11 @@ export default function PortalApp() {
     yon: "asc" | "desc";
   }>({ alan: "nok", yon: "desc" });
 
-  const [adminAltSekme, setAdminAltSekme] = useState<"kullanicilar" | "listeler" | "tasarimci">("kullanicilar");
+  const [adminAltSekme, setAdminAltSekme] = useState<"kullanicilar" | "listeler" | "tasarimci" | "loglar">("kullanicilar");
+  const [seciliIds, setSeciliIds] = useState<number[]>([]);
+  const [topluDurum, setTopluDurum] = useState("");
+  const [topluAlanKod, setTopluAlanKod] = useState("");
+  const [topluIslemYukleniyor, setTopluIslemYukleniyor] = useState(false);
   const [seciliKategori, setSeciliKategori] = useState("HUCRE_TIPI");
   const [yeniSecenek, setYeniSecenek] = useState("");
 
@@ -771,6 +778,107 @@ export default function PortalApp() {
     }
   }
 
+  function toggleSecili(id: number) {
+    setSeciliIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  }
+
+  function toggleTumunuSec(gorunenIds: number[]) {
+    const hepsiSecili = gorunenIds.length > 0 && gorunenIds.every((id) => seciliIds.includes(id));
+    setSeciliIds(hepsiSecili ? [] : gorunenIds);
+  }
+
+  async function topluSil(endpoint: string) {
+    if (seciliIds.length === 0) return;
+    if (!confirm(`Seçili ${seciliIds.length} kaydı silmek istediğinize emin misiniz?`)) return;
+    setTopluIslemYukleniyor(true);
+    try {
+      const res = await fetch(endpoint, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: seciliIds }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Toplu silme başarısız.");
+      setSeciliIds([]);
+      if (kullanici) await verileriYukle(kullanici);
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Toplu silme sırasında hata oluştu.");
+    } finally {
+      setTopluIslemYukleniyor(false);
+    }
+  }
+
+  async function topluGuncelle(endpoint: string, payload: Record<string, unknown>) {
+    if (seciliIds.length === 0) return;
+    setTopluIslemYukleniyor(true);
+    try {
+      const res = await fetch(endpoint, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: seciliIds, ...payload }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Toplu güncelleme başarısız.");
+      setSeciliIds([]);
+      setTopluDurum("");
+      if (kullanici) await verileriYukle(kullanici);
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Toplu güncelleme sırasında hata oluştu.");
+    } finally {
+      setTopluIslemYukleniyor(false);
+    }
+  }
+
+  function excelDisaAktar(modul: string) {
+    const tarihDamga = new Date().toISOString().slice(0, 10);
+    if (modul === "crm") {
+      const ekAlanlar = modulAlanlari("crm");
+      const headers = ["Talep No", "İlçe", "Mahalle", "Trafo / Tesis", "Tarih", "Süreç", "Durum", ...ekAlanlar.map((a) => a.alan_adi)];
+      const rows = filtreliCrm.map((r) => [
+        r.talep_no,
+        r.ilce,
+        r.mahalle || "",
+        r.trafo_adi || "",
+        r.talep_tarihi || "",
+        r.surec,
+        r.durum,
+        ...ekAlanlar.map((a) => r.ek_alanlar?.[a.alan_kodu] || ""),
+      ]);
+      exportRowsToXlsx(`CRM_Surecleri_${tarihDamga}.xlsx`, headers, rows);
+    } else if (modul === "aydinlatma") {
+      const ekAlanlar = modulAlanlari("aydinlatma");
+      const headers = ["İş Emri No", "İlçe", "Mahalle / Köy", "Bekleme (Gün)", "Durum", ...ekAlanlar.map((a) => a.alan_adi)];
+      const rows = filtreliAydinlatma.map((r) => [
+        r.is_emri_no,
+        r.ilce,
+        r.adres || "",
+        Number(r.bekleme_suresi_gun || 0),
+        r.durum,
+        ...ekAlanlar.map((a) => r.ek_alanlar?.[a.alan_kodu] || ""),
+      ]);
+      exportRowsToXlsx(`Bekleyen_Aydinlatmalar_${tarihDamga}.xlsx`, headers, rows);
+    } else if (modul === "hucreler") {
+      const ekAlanlar = modulAlanlari("hucreler");
+      const headers = ["Sıra No", "İlçe", "Trafo ID", "Trafo Adı", "Hücre Tipi", "Durum", ...ekAlanlar.map((a) => a.alan_adi)];
+      const rows = filtreliHucreler.map((r) => [
+        r.sira_no ?? r.id,
+        r.ilce,
+        r.trafo_id,
+        r.trafo_adi,
+        r.hucre_tipi,
+        r.durum,
+        ...ekAlanlar.map((a) => r.ek_alanlar?.[a.alan_kodu] || ""),
+      ]);
+      exportRowsToXlsx(`Arizali_Hucreler_${tarihDamga}.xlsx`, headers, rows);
+    } else {
+      const modObj = dinamikModuller.find((m) => m.modul_kodu === modul);
+      const alanlar = modulAlanlari(modul);
+      const headers = alanlar.map((a) => a.alan_adi);
+      const rows = filtreliDinamik.map((r) => alanlar.map((a) => r.veriler?.[a.alan_kodu] || ""));
+      exportRowsToXlsx(`${(modObj?.ad || modul).replace(/\s+/g, "_")}_${tarihDamga}.xlsx`, headers, rows);
+    }
+  }
+
   async function excelDosyaSec(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     setExcelHata(null);
@@ -1041,6 +1149,9 @@ export default function PortalApp() {
     setHucreDurumFiltre("TÜMÜ");
     setDinamikAlanFiltre({});
     setDinamikSirala({ alan: "__id", yon: "desc" });
+    setSeciliIds([]);
+    setTopluDurum("");
+    setTopluAlanKod("");
     setMobilMenuAcik(false);
     if (!["genel", "crm", "aydinlatma", "hucreler", "goruntulu_teyit", "admin"].includes(view)) {
       await dinamikKayitlariYukle(view);
@@ -1479,11 +1590,16 @@ export default function PortalApp() {
                   <h2 className="text-xl font-bold text-slate-900">CRM Süreçleri Dashboard</h2>
                   <p className="text-sm text-slate-500">İlave trafo, güç artışı, AG kol ve emniyet mesafesi takibi</p>
                 </div>
-                {duzenlemeYetkili && (
-                  <button onClick={() => modalAc("crm")} className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium px-4 py-2.5 rounded-xl">
-                    <Plus className="w-4 h-4" /> Yeni CRM Kaydı
+                <div className="flex flex-wrap items-center gap-2">
+                  <button onClick={() => excelDisaAktar("crm")} className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-medium px-3.5 py-2.5 rounded-xl">
+                    <Download className="w-4 h-4" /> Excel&apos;e İndir
                   </button>
-                )}
+                  {duzenlemeYetkili && (
+                    <button onClick={() => modalAc("crm")} className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium px-4 py-2.5 rounded-xl">
+                      <Plus className="w-4 h-4" /> Yeni CRM Kaydı
+                    </button>
+                  )}
+                </div>
               </div>
               <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
                 <div className="p-4 bg-slate-50/70 border-b border-slate-200 flex flex-wrap gap-3">
@@ -1518,10 +1634,51 @@ export default function PortalApp() {
                     </select>
                   </div>
                 </div>
+                {duzenlemeYetkili && seciliIds.length > 0 && (
+                  <div className="px-4 py-2.5 bg-amber-50 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-amber-900">{seciliIds.length} kayıt seçildi</span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        value={topluDurum}
+                        onChange={(e) => setTopluDurum(e.target.value)}
+                        className="px-2.5 py-1.5 bg-white border border-amber-300 rounded-lg text-xs"
+                      >
+                        <option value="">Toplu Durum Seç...</option>
+                        {crmDurumListesi.map((d) => <option key={d} value={d}>{d}</option>)}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={!topluDurum || topluIslemYukleniyor}
+                        onClick={() => topluGuncelle("/api/crm", { durum: topluDurum })}
+                        className="px-3 py-1.5 bg-slate-900 text-white font-semibold rounded-lg disabled:opacity-50"
+                      >
+                        Durumu Uygula
+                      </button>
+                      <button
+                        type="button"
+                        disabled={topluIslemYukleniyor}
+                        onClick={() => topluSil("/api/crm")}
+                        className="px-3 py-1.5 bg-rose-600 text-white font-semibold rounded-lg disabled:opacity-50"
+                      >
+                        Seçilenleri Sil
+                      </button>
+                    </div>
+                  </div>
+                )}
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm text-left">
                     <thead className="bg-slate-100 text-slate-600 text-xs uppercase">
                       <tr>
+                        {duzenlemeYetkili && (
+                          <th className="px-3 py-3 w-8">
+                            <input
+                              type="checkbox"
+                              checked={filtreliCrm.length > 0 && filtreliCrm.every((r) => seciliIds.includes(r.id))}
+                              onChange={() => toggleTumunuSec(filtreliCrm.map((r) => r.id))}
+                              className="rounded border-slate-300"
+                            />
+                          </th>
+                        )}
                         <th
                           onClick={() => setCrmSirala(crmSirala === "talep_asc" ? "talep_desc" : "talep_asc")}
                           className="px-4 py-3 cursor-pointer hover:text-slate-900 select-none"
@@ -1565,7 +1722,17 @@ export default function PortalApp() {
                     </thead>
                     <tbody className="divide-y divide-slate-200">
                       {filtreliCrm.map((r) => (
-                        <tr key={r.id} className="hover:bg-slate-50">
+                        <tr key={r.id} className={`hover:bg-slate-50 ${seciliIds.includes(r.id) ? "bg-amber-50/50" : ""}`}>
+                          {duzenlemeYetkili && (
+                            <td className="px-3 py-2.5">
+                              <input
+                                type="checkbox"
+                                checked={seciliIds.includes(r.id)}
+                                onChange={() => toggleSecili(r.id)}
+                                className="rounded border-slate-300"
+                              />
+                            </td>
+                          )}
                           <td className="px-4 py-2.5 font-semibold bg-amber-100/70 whitespace-nowrap">{r.talep_no}</td>
                           <td className="px-4 py-2.5 font-medium">{r.ilce}</td>
                           <td className="px-4 py-2.5 text-slate-600">{r.mahalle || "-"}</td>
@@ -1630,25 +1797,30 @@ export default function PortalApp() {
                   <h2 className="text-xl font-bold text-slate-900">Bekleyen Aydınlatmalar Dashboard</h2>
                   <p className="text-sm text-slate-500">Günlük bekleyen aydınlatma iş emirleri ve ilçe bekleme metrikleri</p>
                 </div>
-                {duzenlemeYetkili && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      onClick={() => {
-                        setExcelDosyaAdi("");
-                        setExcelSatirlar([]);
-                        setExcelHata(null);
-                        setExcelSonuc(null);
-                        setExcelModalAcik(true);
-                      }}
-                      className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium px-4 py-2.5 rounded-xl"
-                    >
-                      <FileSpreadsheet className="w-4 h-4" /> Excel Yükle (.xlsx / .csv)
-                    </button>
-                    <button onClick={() => modalAc("aydinlatma")} className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium px-4 py-2.5 rounded-xl">
-                      <Plus className="w-4 h-4" /> Yeni İş Emri Ekle
-                    </button>
-                  </div>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <button onClick={() => excelDisaAktar("aydinlatma")} className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-medium px-3.5 py-2.5 rounded-xl">
+                    <Download className="w-4 h-4" /> Excel&apos;e İndir
+                  </button>
+                  {duzenlemeYetkili && (
+                    <>
+                      <button
+                        onClick={() => {
+                          setExcelDosyaAdi("");
+                          setExcelSatirlar([]);
+                          setExcelHata(null);
+                          setExcelSonuc(null);
+                          setExcelModalAcik(true);
+                        }}
+                        className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium px-4 py-2.5 rounded-xl"
+                      >
+                        <FileSpreadsheet className="w-4 h-4" /> Excel Yükle (.xlsx / .csv)
+                      </button>
+                      <button onClick={() => modalAc("aydinlatma")} className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium px-4 py-2.5 rounded-xl">
+                        <Plus className="w-4 h-4" /> Yeni İş Emri Ekle
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
               <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
                 <div className="p-4 bg-slate-50/70 border-b border-slate-200 flex flex-wrap gap-3">
@@ -1682,10 +1854,51 @@ export default function PortalApp() {
                     </select>
                   </div>
                 </div>
+                {duzenlemeYetkili && seciliIds.length > 0 && (
+                  <div className="px-4 py-2.5 bg-amber-50 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-amber-900">{seciliIds.length} kayıt seçildi</span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        value={topluDurum}
+                        onChange={(e) => setTopluDurum(e.target.value)}
+                        className="px-2.5 py-1.5 bg-white border border-amber-300 rounded-lg text-xs"
+                      >
+                        <option value="">Toplu Durum Seç...</option>
+                        {aydDurumListesi.map((d) => <option key={d} value={d}>{d}</option>)}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={!topluDurum || topluIslemYukleniyor}
+                        onClick={() => topluGuncelle("/api/aydinlatma", { durum: topluDurum })}
+                        className="px-3 py-1.5 bg-slate-900 text-white font-semibold rounded-lg disabled:opacity-50"
+                      >
+                        Durumu Uygula
+                      </button>
+                      <button
+                        type="button"
+                        disabled={topluIslemYukleniyor}
+                        onClick={() => topluSil("/api/aydinlatma")}
+                        className="px-3 py-1.5 bg-rose-600 text-white font-semibold rounded-lg disabled:opacity-50"
+                      >
+                        Seçilenleri Sil
+                      </button>
+                    </div>
+                  </div>
+                )}
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm text-left">
                     <thead className="bg-slate-100 text-slate-600 text-xs uppercase select-none">
                       <tr>
+                        {duzenlemeYetkili && (
+                          <th className="px-3 py-3 w-8">
+                            <input
+                              type="checkbox"
+                              checked={filtreliAydinlatma.length > 0 && filtreliAydinlatma.every((r) => seciliIds.includes(r.id))}
+                              onChange={() => toggleTumunuSec(filtreliAydinlatma.map((r) => r.id))}
+                              className="rounded border-slate-300"
+                            />
+                          </th>
+                        )}
                         <th onClick={() => setAydSirala(aydSirala === "is_emri_asc" ? "is_emri_desc" : "is_emri_asc")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
                           İş Emri No {aydSirala === "is_emri_asc" ? "↑" : aydSirala === "is_emri_desc" ? "↓" : ""}
                         </th>
@@ -1705,7 +1918,17 @@ export default function PortalApp() {
                     </thead>
                     <tbody className="divide-y divide-slate-200">
                       {filtreliAydinlatma.map((r) => (
-                        <tr key={r.id} className="hover:bg-slate-50">
+                        <tr key={r.id} className={`hover:bg-slate-50 ${seciliIds.includes(r.id) ? "bg-amber-50/50" : ""}`}>
+                          {duzenlemeYetkili && (
+                            <td className="px-3 py-2.5">
+                              <input
+                                type="checkbox"
+                                checked={seciliIds.includes(r.id)}
+                                onChange={() => toggleSecili(r.id)}
+                                className="rounded border-slate-300"
+                              />
+                            </td>
+                          )}
                           <td className="px-4 py-2.5 font-semibold">{r.is_emri_no}</td>
                           <td className="px-4 py-2.5 font-medium">{r.ilce}</td>
                           <td className="px-4 py-2.5 text-slate-600">{r.adres || "-"}</td>
@@ -1764,11 +1987,16 @@ export default function PortalApp() {
                   <h2 className="text-xl font-bold text-slate-900">Arızalı Hücreler Dashboard</h2>
                   <p className="text-sm text-slate-500">Trafo bazlı arızalı hücre envanteri ve onarım durumu</p>
                 </div>
-                {duzenlemeYetkili && (
-                  <button onClick={() => modalAc("hucreler")} className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium px-4 py-2.5 rounded-xl">
-                    <Plus className="w-4 h-4" /> Yeni Hücre Kaydı
+                <div className="flex flex-wrap items-center gap-2">
+                  <button onClick={() => excelDisaAktar("hucreler")} className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-medium px-3.5 py-2.5 rounded-xl">
+                    <Download className="w-4 h-4" /> Excel&apos;e İndir
                   </button>
-                )}
+                  {duzenlemeYetkili && (
+                    <button onClick={() => modalAc("hucreler")} className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium px-4 py-2.5 rounded-xl">
+                      <Plus className="w-4 h-4" /> Yeni Hücre Kaydı
+                    </button>
+                  )}
+                </div>
               </div>
               <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
                 <div className="p-4 bg-slate-50/70 border-b border-slate-200 flex flex-wrap gap-3">
@@ -1802,10 +2030,51 @@ export default function PortalApp() {
                     </select>
                   </div>
                 </div>
+                {duzenlemeYetkili && seciliIds.length > 0 && (
+                  <div className="px-4 py-2.5 bg-amber-50 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-amber-900">{seciliIds.length} kayıt seçildi</span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        value={topluDurum}
+                        onChange={(e) => setTopluDurum(e.target.value)}
+                        className="px-2.5 py-1.5 bg-white border border-amber-300 rounded-lg text-xs"
+                      >
+                        <option value="">Toplu Durum Seç...</option>
+                        {hucreDurumListesi.map((d) => <option key={d} value={d}>{d}</option>)}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={!topluDurum || topluIslemYukleniyor}
+                        onClick={() => topluGuncelle("/api/hucreler", { durum: topluDurum })}
+                        className="px-3 py-1.5 bg-slate-900 text-white font-semibold rounded-lg disabled:opacity-50"
+                      >
+                        Durumu Uygula
+                      </button>
+                      <button
+                        type="button"
+                        disabled={topluIslemYukleniyor}
+                        onClick={() => topluSil("/api/hucreler")}
+                        className="px-3 py-1.5 bg-rose-600 text-white font-semibold rounded-lg disabled:opacity-50"
+                      >
+                        Seçilenleri Sil
+                      </button>
+                    </div>
+                  </div>
+                )}
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm text-left">
                     <thead className="bg-slate-100 text-slate-600 text-xs uppercase select-none">
                       <tr>
+                        {duzenlemeYetkili && (
+                          <th className="px-3 py-3 w-8">
+                            <input
+                              type="checkbox"
+                              checked={filtreliHucreler.length > 0 && filtreliHucreler.every((r) => seciliIds.includes(r.id))}
+                              onChange={() => toggleTumunuSec(filtreliHucreler.map((r) => r.id))}
+                              className="rounded border-slate-300"
+                            />
+                          </th>
+                        )}
                         <th onClick={() => setHucreSirala(hucreSirala === "id_desc" ? "id_asc" : "id_desc")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
                           Sıra No {hucreSirala === "id_desc" ? "↓" : hucreSirala === "id_asc" ? "↑" : ""}
                         </th>
@@ -1828,7 +2097,17 @@ export default function PortalApp() {
                     </thead>
                     <tbody className="divide-y divide-slate-200">
                       {filtreliHucreler.map((r) => (
-                        <tr key={r.id} className="hover:bg-slate-50">
+                        <tr key={r.id} className={`hover:bg-slate-50 ${seciliIds.includes(r.id) ? "bg-amber-50/50" : ""}`}>
+                          {duzenlemeYetkili && (
+                            <td className="px-3 py-2.5">
+                              <input
+                                type="checkbox"
+                                checked={seciliIds.includes(r.id)}
+                                onChange={() => toggleSecili(r.id)}
+                                className="rounded border-slate-300"
+                              />
+                            </td>
+                          )}
                           <td className="px-4 py-2.5">{r.sira_no ?? r.id}</td>
                           <td className="px-4 py-2.5 font-medium">{r.ilce}</td>
                           <td className="px-4 py-2.5 font-semibold">{r.trafo_id}</td>
@@ -2298,26 +2577,33 @@ export default function PortalApp() {
                   <h2 className="text-xl font-bold text-slate-900">{ozelModulObj.ad}</h2>
                   <p className="text-sm text-slate-500">{ozelModulObj.aciklama || "Özel operasyon modülü"}</p>
                 </div>
-                {duzenlemeYetkili && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      onClick={() => {
-                        setDinamikExcelDosyaAdi("");
-                        setDinamikExcelBasliklar([]);
-                        setDinamikExcelSatirlar([]);
-                        setDinamikExcelHata(null);
-                        setDinamikExcelSonuc(null);
-                        setDinamikExcelModalAcik(true);
-                      }}
-                      className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium px-4 py-2.5 rounded-xl"
-                    >
-                      <FileSpreadsheet className="w-4 h-4" /> Excel Yükle (.xlsx / .csv)
+                <div className="flex flex-wrap items-center gap-2">
+                  {modulAlanlari(ozelModulObj.modul_kodu).length > 0 && (
+                    <button onClick={() => excelDisaAktar(ozelModulObj.modul_kodu)} className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-medium px-3.5 py-2.5 rounded-xl">
+                      <Download className="w-4 h-4" /> Excel&apos;e İndir
                     </button>
-                    <button onClick={() => modalAc(ozelModulObj.modul_kodu)} className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium px-4 py-2.5 rounded-xl">
-                      <Plus className="w-4 h-4" /> Yeni Kayıt Ekle
-                    </button>
-                  </div>
-                )}
+                  )}
+                  {duzenlemeYetkili && (
+                    <>
+                      <button
+                        onClick={() => {
+                          setDinamikExcelDosyaAdi("");
+                          setDinamikExcelBasliklar([]);
+                          setDinamikExcelSatirlar([]);
+                          setDinamikExcelHata(null);
+                          setDinamikExcelSonuc(null);
+                          setDinamikExcelModalAcik(true);
+                        }}
+                        className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium px-4 py-2.5 rounded-xl"
+                      >
+                        <FileSpreadsheet className="w-4 h-4" /> Excel Yükle (.xlsx / .csv)
+                      </button>
+                      <button onClick={() => modalAc(ozelModulObj.modul_kodu)} className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium px-4 py-2.5 rounded-xl">
+                        <Plus className="w-4 h-4" /> Yeni Kayıt Ekle
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
               {modulAlanlari(ozelModulObj.modul_kodu).length === 0 ? (
                 <div className="bg-white border border-dashed border-slate-300 rounded-xl p-8 text-center text-sm text-slate-500">
@@ -2393,10 +2679,80 @@ export default function PortalApp() {
                       </select>
                     </div>
                   </div>
+                  {duzenlemeYetkili && seciliIds.length > 0 && (() => {
+                    const selectAlanlar = modulAlanlari(ozelModulObj.modul_kodu).filter(
+                      (a) => (a.alan_tipi === "select" || isIlceAlani(a)) && (isIlceAlani(a) || a.secenekler.length > 0)
+                    );
+                    const aktifAlan = selectAlanlar.find((a) => a.alan_kodu === topluAlanKod) || selectAlanlar[0] || null;
+                    const alanSecenekler = aktifAlan
+                      ? isIlceAlani(aktifAlan) && aktifAlan.secenekler.length === 0
+                        ? ilceler.map((i) => i.ad)
+                        : aktifAlan.secenekler
+                      : [];
+                    return (
+                      <div className="px-4 py-2.5 bg-amber-50 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="font-semibold text-amber-900">{seciliIds.length} kayıt seçildi</span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {aktifAlan && (
+                            <>
+                              {selectAlanlar.length > 1 && (
+                                <select
+                                  value={aktifAlan.alan_kodu}
+                                  onChange={(e) => {
+                                    setTopluAlanKod(e.target.value);
+                                    setTopluDurum("");
+                                  }}
+                                  className="px-2.5 py-1.5 bg-white border border-amber-300 rounded-lg text-xs"
+                                >
+                                  {selectAlanlar.map((a) => (
+                                    <option key={a.alan_kodu} value={a.alan_kodu}>{a.alan_adi}</option>
+                                  ))}
+                                </select>
+                              )}
+                              <select
+                                value={topluDurum}
+                                onChange={(e) => setTopluDurum(e.target.value)}
+                                className="px-2.5 py-1.5 bg-white border border-amber-300 rounded-lg text-xs"
+                              >
+                                <option value="">{aktifAlan.alan_adi} Seç...</option>
+                                {alanSecenekler.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
+                              </select>
+                              <button
+                                type="button"
+                                disabled={!topluDurum || topluIslemYukleniyor}
+                                onClick={() => topluGuncelle("/api/dinamik/kayitlar", { veriler: { [aktifAlan.alan_kodu]: topluDurum } })}
+                                className="px-3 py-1.5 bg-slate-900 text-white font-semibold rounded-lg disabled:opacity-50"
+                              >
+                                Toplu Uygula
+                              </button>
+                            </>
+                          )}
+                          <button
+                            type="button"
+                            disabled={topluIslemYukleniyor}
+                            onClick={() => topluSil("/api/dinamik/kayitlar")}
+                            className="px-3 py-1.5 bg-rose-600 text-white font-semibold rounded-lg disabled:opacity-50"
+                          >
+                            Seçilenleri Sil
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()}
                   <div className="overflow-x-auto">
                   <table className="w-full text-sm text-left">
                     <thead className="bg-slate-100 text-slate-600 text-xs uppercase select-none">
                       <tr>
+                        {duzenlemeYetkili && (
+                          <th className="px-3 py-3 w-8">
+                            <input
+                              type="checkbox"
+                              checked={filtreliDinamik.length > 0 && filtreliDinamik.every((r) => seciliIds.includes(r.id))}
+                              onChange={() => toggleTumunuSec(filtreliDinamik.map((r) => r.id))}
+                              className="rounded border-slate-300"
+                            />
+                          </th>
+                        )}
                         {modulAlanlari(ozelModulObj.modul_kodu).map((a) => (
                           <th
                             key={a.alan_kodu}
@@ -2418,7 +2774,17 @@ export default function PortalApp() {
                     </thead>
                     <tbody className="divide-y divide-slate-200">
                       {filtreliDinamik.map((r) => (
-                        <tr key={r.id} className="hover:bg-slate-50">
+                        <tr key={r.id} className={`hover:bg-slate-50 ${seciliIds.includes(r.id) ? "bg-amber-50/50" : ""}`}>
+                          {duzenlemeYetkili && (
+                            <td className="px-3 py-2.5">
+                              <input
+                                type="checkbox"
+                                checked={seciliIds.includes(r.id)}
+                                onChange={() => toggleSecili(r.id)}
+                                className="rounded border-slate-300"
+                              />
+                            </td>
+                          )}
                           {modulAlanlari(ozelModulObj.modul_kodu).map((a) => (
                             <td key={a.alan_kodu} className="px-4 py-2.5">
                               <span className="text-xs text-slate-700 font-medium">{r.veriler?.[a.alan_kodu] || "-"}</span>
@@ -2475,6 +2841,9 @@ export default function PortalApp() {
                   <button onClick={() => setAdminAltSekme("tasarimci")} className={`px-3.5 py-2 rounded-xl text-xs font-semibold ${adminAltSekme === "tasarimci" ? "bg-amber-500 text-slate-950" : "bg-white border border-slate-200"}`}>
                     Modül & Sütun Tasarımcısı
                   </button>
+                  <button onClick={() => setAdminAltSekme("loglar")} className={`px-3.5 py-2 rounded-xl text-xs font-semibold ${adminAltSekme === "loglar" ? "bg-slate-900 text-white" : "bg-white border border-slate-200"}`}>
+                    İşlem Geçmişi
+                  </button>
                   {adminAltSekme === "kullanicilar" && (
                     <button onClick={() => modalAc("admin")} className="inline-flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold px-4 py-2 rounded-xl">
                       <UserPlus className="w-4 h-4" /> Yeni Kullanıcı
@@ -2482,6 +2851,8 @@ export default function PortalApp() {
                   )}
                 </div>
               </div>
+
+              {adminAltSekme === "loglar" && <IslemGecmisiTab />}
 
               {adminAltSekme === "tasarimci" && (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

@@ -97,6 +97,10 @@ export async function POST(req: NextRequest) {
       VALUES (${String(modul_kodu)}, ${hedefIlce}, ${JSON.stringify(kayitVeri)}::jsonb, ${me.id}, ${me.id})
       RETURNING id
     `;
+    await sql`
+      INSERT INTO islem_loglari (modul_kodu, kayit_id, kullanici_id, islem_turu, yeni_deger)
+      VALUES (${String(modul_kodu)}, ${Number(inserted[0].id)}, ${me.id}, 'EKLEME', ${JSON.stringify(kayitVeri)}::jsonb)
+    `;
     return NextResponse.json({ ok: true, id: inserted[0].id }, { status: 201 });
   } catch (err) {
     console.error("dinamik kayitlar POST error:", err);
@@ -109,14 +113,15 @@ export async function PATCH(req: NextRequest) {
     const me = await getSessionUser();
     if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
 
-    const { id, veriler } = await req.json();
-    if (!id) return NextResponse.json({ error: "Kayıt ID zorunludur." }, { status: 400 });
+    const { id, ids, veriler } = await req.json();
+    const targetIds: number[] = Array.isArray(ids) ? ids.map(Number).filter(Boolean) : id ? [Number(id)] : [];
+    if (targetIds.length === 0) return NextResponse.json({ error: "Kayıt ID zorunludur." }, { status: 400 });
 
     const sql = getSql();
+    const mevcut = await sql`SELECT modul_kodu FROM dinamik_kayitlar WHERE id = ${targetIds[0]}`;
+    const mk = mevcut[0]?.modul_kodu || "dinamik";
     let yeniIlce: number | null = null;
     if (!me.sorumlu_ilce_id && veriler) {
-      const mevcut = await sql`SELECT modul_kodu FROM dinamik_kayitlar WHERE id = ${Number(id)}`;
-      const mk = mevcut[0]?.modul_kodu;
       if (mk) {
         const ilceAlanlar = await sql`SELECT alan_kodu, alan_adi FROM dinamik_alanlar WHERE modul_kodu = ${String(mk)} AND aktif = TRUE`;
         const ilceKod = ilceAlanlar.find((a) => {
@@ -138,7 +143,7 @@ export async function PATCH(req: NextRequest) {
         SET veriler = veriler || ${JSON.stringify(veriler || {})}::jsonb,
             guncelleyen_id = ${me.id},
             guncelleme_tarihi = NOW()
-        WHERE id = ${Number(id)} AND ilce_id = ${me.sorumlu_ilce_id}
+        WHERE id = ANY(${targetIds}::int[]) AND ilce_id = ${me.sorumlu_ilce_id}
       `;
     } else {
       await sql`
@@ -147,9 +152,13 @@ export async function PATCH(req: NextRequest) {
             veriler = veriler || ${JSON.stringify(veriler || {})}::jsonb,
             guncelleyen_id = ${me.id},
             guncelleme_tarihi = NOW()
-        WHERE id = ${Number(id)}
+        WHERE id = ANY(${targetIds}::int[])
       `;
     }
+    await sql`
+      INSERT INTO islem_loglari (modul_kodu, kayit_id, kullanici_id, islem_turu, yeni_deger)
+      VALUES (${String(mk)}, ${targetIds[0]}, ${me.id}, ${targetIds.length > 1 ? "TOPLU_GÜNCELLEME" : "GÜNCELLEME"}, ${JSON.stringify({ adet: targetIds.length, veriler })}::jsonb)
+    `;
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error("dinamik kayitlar PATCH error:", err);
@@ -162,17 +171,22 @@ export async function DELETE(req: NextRequest) {
     const me = await getSessionUser();
     if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
 
-    const { id } = await req.json();
-    if (!id) return NextResponse.json({ error: "Kayıt ID zorunludur." }, { status: 400 });
+    const { id, ids } = await req.json();
+    const targetIds: number[] = Array.isArray(ids) ? ids.map(Number).filter(Boolean) : id ? [Number(id)] : [];
+    if (targetIds.length === 0) return NextResponse.json({ error: "Kayıt ID zorunludur." }, { status: 400 });
 
     const sql = getSql();
     const deleted = me.sorumlu_ilce_id
-      ? await sql`DELETE FROM dinamik_kayitlar WHERE id = ${Number(id)} AND ilce_id = ${me.sorumlu_ilce_id} RETURNING id`
-      : await sql`DELETE FROM dinamik_kayitlar WHERE id = ${Number(id)} RETURNING id`;
+      ? await sql`DELETE FROM dinamik_kayitlar WHERE id = ANY(${targetIds}::int[]) AND ilce_id = ${me.sorumlu_ilce_id} RETURNING id, modul_kodu`
+      : await sql`DELETE FROM dinamik_kayitlar WHERE id = ANY(${targetIds}::int[]) RETURNING id, modul_kodu`;
 
     if (deleted.length === 0) {
       return NextResponse.json({ error: "Kayıt bulunamadı veya yetkiniz yok." }, { status: 404 });
     }
+    await sql`
+      INSERT INTO islem_loglari (modul_kodu, kayit_id, kullanici_id, islem_turu, yeni_deger)
+      VALUES (${String(deleted[0].modul_kodu || "dinamik")}, ${targetIds[0]}, ${me.id}, ${deleted.length > 1 ? "TOPLU_SİLME" : "SİLME"}, ${JSON.stringify({ adet: deleted.length })}::jsonb)
+    `;
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error("dinamik kayitlar DELETE error:", err);

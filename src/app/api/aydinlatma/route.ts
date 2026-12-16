@@ -68,8 +68,9 @@ export async function PATCH(req: NextRequest) {
     if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
 
     const body = await req.json();
-    const { id, ilce_id, is_emri_no, adres, bekleme_suresi_gun, ek_alanlar, durum, aciklama } = body;
-    if (!id) return NextResponse.json({ error: "Kayıt ID zorunludur." }, { status: 400 });
+    const { id, ids, ilce_id, is_emri_no, adres, bekleme_suresi_gun, ek_alanlar, durum, aciklama } = body;
+    const targetIds: number[] = Array.isArray(ids) ? ids.map(Number).filter(Boolean) : id ? [Number(id)] : [];
+    if (targetIds.length === 0) return NextResponse.json({ error: "Kayıt ID zorunludur." }, { status: 400 });
 
     const sql = getSql();
     const yeniIlce = !me.sorumlu_ilce_id && ilce_id ? Number(ilce_id) : null;
@@ -84,7 +85,7 @@ export async function PATCH(req: NextRequest) {
             aciklama = COALESCE(${aciklama ?? null}, aciklama),
             ek_alanlar = COALESCE(bekleyen_aydinlatmalar.ek_alanlar, '{}'::jsonb) || ${JSON.stringify(ek_alanlar || {})}::jsonb,
             guncelleyen_id = ${me.id}
-        WHERE id = ${Number(id)} AND ilce_id = ${me.sorumlu_ilce_id}
+        WHERE id = ANY(${targetIds}::int[]) AND ilce_id = ${me.sorumlu_ilce_id}
       `;
     } else {
       await sql`
@@ -97,12 +98,12 @@ export async function PATCH(req: NextRequest) {
             aciklama = COALESCE(${aciklama ?? null}, aciklama),
             ek_alanlar = COALESCE(bekleyen_aydinlatmalar.ek_alanlar, '{}'::jsonb) || ${JSON.stringify(ek_alanlar || {})}::jsonb,
             guncelleyen_id = ${me.id}
-        WHERE id = ${Number(id)}
+        WHERE id = ANY(${targetIds}::int[])
       `;
     }
     await sql`
       INSERT INTO islem_loglari (modul_kodu, kayit_id, kullanici_id, islem_turu, yeni_deger)
-      VALUES ('bekleyen_aydinlatmalar', ${Number(id)}, ${me.id}, 'GÜNCELLEME', ${JSON.stringify(body)}::jsonb)
+      VALUES ('bekleyen_aydinlatmalar', ${targetIds[0]}, ${me.id}, ${targetIds.length > 1 ? "TOPLU_GÜNCELLEME" : "GÜNCELLEME"}, ${JSON.stringify(body)}::jsonb)
     `;
     return NextResponse.json({ ok: true });
   } catch (err) {
@@ -116,20 +117,21 @@ export async function DELETE(req: NextRequest) {
     const me = await getSessionUser();
     if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
 
-    const { id } = await req.json();
-    if (!id) return NextResponse.json({ error: "Kayıt ID zorunludur." }, { status: 400 });
+    const { id, ids } = await req.json();
+    const targetIds: number[] = Array.isArray(ids) ? ids.map(Number).filter(Boolean) : id ? [Number(id)] : [];
+    if (targetIds.length === 0) return NextResponse.json({ error: "Kayıt ID zorunludur." }, { status: 400 });
 
     const sql = getSql();
     const deleted = me.sorumlu_ilce_id
-      ? await sql`DELETE FROM bekleyen_aydinlatmalar WHERE id = ${Number(id)} AND ilce_id = ${me.sorumlu_ilce_id} RETURNING id`
-      : await sql`DELETE FROM bekleyen_aydinlatmalar WHERE id = ${Number(id)} RETURNING id`;
+      ? await sql`DELETE FROM bekleyen_aydinlatmalar WHERE id = ANY(${targetIds}::int[]) AND ilce_id = ${me.sorumlu_ilce_id} RETURNING id`
+      : await sql`DELETE FROM bekleyen_aydinlatmalar WHERE id = ANY(${targetIds}::int[]) RETURNING id`;
 
     if (deleted.length === 0) {
       return NextResponse.json({ error: "Kayıt bulunamadı veya yetkiniz yok." }, { status: 404 });
     }
     await sql`
       INSERT INTO islem_loglari (modul_kodu, kayit_id, kullanici_id, islem_turu, yeni_deger)
-      VALUES ('bekleyen_aydinlatmalar', ${Number(id)}, ${me.id}, 'SİLME', '{}'::jsonb)
+      VALUES ('bekleyen_aydinlatmalar', ${targetIds[0]}, ${me.id}, ${deleted.length > 1 ? "TOPLU_SİLME" : "SİLME"}, ${JSON.stringify({ adet: deleted.length })}::jsonb)
     `;
     return NextResponse.json({ ok: true });
   } catch (err) {
