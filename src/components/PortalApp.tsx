@@ -1235,7 +1235,6 @@ export default function PortalApp() {
   async function sekmeSec(view: string) {
     setAktifGorunum(view);
     setArama("");
-    setIlceFiltre("TÜMÜ");
     setSurecFiltre("TÜMÜ");
     setAydDurumFiltre("TÜMÜ");
     setHucreDurumFiltre("TÜMÜ");
@@ -1409,6 +1408,38 @@ export default function PortalApp() {
           </div>
 
           <div className="flex items-center gap-2">
+            <div
+              className={`hidden sm:inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg border transition ${
+                ilceFiltre !== "TÜMÜ"
+                  ? "bg-amber-500/20 border-amber-400/60 text-amber-200"
+                  : "bg-slate-800 border-slate-700 text-slate-300"
+              }`}
+              title="Tüm modüller için global ilçe odağı"
+            >
+              <MapPin className={`w-3.5 h-3.5 shrink-0 ${ilceFiltre !== "TÜMÜ" ? "text-amber-300" : "text-slate-400"}`} />
+              <select
+                value={ilceFiltre}
+                onChange={(e) => setIlceFiltre(e.target.value)}
+                className="bg-transparent outline-none font-medium text-xs cursor-pointer pr-1 max-w-[140px]"
+              >
+                <option value="TÜMÜ" className="bg-slate-900 text-slate-100">Tüm İlçeler</option>
+                {ilceler.map((i) => (
+                  <option key={i.id} value={i.ad} className="bg-slate-900 text-slate-100">
+                    {i.ad}
+                  </option>
+                ))}
+              </select>
+              {ilceFiltre !== "TÜMÜ" && (
+                <button
+                  onClick={() => setIlceFiltre("TÜMÜ")}
+                  className="hover:text-white p-0.5 rounded transition"
+                  title="İlçe filtresini temizle"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+
             <button
               onClick={() => {
                 setKomutArama("");
@@ -1523,24 +1554,24 @@ export default function PortalApp() {
                     id: "crm",
                     label: "CRM SÜREÇLERİ",
                     icon: <Activity className="w-4 h-4 shrink-0" />,
-                    badge: crmler.filter((r) => !["TAMAMLANDI", "İPTAL"].includes(r.durum)).length,
-                    toplam: crmler.length,
+                    badge: crmler.filter((r) => (ilceFiltre === "TÜMÜ" || r.ilce === ilceFiltre) && !["TAMAMLANDI", "İPTAL"].includes(r.durum)).length,
+                    toplam: crmler.filter((r) => ilceFiltre === "TÜMÜ" || r.ilce === ilceFiltre).length,
                     renk: "bg-sky-100 text-sky-800",
                   },
                   {
                     id: "aydinlatma",
                     label: "BEKLEYEN AYDINLATMALAR",
                     icon: <Lightbulb className="w-4 h-4 shrink-0" />,
-                    badge: aydinlatmalar.filter((r) => !["TAMAMLANDI", "İPTAL"].includes(r.durum)).length,
-                    toplam: aydinlatmalar.length,
+                    badge: aydinlatmalar.filter((r) => (ilceFiltre === "TÜMÜ" || r.ilce === ilceFiltre) && !["TAMAMLANDI", "İPTAL"].includes(r.durum)).length,
+                    toplam: aydinlatmalar.filter((r) => ilceFiltre === "TÜMÜ" || r.ilce === ilceFiltre).length,
                     renk: "bg-amber-100 text-amber-800",
                   },
                   {
                     id: "hucreler",
                     label: "ARIZALI HÜCRELER",
                     icon: <AlertTriangle className="w-4 h-4 shrink-0" />,
-                    badge: hucreler.filter((r) => r.durum !== "GİDERİLDİ").length,
-                    toplam: hucreler.length,
+                    badge: hucreler.filter((r) => (ilceFiltre === "TÜMÜ" || r.ilce === ilceFiltre) && r.durum !== "GİDERİLDİ").length,
+                    toplam: hucreler.filter((r) => ilceFiltre === "TÜMÜ" || r.ilce === ilceFiltre).length,
                     renk: "bg-rose-100 text-rose-800",
                   },
                   {
@@ -1624,8 +1655,12 @@ export default function PortalApp() {
                     </p>
                   </div>
                   <div className="flex items-center gap-2 text-xs">
-                    <span className="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 font-medium">
-                      Kapsam: {kullanici.sorumlu_ilce_ad || "Tüm İlçeler"}
+                    <span className={`px-3 py-1.5 rounded-xl border font-medium ${
+                      ilceFiltre !== "TÜMÜ"
+                        ? "bg-amber-500/20 border-amber-400/50 text-amber-200"
+                        : "bg-slate-800 border-slate-700 text-slate-200"
+                    }`}>
+                      Kapsam: {ilceFiltre !== "TÜMÜ" ? `${ilceFiltre} (Odaklı)` : kullanici.sorumlu_ilce_ad || "Tüm İlçeler"}
                     </span>
                   </div>
                 </div>
@@ -1643,22 +1678,40 @@ export default function PortalApp() {
                   <div className="bg-slate-800/70 border border-slate-700/70 rounded-xl p-3.5">
                     <p className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Toplam Kayıt</p>
                     <p className="text-2xl font-bold text-white mt-1">
-                      {crmler.length + aydinlatmalar.length + hucreler.length + toplamDinamikKayit}
+                      {(ilceFiltre === "TÜMÜ"
+                        ? crmler.length + aydinlatmalar.length + hucreler.length + toplamDinamikKayit
+                        : crmler.filter((r) => r.ilce === ilceFiltre).length +
+                          aydinlatmalar.filter((r) => r.ilce === ilceFiltre).length +
+                          hucreler.filter((r) => r.ilce === ilceFiltre).length)}
                     </p>
                     <p className="text-[11px] text-slate-400 mt-1">Tüm modüller toplamı</p>
                   </div>
-                  <div className="bg-slate-800/70 border border-slate-700/70 rounded-xl p-3.5">
-                    <p className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Maks. Aydınlatma Bekleme</p>
-                    <p className="text-2xl font-bold text-amber-400 mt-1">
-                      {aydOzet.maks.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} <span className="text-xs font-normal text-slate-300">gün</span>
-                    </p>
-                    <p className="text-[11px] text-slate-400 mt-1">Ort: {aydOzet.ort.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} gün</p>
-                  </div>
-                  <div className="bg-slate-800/70 border border-slate-700/70 rounded-xl p-3.5">
-                    <p className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Arızalı Hücre</p>
-                    <p className="text-2xl font-bold text-rose-400 mt-1">{hucreOzet.arizali}</p>
-                    <p className="text-[11px] text-slate-400 mt-1">Onarımda: {hucreOzet.onarim} • Parça: {hucreOzet.parca}</p>
-                  </div>
+                  {(() => {
+                    const fAyd = ilceFiltre === "TÜMÜ" ? aydinlatmalar : aydinlatmalar.filter((r) => r.ilce === ilceFiltre);
+                    const fBek = fAyd.filter((r) => !["TAMAMLANDI", "İPTAL"].includes(r.durum));
+                    const fMaks = fBek.length ? Math.max(...fBek.map((r) => Number(r.bekleme_suresi_gun || 0))) : 0;
+                    const fOrt = fBek.length ? fBek.reduce((s, r) => s + Number(r.bekleme_suresi_gun || 0), 0) / fBek.length : 0;
+                    const fHuc = ilceFiltre === "TÜMÜ" ? hucreler : hucreler.filter((r) => r.ilce === ilceFiltre);
+                    const fArz = fHuc.filter((r) => r.durum === "ARIZALI").length;
+                    const fOnr = fHuc.filter((r) => r.durum === "ONARIMDA").length;
+                    const fPrc = fHuc.filter((r) => r.durum === "PARÇA BEKLİYOR").length;
+                    return (
+                      <>
+                        <div className="bg-slate-800/70 border border-slate-700/70 rounded-xl p-3.5">
+                          <p className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Maks. Aydınlatma Bekleme</p>
+                          <p className="text-2xl font-bold text-amber-400 mt-1">
+                            {fMaks.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} <span className="text-xs font-normal text-slate-300">gün</span>
+                          </p>
+                          <p className="text-[11px] text-slate-400 mt-1">Ort: {fOrt.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} gün ({fBek.length} açık)</p>
+                        </div>
+                        <div className="bg-slate-800/70 border border-slate-700/70 rounded-xl p-3.5">
+                          <p className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Arızalı Hücre</p>
+                          <p className="text-2xl font-bold text-rose-400 mt-1">{fArz}</p>
+                          <p className="text-[11px] text-slate-400 mt-1">Onarımda: {fOnr} • Parça: {fPrc}</p>
+                        </div>
+                      </>
+                    );
+                  })()}
                 </div>
               </div>
 
@@ -1775,6 +1828,7 @@ export default function PortalApp() {
               hucreler={hucreler}
               dinamikModuller={dinamikModuller}
               goruntuluTeyitler={goruntuluTeyitler}
+              focusedIlce={ilceFiltre !== "TÜMÜ" ? ilceFiltre : undefined}
               onModuleOpen={async (view, ilceAd) => {
                 setAktifGorunum(view);
                 setArama("");

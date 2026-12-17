@@ -72,6 +72,7 @@ interface Props {
   hucreler: HucreLite[];
   dinamikModuller: DinamikModul[];
   goruntuluTeyitler: GtHaftaLite[];
+  focusedIlce?: string;
   onModuleOpen: (view: string, ilceAd: string) => void;
 }
 
@@ -91,6 +92,7 @@ export default function IlceKarnesiView({
   hucreler,
   dinamikModuller,
   goruntuluTeyitler,
+  focusedIlce,
   onModuleOpen,
 }: Props) {
   const gorunurIlceler = useMemo(() => {
@@ -108,10 +110,17 @@ export default function IlceKarnesiView({
   const [dinamikSayimlar, setDinamikSayimlar] = useState<DinamikSayimRow[]>([]);
 
   useEffect(() => {
+    if (focusedIlce && focusedIlce !== "TÜMÜ") {
+      const eslesen = gorunurIlceler.find((i) => norm(i.ad) === norm(focusedIlce));
+      if (eslesen) {
+        setSeciliIlceAd(eslesen.ad);
+        return;
+      }
+    }
     if (!seciliIlceAd && gorunurIlceler[0]?.ad) {
       setSeciliIlceAd(gorunurIlceler[0].ad);
     }
-  }, [gorunurIlceler, seciliIlceAd]);
+  }, [gorunurIlceler, seciliIlceAd, focusedIlce]);
 
   useEffect(() => {
     let aktif = true;
