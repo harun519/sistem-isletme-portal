@@ -6,6 +6,8 @@ import {
   AlertTriangle,
   ArrowRight,
   ArrowUpDown,
+  Check,
+  Copy,
   Database,
   Download,
   Eye,
@@ -259,6 +261,8 @@ export default function PortalApp() {
   const [arama, setArama] = useState("");
   const [komutAcik, setKomutAcik] = useState(false);
   const [komutArama, setKomutArama] = useState("");
+  const [detayHedef, setDetayHedef] = useState<{ modul: string; id: number } | null>(null);
+  const [detayKopyalandi, setDetayKopyalandi] = useState(false);
   const [ilceFiltre, setIlceFiltre] = useState("TÜMÜ");
   const [surecFiltre, setSurecFiltre] = useState("TÜMÜ");
   const [crmSirala, setCrmSirala] = useState<
@@ -1177,6 +1181,7 @@ export default function PortalApp() {
         setKomutAcik((prev) => !prev);
       } else if (e.key === "Escape") {
         setKomutAcik(false);
+        setDetayHedef(null);
       }
     }
     window.addEventListener("keydown", tusDinle);
@@ -1195,6 +1200,7 @@ export default function PortalApp() {
     setSeciliIds([]);
     setTopluDurum("");
     setTopluAlanKod("");
+    setDetayHedef(null);
     setMobilMenuAcik(false);
     if (!["genel", "ilce_karnesi", "crm", "aydinlatma", "hucreler", "goruntulu_teyit", "admin"].includes(view)) {
       await dinamikKayitlariYukle(view);
@@ -1924,6 +1930,13 @@ export default function PortalApp() {
                             </td>
                           ))}
                           <td className="px-4 py-2.5 text-right whitespace-nowrap space-x-1">
+                            <button
+                              onClick={() => setDetayHedef({ modul: "crm", id: r.id })}
+                              className="inline-flex items-center gap-1 text-xs font-medium text-sky-700 hover:bg-sky-50 px-2.5 py-1 rounded-lg"
+                              title="Hızlı Detay"
+                            >
+                              <Eye className="w-3.5 h-3.5" /> Detay
+                            </button>
                             {duzenlemeYetkili && (
                               <button
                                 onClick={() => duzenleAc("crm", r as unknown as Record<string, unknown>)}
@@ -2114,6 +2127,13 @@ export default function PortalApp() {
                             </td>
                           ))}
                           <td className="px-4 py-2.5 text-right whitespace-nowrap space-x-1">
+                            <button
+                              onClick={() => setDetayHedef({ modul: "aydinlatma", id: r.id })}
+                              className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 hover:bg-amber-50 px-2.5 py-1 rounded-lg"
+                              title="Hızlı Detay"
+                            >
+                              <Eye className="w-3.5 h-3.5" /> Detay
+                            </button>
                             {duzenlemeYetkili && (
                               <button
                                 onClick={() => duzenleAc("aydinlatma", r as unknown as Record<string, unknown>)}
@@ -2299,6 +2319,13 @@ export default function PortalApp() {
                             </td>
                           ))}
                           <td className="px-4 py-2.5 text-right whitespace-nowrap space-x-1">
+                            <button
+                              onClick={() => setDetayHedef({ modul: "hucreler", id: r.id })}
+                              className="inline-flex items-center gap-1 text-xs font-medium text-rose-700 hover:bg-rose-50 px-2.5 py-1 rounded-lg"
+                              title="Hızlı Detay"
+                            >
+                              <Eye className="w-3.5 h-3.5" /> Detay
+                            </button>
                             {duzenlemeYetkili && (
                               <button
                                 onClick={() => duzenleAc("hucreler", r as unknown as Record<string, unknown>)}
@@ -3024,6 +3051,13 @@ export default function PortalApp() {
                             </td>
                           ))}
                           <td className="px-4 py-2.5 text-right whitespace-nowrap space-x-1">
+                            <button
+                              onClick={() => setDetayHedef({ modul: ozelModulObj.modul_kodu, id: r.id })}
+                              className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:bg-emerald-50 px-2.5 py-1 rounded-lg"
+                              title="Hızlı Detay"
+                            >
+                              <Eye className="w-3.5 h-3.5" /> Detay
+                            </button>
                             {duzenlemeYetkili && (
                               <button
                                 onClick={() => duzenleAc(ozelModulObj.modul_kodu, r as unknown as Record<string, unknown>)}
@@ -3792,6 +3826,295 @@ export default function PortalApp() {
           </div>
         </div>
       )}
+
+      {detayHedef && (() => {
+        const mod = detayHedef.modul;
+        const crmRow = mod === "crm" ? crmler.find((x) => x.id === detayHedef.id) : undefined;
+        const aydRow = mod === "aydinlatma" ? aydinlatmalar.find((x) => x.id === detayHedef.id) : undefined;
+        const hucRow = mod === "hucreler" ? hucreler.find((x) => x.id === detayHedef.id) : undefined;
+        const dynMod = !["crm", "aydinlatma", "hucreler"].includes(mod)
+          ? dinamikModuller.find((m) => m.modul_kodu === mod)
+          : undefined;
+        const dynRow = dynMod ? dinamikKayitlar.find((x) => x.id === detayHedef.id) : undefined;
+
+        if (!crmRow && !aydRow && !hucRow && !dynRow) return null;
+
+        const modulBaslik = crmRow
+          ? "CRM SÜREÇLERİ"
+          : aydRow
+            ? "BEKLEYEN AYDINLATMALAR"
+            : hucRow
+              ? "ARIZALI HÜCRELER"
+              : (dynMod?.ad || mod).toLocaleUpperCase("tr-TR");
+
+        const renkTema = crmRow
+          ? "bg-sky-600 text-white"
+          : aydRow
+            ? "bg-amber-500 text-slate-950"
+            : hucRow
+              ? "bg-rose-600 text-white"
+              : "bg-emerald-600 text-white";
+
+        const kayitBaslik = crmRow
+          ? crmRow.talep_no
+          : aydRow
+            ? aydRow.is_emri_no
+            : hucRow
+              ? `${hucRow.trafo_id} — ${hucRow.trafo_adi}`
+              : `#${dynRow!.id}`;
+
+        const endpoint = crmRow
+          ? "/api/crm"
+          : aydRow
+            ? "/api/aydinlatma"
+            : hucRow
+              ? "/api/hucreler"
+              : "/api/dinamik/kayitlar";
+
+        const temelAlanlar: Array<{ label: string; value: string }> = crmRow
+          ? [
+              { label: "Talep No", value: crmRow.talep_no },
+              { label: "İlçe", value: crmRow.ilce },
+              { label: "Mahalle", value: crmRow.mahalle || "-" },
+              { label: "Trafo / Tesis", value: crmRow.trafo_adi || "-" },
+              { label: "Talep Tarihi", value: crmRow.talep_tarihi || "-" },
+              { label: "Süreç", value: crmRow.surec },
+              { label: "Durum", value: crmRow.durum },
+              { label: "Açıklama", value: crmRow.aciklama || "-" },
+            ]
+          : aydRow
+            ? [
+                { label: "İş Emri No", value: aydRow.is_emri_no },
+                { label: "İlçe", value: aydRow.ilce },
+                { label: "Mahalle / Köy / Adres", value: aydRow.adres || "-" },
+                { label: "Bekleme Süresi", value: `${aydRow.bekleme_suresi_gun} gün` },
+                { label: "Durum", value: aydRow.durum },
+                { label: "Açıklama", value: aydRow.aciklama || "-" },
+              ]
+            : hucRow
+              ? [
+                  { label: "Sıra No", value: String(hucRow.sira_no ?? hucRow.id) },
+                  { label: "İlçe", value: hucRow.ilce },
+                  { label: "Trafo ID", value: hucRow.trafo_id },
+                  { label: "Trafo Adı", value: hucRow.trafo_adi },
+                  { label: "Hücre Tipi", value: hucRow.hucre_tipi },
+                  { label: "Durum", value: hucRow.durum },
+                  { label: "Açıklama", value: hucRow.aciklama || "-" },
+                ]
+              : modulAlanlari(mod).map((a) => ({
+                  label: a.alan_adi,
+                  value: dynRow?.veriler?.[a.alan_kodu] || "-",
+                }));
+
+        const ekAlanlarList =
+          crmRow || aydRow || hucRow
+            ? modulAlanlari(mod).map((a) => ({
+                label: a.alan_adi,
+                value: (crmRow || aydRow || hucRow)?.ek_alanlar?.[a.alan_kodu] || "-",
+              }))
+            : [];
+
+        const ozetMetin = [
+          `[${modulBaslik}] ${kayitBaslik}`,
+          ...temelAlanlar.filter((f) => f.value && f.value !== "-").map((f) => `${f.label}: ${f.value}`),
+          ...ekAlanlarList.filter((f) => f.value && f.value !== "-").map((f) => `${f.label}: ${f.value}`),
+        ].join("\n");
+
+        const aktifSatirObj = (crmRow || aydRow || hucRow || dynRow) as unknown as Record<string, unknown>;
+
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-[1px] flex justify-end"
+            onClick={() => setDetayHedef(null)}
+          >
+            <div
+              className="bg-white w-full max-w-md h-full shadow-2xl border-l border-slate-200 flex flex-col overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className={`px-5 py-4 flex items-start justify-between gap-3 ${renkTema}`}>
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold uppercase tracking-wider opacity-85">{modulBaslik}</p>
+                  <h3 className="text-base font-bold truncate mt-0.5">{kayitBaslik}</h3>
+                </div>
+                <button
+                  onClick={() => setDetayHedef(null)}
+                  className="p-1.5 rounded-lg bg-black/15 hover:bg-black/25 transition shrink-0"
+                  title="Kapat (ESC)"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-5 space-y-5">
+                {duzenlemeYetkili && (crmRow || aydRow || hucRow) && (
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-3">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      Hızlı Durum Güncelle
+                    </p>
+                    {crmRow && (
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-600 mb-1">Süreç</label>
+                          <select
+                            value={crmRow.surec}
+                            onChange={(e) => guncelle("/api/crm", { id: crmRow.id, surec: e.target.value })}
+                            className={`w-full text-xs font-semibold border rounded-lg px-2.5 py-2 ${surecRenkSinifi(crmRow.surec)}`}
+                          >
+                            {crmSurecListesi.map((s) => (
+                              <option key={s} value={s}>{s}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-600 mb-1">Durum</label>
+                          <select
+                            value={crmRow.durum}
+                            onChange={(e) => guncelle("/api/crm", { id: crmRow.id, durum: e.target.value })}
+                            className={`w-full text-xs font-semibold border rounded-lg px-2.5 py-2 ${durumRenkSinifi(crmRow.durum)}`}
+                          >
+                            {crmDurumListesi.map((d) => (
+                              <option key={d} value={d}>{d}</option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    )}
+                    {aydRow && (
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-600 mb-1">Durum</label>
+                        <select
+                          value={aydRow.durum}
+                          onChange={(e) => guncelle("/api/aydinlatma", { id: aydRow.id, durum: e.target.value })}
+                          className={`w-full text-xs font-semibold border rounded-lg px-2.5 py-2 ${durumRenkSinifi(aydRow.durum)}`}
+                        >
+                          {aydDurumListesi.map((d) => (
+                            <option key={d} value={d}>{d}</option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                    {hucRow && (
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-600 mb-1">Hücre Tipi</label>
+                          <select
+                            value={hucRow.hucre_tipi}
+                            onChange={(e) => guncelle("/api/hucreler", { id: hucRow.id, hucre_tipi: e.target.value })}
+                            className="w-full text-xs font-medium bg-white border border-slate-300 rounded-lg px-2.5 py-2"
+                          >
+                            {hucreTipListesi.map((t) => (
+                              <option key={t} value={t}>{t}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-600 mb-1">Durum</label>
+                          <select
+                            value={hucRow.durum}
+                            onChange={(e) => guncelle("/api/hucreler", { id: hucRow.id, durum: e.target.value })}
+                            className={`w-full text-xs font-semibold border rounded-lg px-2.5 py-2 ${durumRenkSinifi(hucRow.durum)}`}
+                          >
+                            {hucreDurumListesi.map((d) => (
+                              <option key={d} value={d}>{d}</option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="space-y-2.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    Kayıt Detayları
+                  </p>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {temelAlanlar.map((alan, idx) => (
+                      <div
+                        key={`${alan.label}-${idx}`}
+                        className={`bg-white border border-slate-200 rounded-xl p-3 ${
+                          alan.label === "Açıklama" || alan.label === "Mahalle / Köy / Adres" || alan.value.length > 35
+                            ? "col-span-2"
+                            : ""
+                        }`}
+                      >
+                        <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                          {alan.label}
+                        </p>
+                        <p className="text-xs font-semibold text-slate-800 mt-1 break-words whitespace-pre-wrap">
+                          {alan.value}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {ekAlanlarList.length > 0 && (
+                  <div className="space-y-2.5">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      Ek Sütunlar
+                    </p>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {ekAlanlarList.map((alan, idx) => (
+                        <div key={`ek-${alan.label}-${idx}`} className="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                            {alan.label}
+                          </p>
+                          <p className="text-xs font-semibold text-slate-800 mt-1 break-words">
+                            {alan.value}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
+                <button
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(ozetMetin);
+                      setDetayKopyalandi(true);
+                      setTimeout(() => setDetayKopyalandi(false), 1800);
+                    } catch {
+                      /* pano izni yoksa sessiz geç */
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 px-3 py-2 rounded-lg transition"
+                >
+                  {detayKopyalandi ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                  {detayKopyalandi ? "Kopyalandı" : "Özeti Kopyala"}
+                </button>
+
+                <div className="flex items-center gap-2">
+                  {duzenlemeYetkili && (
+                    <button
+                      onClick={() => {
+                        setDetayHedef(null);
+                        duzenleAc(mod, aktifSatirObj);
+                      }}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 px-3 py-2 rounded-lg transition"
+                    >
+                      <Pencil className="w-3.5 h-3.5" /> Düzenle
+                    </button>
+                  )}
+                  <button
+                    onClick={async () => {
+                      const targetId = detayHedef.id;
+                      setDetayHedef(null);
+                      await kayitSil(endpoint, targetId, kayitBaslik);
+                    }}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-3 py-2 rounded-lg transition"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Sil
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
