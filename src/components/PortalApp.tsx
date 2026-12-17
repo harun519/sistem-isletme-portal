@@ -1143,8 +1143,8 @@ export default function PortalApp() {
       const kaynak = seciliMod ? filtreliHucreler.filter((r) => seciliSet.has(r.id)) : filtreliHucreler;
       const ekAlanlar = modulAlanlari("hucreler");
       const headers = ["Sıra No", "İlçe", "Trafo ID", "Trafo Adı", "Hücre Tipi", "Durum", ...ekAlanlar.map((a) => a.alan_adi)];
-      const rows = kaynak.map((r) => [
-        r.sira_no ?? r.id,
+      const rows = kaynak.map((r, idx) => [
+        idx + 1,
         r.ilce,
         r.trafo_id,
         r.trafo_adi,
@@ -2706,7 +2706,7 @@ export default function PortalApp() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200">
-                      {filtreliHucreler.map((r) => (
+                      {filtreliHucreler.map((r, rowIdx) => (
                         <tr key={r.id} className={`hover:bg-slate-50 ${seciliIds.includes(r.id) ? "bg-amber-50/50" : ""}`}>
                           {duzenlemeYetkili && (
                             <td className="px-3 py-2.5">
@@ -2721,7 +2721,7 @@ export default function PortalApp() {
                           {siraliSabitSutunlar("hucreler")
                             .filter((s) => sutunGorunurMu("hucreler", s.kod))
                             .map((s) => {
-                              if (s.kod === "sira_no") return <td key={s.kod} className="px-4 py-2.5">{r.sira_no ?? r.id}</td>;
+                              if (s.kod === "sira_no") return <td key={s.kod} className="px-4 py-2.5">{rowIdx + 1}</td>;
                               if (s.kod === "ilce") return <td key={s.kod} className="px-4 py-2.5 font-medium">{r.ilce}</td>;
                               if (s.kod === "trafo_id") return <td key={s.kod} className="px-4 py-2.5 font-semibold">{r.trafo_id}</td>;
                               if (s.kod === "trafo_adi") return <td key={s.kod} className="px-4 py-2.5">{r.trafo_adi}</td>;
