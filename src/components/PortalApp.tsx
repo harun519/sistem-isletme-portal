@@ -264,7 +264,16 @@ export default function PortalApp() {
   const [komutArama, setKomutArama] = useState("");
   const [detayHedef, setDetayHedef] = useState<{ modul: string; id: number } | null>(null);
   const [detayKopyalandi, setDetayKopyalandi] = useState(false);
-  const [acikIslemMenu, setAcikIslemMenu] = useState<string | null>(null);
+  const [acikIslemMenu, setAcikIslemMenu] = useState<{
+    key: string;
+    top: number;
+    left: number;
+    modul: string;
+    id: number;
+    row: Record<string, unknown>;
+    endpoint: string;
+    etiket?: string;
+  } | null>(null);
   const [ilceFiltre, setIlceFiltre] = useState("TÜMÜ");
   const [surecFiltre, setSurecFiltre] = useState("TÜMÜ");
   const [crmSirala, setCrmSirala] = useState<
@@ -1192,11 +1201,36 @@ export default function PortalApp() {
     }
     window.addEventListener("keydown", tusDinle);
     window.addEventListener("click", disariTikla);
+    window.addEventListener("scroll", disariTikla, true);
     return () => {
       window.removeEventListener("keydown", tusDinle);
       window.removeEventListener("click", disariTikla);
+      window.removeEventListener("scroll", disariTikla, true);
     };
   }, []);
+
+  function islemMenuAc(
+    e: React.MouseEvent<HTMLButtonElement>,
+    key: string,
+    modul: string,
+    id: number,
+    row: Record<string, unknown>,
+    endpoint: string,
+    etiket?: string
+  ) {
+    e.stopPropagation();
+    if (acikIslemMenu?.key === key) {
+      setAcikIslemMenu(null);
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const menuWidth = 148;
+    const menuHeight = duzenlemeYetkili ? 124 : 88;
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const top = spaceBelow < menuHeight + 12 ? Math.max(8, rect.top - menuHeight - 6) : rect.bottom + 6;
+    const left = Math.max(8, Math.min(window.innerWidth - menuWidth - 8, rect.right - menuWidth));
+    setAcikIslemMenu({ key, top, left, modul, id, row, endpoint, etiket });
+  }
 
   async function sekmeSec(view: string) {
     setAktifGorunum(view);
@@ -1928,50 +1962,27 @@ export default function PortalApp() {
                               <span className="text-xs text-slate-700 font-medium">{r.ek_alanlar?.[a.alan_kodu] || "-"}</span>
                             </td>
                           ))}
-                          <td className="px-4 py-2.5 text-right whitespace-nowrap relative">
-                            <div className="inline-block text-left" onClick={(e) => e.stopPropagation()}>
-                              <button
-                                onClick={() => setAcikIslemMenu((prev) => (prev === `crm-${r.id}` ? null : `crm-${r.id}`))}
-                                className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 border border-transparent hover:border-slate-200 transition"
-                                title="İşlemler"
-                              >
-                                <MoreVertical className="w-4 h-4" />
-                              </button>
-                              {acikIslemMenu === `crm-${r.id}` && (
-                                <div className="absolute right-4 mt-1 w-36 bg-white border border-slate-200 rounded-xl shadow-xl py-1.5 z-30">
-                                  <button
-                                    onClick={() => {
-                                      setAcikIslemMenu(null);
-                                      setDetayHedef({ modul: "crm", id: r.id });
-                                    }}
-                                    className="w-full text-left flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
-                                  >
-                                    <Eye className="w-3.5 h-3.5 text-sky-600" /> Detay
-                                  </button>
-                                  {duzenlemeYetkili && (
-                                    <button
-                                      onClick={() => {
-                                        setAcikIslemMenu(null);
-                                        duzenleAc("crm", r as unknown as Record<string, unknown>);
-                                      }}
-                                      className="w-full text-left flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
-                                    >
-                                      <Pencil className="w-3.5 h-3.5 text-amber-600" /> Düzenle
-                                    </button>
-                                  )}
-                                  <div className="my-1 border-t border-slate-100" />
-                                  <button
-                                    onClick={() => {
-                                      setAcikIslemMenu(null);
-                                      kayitSil("/api/crm", r.id, r.talep_no);
-                                    }}
-                                    className="w-full text-left flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 transition"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" /> Sil
-                                  </button>
-                                </div>
-                              )}
-                            </div>
+                          <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                            <button
+                              onClick={(e) =>
+                                islemMenuAc(
+                                  e,
+                                  `crm-${r.id}`,
+                                  "crm",
+                                  r.id,
+                                  r as unknown as Record<string, unknown>,
+                                  "/api/crm", r.talep_no
+                                )
+                              }
+                              className={`inline-flex items-center justify-center w-8 h-8 rounded-lg border transition ${
+                                acikIslemMenu?.key === `crm-${r.id}`
+                                  ? "bg-slate-900 text-white border-slate-900"
+                                  : "text-slate-500 hover:text-slate-900 hover:bg-slate-100 border-transparent hover:border-slate-200"
+                              }`}
+                              title="İşlemler"
+                            >
+                              <MoreVertical className="w-4 h-4" />
+                            </button>
                           </td>
                         </tr>
                       ))}
@@ -2135,50 +2146,27 @@ export default function PortalApp() {
                               <span className="text-xs text-slate-700 font-medium">{r.ek_alanlar?.[a.alan_kodu] || "-"}</span>
                             </td>
                           ))}
-                          <td className="px-4 py-2.5 text-right whitespace-nowrap relative">
-                            <div className="inline-block text-left" onClick={(e) => e.stopPropagation()}>
-                              <button
-                                onClick={() => setAcikIslemMenu((prev) => (prev === `ayd-${r.id}` ? null : `ayd-${r.id}`))}
-                                className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 border border-transparent hover:border-slate-200 transition"
-                                title="İşlemler"
-                              >
-                                <MoreVertical className="w-4 h-4" />
-                              </button>
-                              {acikIslemMenu === `ayd-${r.id}` && (
-                                <div className="absolute right-4 mt-1 w-36 bg-white border border-slate-200 rounded-xl shadow-xl py-1.5 z-30">
-                                  <button
-                                    onClick={() => {
-                                      setAcikIslemMenu(null);
-                                      setDetayHedef({ modul: "aydinlatma", id: r.id });
-                                    }}
-                                    className="w-full text-left flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
-                                  >
-                                    <Eye className="w-3.5 h-3.5 text-sky-600" /> Detay
-                                  </button>
-                                  {duzenlemeYetkili && (
-                                    <button
-                                      onClick={() => {
-                                        setAcikIslemMenu(null);
-                                        duzenleAc("aydinlatma", r as unknown as Record<string, unknown>);
-                                      }}
-                                      className="w-full text-left flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
-                                    >
-                                      <Pencil className="w-3.5 h-3.5 text-amber-600" /> Düzenle
-                                    </button>
-                                  )}
-                                  <div className="my-1 border-t border-slate-100" />
-                                  <button
-                                    onClick={() => {
-                                      setAcikIslemMenu(null);
-                                      kayitSil("/api/aydinlatma", r.id, r.is_emri_no);
-                                    }}
-                                    className="w-full text-left flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 transition"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" /> Sil
-                                  </button>
-                                </div>
-                              )}
-                            </div>
+                          <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                            <button
+                              onClick={(e) =>
+                                islemMenuAc(
+                                  e,
+                                  `ayd-${r.id}`,
+                                  "aydinlatma",
+                                  r.id,
+                                  r as unknown as Record<string, unknown>,
+                                  "/api/aydinlatma", r.is_emri_no
+                                )
+                              }
+                              className={`inline-flex items-center justify-center w-8 h-8 rounded-lg border transition ${
+                                acikIslemMenu?.key === `ayd-${r.id}`
+                                  ? "bg-slate-900 text-white border-slate-900"
+                                  : "text-slate-500 hover:text-slate-900 hover:bg-slate-100 border-transparent hover:border-slate-200"
+                              }`}
+                              title="İşlemler"
+                            >
+                              <MoreVertical className="w-4 h-4" />
+                            </button>
                           </td>
                         </tr>
                       ))}
@@ -2336,50 +2324,27 @@ export default function PortalApp() {
                               <span className="text-xs text-slate-700 font-medium">{r.ek_alanlar?.[a.alan_kodu] || "-"}</span>
                             </td>
                           ))}
-                          <td className="px-4 py-2.5 text-right whitespace-nowrap relative">
-                            <div className="inline-block text-left" onClick={(e) => e.stopPropagation()}>
-                              <button
-                                onClick={() => setAcikIslemMenu((prev) => (prev === `huc-${r.id}` ? null : `huc-${r.id}`))}
-                                className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 border border-transparent hover:border-slate-200 transition"
-                                title="İşlemler"
-                              >
-                                <MoreVertical className="w-4 h-4" />
-                              </button>
-                              {acikIslemMenu === `huc-${r.id}` && (
-                                <div className="absolute right-4 mt-1 w-36 bg-white border border-slate-200 rounded-xl shadow-xl py-1.5 z-30">
-                                  <button
-                                    onClick={() => {
-                                      setAcikIslemMenu(null);
-                                      setDetayHedef({ modul: "hucreler", id: r.id });
-                                    }}
-                                    className="w-full text-left flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
-                                  >
-                                    <Eye className="w-3.5 h-3.5 text-sky-600" /> Detay
-                                  </button>
-                                  {duzenlemeYetkili && (
-                                    <button
-                                      onClick={() => {
-                                        setAcikIslemMenu(null);
-                                        duzenleAc("hucreler", r as unknown as Record<string, unknown>);
-                                      }}
-                                      className="w-full text-left flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
-                                    >
-                                      <Pencil className="w-3.5 h-3.5 text-amber-600" /> Düzenle
-                                    </button>
-                                  )}
-                                  <div className="my-1 border-t border-slate-100" />
-                                  <button
-                                    onClick={() => {
-                                      setAcikIslemMenu(null);
-                                      kayitSil("/api/hucreler", r.id, r.trafo_adi);
-                                    }}
-                                    className="w-full text-left flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 transition"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" /> Sil
-                                  </button>
-                                </div>
-                              )}
-                            </div>
+                          <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                            <button
+                              onClick={(e) =>
+                                islemMenuAc(
+                                  e,
+                                  `huc-${r.id}`,
+                                  "hucreler",
+                                  r.id,
+                                  r as unknown as Record<string, unknown>,
+                                  "/api/hucreler", r.trafo_adi
+                                )
+                              }
+                              className={`inline-flex items-center justify-center w-8 h-8 rounded-lg border transition ${
+                                acikIslemMenu?.key === `huc-${r.id}`
+                                  ? "bg-slate-900 text-white border-slate-900"
+                                  : "text-slate-500 hover:text-slate-900 hover:bg-slate-100 border-transparent hover:border-slate-200"
+                              }`}
+                              title="İşlemler"
+                            >
+                              <MoreVertical className="w-4 h-4" />
+                            </button>
                           </td>
                         </tr>
                       ))}
@@ -3090,50 +3055,27 @@ export default function PortalApp() {
                               <span className="text-xs text-slate-700 font-medium">{r.veriler?.[a.alan_kodu] || "-"}</span>
                             </td>
                           ))}
-                          <td className="px-4 py-2.5 text-right whitespace-nowrap relative">
-                            <div className="inline-block text-left" onClick={(e) => e.stopPropagation()}>
-                              <button
-                                onClick={() => setAcikIslemMenu((prev) => (prev === `dyn-${r.id}` ? null : `dyn-${r.id}`))}
-                                className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 border border-transparent hover:border-slate-200 transition"
-                                title="İşlemler"
-                              >
-                                <MoreVertical className="w-4 h-4" />
-                              </button>
-                              {acikIslemMenu === `dyn-${r.id}` && (
-                                <div className="absolute right-4 mt-1 w-36 bg-white border border-slate-200 rounded-xl shadow-xl py-1.5 z-30">
-                                  <button
-                                    onClick={() => {
-                                      setAcikIslemMenu(null);
-                                      setDetayHedef({ modul: ozelModulObj.modul_kodu, id: r.id });
-                                    }}
-                                    className="w-full text-left flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
-                                  >
-                                    <Eye className="w-3.5 h-3.5 text-sky-600" /> Detay
-                                  </button>
-                                  {duzenlemeYetkili && (
-                                    <button
-                                      onClick={() => {
-                                        setAcikIslemMenu(null);
-                                        duzenleAc(ozelModulObj.modul_kodu, r as unknown as Record<string, unknown>);
-                                      }}
-                                      className="w-full text-left flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
-                                    >
-                                      <Pencil className="w-3.5 h-3.5 text-amber-600" /> Düzenle
-                                    </button>
-                                  )}
-                                  <div className="my-1 border-t border-slate-100" />
-                                  <button
-                                    onClick={() => {
-                                      setAcikIslemMenu(null);
-                                      kayitSil("/api/dinamik/kayitlar", r.id);
-                                    }}
-                                    className="w-full text-left flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 transition"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" /> Sil
-                                  </button>
-                                </div>
-                              )}
-                            </div>
+                          <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                            <button
+                              onClick={(e) =>
+                                islemMenuAc(
+                                  e,
+                                  `dyn-${r.id}`,
+                                  ozelModulObj.modul_kodu,
+                                  r.id,
+                                  r as unknown as Record<string, unknown>,
+                                  "/api/dinamik/kayitlar"
+                                )
+                              }
+                              className={`inline-flex items-center justify-center w-8 h-8 rounded-lg border transition ${
+                                acikIslemMenu?.key === `dyn-${r.id}`
+                                  ? "bg-slate-900 text-white border-slate-900"
+                                  : "text-slate-500 hover:text-slate-900 hover:bg-slate-100 border-transparent hover:border-slate-200"
+                              }`}
+                              title="İşlemler"
+                            >
+                              <MoreVertical className="w-4 h-4" />
+                            </button>
                           </td>
                         </tr>
                       ))}
@@ -4177,6 +4119,48 @@ export default function PortalApp() {
           </div>
         );
       })()}
+
+      {acikIslemMenu && (
+        <div
+          style={{ top: acikIslemMenu.top, left: acikIslemMenu.left }}
+          className="fixed z-50 w-[148px] bg-white border border-slate-200 rounded-xl shadow-2xl py-1.5"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <button
+            onClick={() => {
+              const target = acikIslemMenu;
+              setAcikIslemMenu(null);
+              setDetayHedef({ modul: target.modul, id: target.id });
+            }}
+            className="w-full text-left flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
+          >
+            <Eye className="w-3.5 h-3.5 text-sky-600" /> Detay
+          </button>
+          {duzenlemeYetkili && (
+            <button
+              onClick={() => {
+                const target = acikIslemMenu;
+                setAcikIslemMenu(null);
+                duzenleAc(target.modul, target.row);
+              }}
+              className="w-full text-left flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
+            >
+              <Pencil className="w-3.5 h-3.5 text-amber-600" /> Düzenle
+            </button>
+          )}
+          <div className="my-1 border-t border-slate-100" />
+          <button
+            onClick={() => {
+              const target = acikIslemMenu;
+              setAcikIslemMenu(null);
+              kayitSil(target.endpoint, target.id, target.etiket);
+            }}
+            className="w-full text-left flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 transition"
+          >
+            <Trash2 className="w-3.5 h-3.5" /> Sil
+          </button>
+        </div>
+      )}
     </div>
   );
 }
