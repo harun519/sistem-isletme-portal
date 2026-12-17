@@ -848,12 +848,17 @@ export default function PortalApp() {
     }
   }
 
-  function excelDisaAktar(modul: string) {
+  function excelDisaAktar(modul: string, sadeceSecili = false) {
     const tarihDamga = new Date().toISOString().slice(0, 10);
+    const seciliSet = new Set(seciliIds);
+    const seciliMod = sadeceSecili && seciliSet.size > 0;
+    const dosyaEk = seciliMod ? "_Secili" : "";
+    const kapsamEtiket = seciliMod ? `Seçili Kayıtlar` : `İlçe Filtresi: ${ilceFiltre}`;
     if (modul === "crm") {
+      const kaynak = seciliMod ? filtreliCrm.filter((r) => seciliSet.has(r.id)) : filtreliCrm;
       const ekAlanlar = modulAlanlari("crm");
       const headers = ["Talep No", "İlçe", "Mahalle", "Trafo / Tesis", "Tarih", "Süreç", "Durum", ...ekAlanlar.map((a) => a.alan_adi)];
-      const rows = filtreliCrm.map((r) => [
+      const rows = kaynak.map((r) => [
         r.talep_no,
         r.ilce,
         r.mahalle || "",
@@ -863,17 +868,18 @@ export default function PortalApp() {
         r.durum,
         ...ekAlanlar.map((a) => r.ek_alanlar?.[a.alan_kodu] || ""),
       ]);
-      exportRowsToXlsx(`CRM_Surecleri_${tarihDamga}.xlsx`, headers, rows, {
+      exportRowsToXlsx(`CRM_Surecleri${dosyaEk}_${tarihDamga}.xlsx`, headers, rows, {
         title: "SİSTEM İŞLETME PORTALI — CRM SÜREÇLERİ",
-        subtitle: `Tarih: ${tarihDamga} • Kayıt Sayısı: ${rows.length} • İlçe Filtresi: ${ilceFiltre}`,
+        subtitle: `Tarih: ${tarihDamga} • Kayıt Sayısı: ${rows.length} • ${kapsamEtiket}`,
         theme: "sky",
         sheetName: "CRM Süreçleri",
         summaryRow: ["TOPLAM", `${rows.length} Talep`, "", "", "", "", ""],
       });
     } else if (modul === "aydinlatma") {
+      const kaynak = seciliMod ? filtreliAydinlatma.filter((r) => seciliSet.has(r.id)) : filtreliAydinlatma;
       const ekAlanlar = modulAlanlari("aydinlatma");
       const headers = ["İş Emri No", "İlçe", "Mahalle / Köy", "Bekleme (Gün)", "Durum", ...ekAlanlar.map((a) => a.alan_adi)];
-      const rows = filtreliAydinlatma.map((r) => [
+      const rows = kaynak.map((r) => [
         r.is_emri_no,
         r.ilce,
         r.adres || "",
@@ -883,17 +889,18 @@ export default function PortalApp() {
       ]);
       const toplamBekleme = rows.reduce((s, r) => s + (typeof r[3] === "number" ? r[3] : 0), 0);
       const ortBekleme = rows.length > 0 ? Math.round((toplamBekleme / rows.length) * 100) / 100 : 0;
-      exportRowsToXlsx(`Bekleyen_Aydinlatmalar_${tarihDamga}.xlsx`, headers, rows, {
+      exportRowsToXlsx(`Bekleyen_Aydinlatmalar${dosyaEk}_${tarihDamga}.xlsx`, headers, rows, {
         title: "SİSTEM İŞLETME PORTALI — BEKLEYEN AYDINLATMALAR",
-        subtitle: `Tarih: ${tarihDamga} • Toplam İş Emri: ${rows.length} • İlçe: ${ilceFiltre}`,
+        subtitle: `Tarih: ${tarihDamga} • Toplam İş Emri: ${rows.length} • ${kapsamEtiket}`,
         theme: "amber",
         sheetName: "Aydınlatmalar",
         summaryRow: ["TOPLAM", `${rows.length} İş Emri`, "", `Ort: ${ortBekleme} gün`, ""],
       });
     } else if (modul === "hucreler") {
+      const kaynak = seciliMod ? filtreliHucreler.filter((r) => seciliSet.has(r.id)) : filtreliHucreler;
       const ekAlanlar = modulAlanlari("hucreler");
       const headers = ["Sıra No", "İlçe", "Trafo ID", "Trafo Adı", "Hücre Tipi", "Durum", ...ekAlanlar.map((a) => a.alan_adi)];
-      const rows = filtreliHucreler.map((r) => [
+      const rows = kaynak.map((r) => [
         r.sira_no ?? r.id,
         r.ilce,
         r.trafo_id,
@@ -902,9 +909,9 @@ export default function PortalApp() {
         r.durum,
         ...ekAlanlar.map((a) => r.ek_alanlar?.[a.alan_kodu] || ""),
       ]);
-      exportRowsToXlsx(`Arizali_Hucreler_${tarihDamga}.xlsx`, headers, rows, {
+      exportRowsToXlsx(`Arizali_Hucreler${dosyaEk}_${tarihDamga}.xlsx`, headers, rows, {
         title: "SİSTEM İŞLETME PORTALI — ARIZALI HÜCRELER",
-        subtitle: `Tarih: ${tarihDamga} • Kayıt Sayısı: ${rows.length} • İlçe: ${ilceFiltre}`,
+        subtitle: `Tarih: ${tarihDamga} • Kayıt Sayısı: ${rows.length} • ${kapsamEtiket}`,
         theme: "rose",
         sheetName: "Arızalı Hücreler",
         summaryRow: ["TOPLAM", `${rows.length} Arıza`, "", "", "", ""],
@@ -913,10 +920,11 @@ export default function PortalApp() {
       const modObj = dinamikModuller.find((m) => m.modul_kodu === modul);
       const alanlar = modulAlanlari(modul);
       const headers = alanlar.map((a) => a.alan_adi);
-      const rows = filtreliDinamik.map((r) => alanlar.map((a) => r.veriler?.[a.alan_kodu] || ""));
-      exportRowsToXlsx(`${(modObj?.ad || modul).replace(/\s+/g, "_")}_${tarihDamga}.xlsx`, headers, rows, {
+      const kaynak = seciliMod ? filtreliDinamik.filter((r) => seciliSet.has(r.id)) : filtreliDinamik;
+      const rows = kaynak.map((r) => alanlar.map((a) => r.veriler?.[a.alan_kodu] || ""));
+      exportRowsToXlsx(`${(modObj?.ad || modul).replace(/\s+/g, "_")}${dosyaEk}_${tarihDamga}.xlsx`, headers, rows, {
         title: `SİSTEM İŞLETME PORTALI — ${(modObj?.ad || modul).toLocaleUpperCase("tr-TR")}`,
-        subtitle: `Tarih: ${tarihDamga} • Toplam Kayıt: ${rows.length}`,
+        subtitle: `Tarih: ${tarihDamga} • Kayıt Sayısı: ${rows.length} • ${kapsamEtiket}`,
         theme: "emerald",
         sheetName: (modObj?.ad || modul).slice(0, 31),
       });
@@ -1919,6 +1927,13 @@ export default function PortalApp() {
                       </button>
                       <button
                         type="button"
+                        onClick={() => excelDisaAktar("crm", true)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg transition"
+                      >
+                        <Download className="w-3.5 h-3.5" /> Seçilenleri Excel&apos;e İndir
+                      </button>
+                      <button
+                        type="button"
                         disabled={topluIslemYukleniyor}
                         onClick={() => topluSil("/api/crm")}
                         className="px-3 py-1.5 bg-rose-600 text-white font-semibold rounded-lg disabled:opacity-50"
@@ -2133,6 +2148,13 @@ export default function PortalApp() {
                       </button>
                       <button
                         type="button"
+                        onClick={() => excelDisaAktar("aydinlatma", true)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg transition"
+                      >
+                        <Download className="w-3.5 h-3.5" /> Seçilenleri Excel&apos;e İndir
+                      </button>
+                      <button
+                        type="button"
                         disabled={topluIslemYukleniyor}
                         onClick={() => topluSil("/api/aydinlatma")}
                         className="px-3 py-1.5 bg-rose-600 text-white font-semibold rounded-lg disabled:opacity-50"
@@ -2300,6 +2322,13 @@ export default function PortalApp() {
                         className="px-3 py-1.5 bg-slate-900 text-white font-semibold rounded-lg disabled:opacity-50"
                       >
                         Durumu Uygula
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => excelDisaAktar("hucreler", true)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg transition"
+                      >
+                        <Download className="w-3.5 h-3.5" /> Seçilenleri Excel&apos;e İndir
                       </button>
                       <button
                         type="button"
@@ -3046,6 +3075,13 @@ export default function PortalApp() {
                               </button>
                             </>
                           )}
+                          <button
+                            type="button"
+                            onClick={() => excelDisaAktar(ozelModulObj.modul_kodu, true)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg transition"
+                          >
+                            <Download className="w-3.5 h-3.5" /> Seçilenleri Excel&apos;e İndir
+                          </button>
                           <button
                             type="button"
                             disabled={topluIslemYukleniyor}
