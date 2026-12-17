@@ -1900,15 +1900,6 @@ export default function PortalApp() {
   }
 
   const duzenlemeYetkili = true;
-  const stickyLeftOffset = duzenlemeYetkili ? "left-[36px]" : "left-0";
-  const stickyThCls = (isFirst: boolean) =>
-    isFirst ? `sticky ${stickyLeftOffset} z-20 bg-slate-800 shadow-[4px_0_8px_-4px_rgba(15,23,42,0.5)]` : "";
-  const stickyTdCls = (isFirst: boolean, selected: boolean, isOdd: boolean) =>
-    isFirst
-      ? `sticky ${stickyLeftOffset} z-10 shadow-[4px_0_8px_-4px_rgba(15,23,42,0.12)] ${
-          selected ? "bg-amber-50" : isOdd ? "bg-slate-50" : "bg-white"
-        }`
-      : "";
   const toplamAktifModul = 4 + dinamikModuller.length;
   const ozelModulObj = dinamikModuller.find((m) => m.modul_kodu === aktifGorunum);
 
@@ -2475,7 +2466,7 @@ export default function PortalApp() {
                     <thead className="bg-slate-800 text-slate-100 text-[11px] font-bold tracking-wider uppercase select-none border-b-2 border-sky-400 [&_tr]:divide-x [&_tr]:divide-slate-700/80">
                       <tr>
                         {duzenlemeYetkili && (
-                          <th className={`px-3 ${thPy} w-9 min-w-[36px] max-w-[36px] sticky left-0 z-20 bg-slate-800`}>
+                          <th className={`px-3 ${thPy} w-8`}>
                             <input
                               type="checkbox"
                               checked={filtreliCrm.length > 0 && filtreliCrm.every((r) => seciliIds.includes(r.id))}
@@ -2501,7 +2492,7 @@ export default function PortalApp() {
                                 ? { asc: () => setCrmSirala("durum_asc"), ascLabel: "A → Z" }
                                 : undefined;
                             return (
-                              <th key={s.kod} className={`px-4 ${thPy} whitespace-nowrap ${stickyThCls(sIdx === 0)}`}>
+                              <th key={s.kod} className={`px-4 ${thPy} whitespace-nowrap`}>
                                 <span className="inline-flex items-center">
                                   <span>{s.ad}</span>
                                   {renderFiltreButon(s.kod, s.ad, rawVals, sortOpts)}
@@ -2527,7 +2518,7 @@ export default function PortalApp() {
                         return (
                         <tr key={r.id} className={`transition-colors divide-x divide-slate-200/70 ${sel ? "bg-amber-50/80 hover:bg-amber-100/70" : "odd:bg-white even:bg-slate-50/75 hover:bg-amber-50/45"}`}>
                           {duzenlemeYetkili && (
-                            <td className={`px-3 ${tdPy} w-9 min-w-[36px] max-w-[36px] sticky left-0 z-10 ${sel ? "bg-amber-50" : isOdd ? "bg-slate-50" : "bg-white"}`}>
+                            <td className={`px-3 ${tdPy}`}>
                               <input
                                 type="checkbox"
                                 checked={sel}
@@ -2539,22 +2530,21 @@ export default function PortalApp() {
                           {siraliSabitSutunlar("crm")
                             .filter((s) => sutunGorunurMu("crm", s.kod))
                             .map((s, sIdx) => {
-                              const st = stickyTdCls(sIdx === 0, sel, isOdd);
-                              if (s.kod === "talep_no") return <td key={s.kod} className={`px-4 ${tdPy} font-semibold whitespace-nowrap ${sIdx === 0 ? st : "bg-amber-100/70"} ${sIdx === 0 && !sel ? "!bg-amber-50" : ""}`}>{r.talep_no}</td>;
-                              if (s.kod === "ilce") return <td key={s.kod} className={`px-4 ${tdPy} font-medium ${st}`}>{r.ilce}</td>;
-                              if (s.kod === "mahalle") return <td key={s.kod} className={`px-4 ${tdPy} text-slate-600 ${st}`}>{r.mahalle || "-"}</td>;
-                              if (s.kod === "trafo_adi") return <td key={s.kod} className={`px-4 ${tdPy} text-slate-700 ${st}`}>{r.trafo_adi || "-"}</td>;
-                              if (s.kod === "talep_tarihi") return <td key={s.kod} className={`px-4 ${tdPy} text-slate-500 whitespace-nowrap ${st}`}>{r.talep_tarihi || "-"}</td>;
+                              if (s.kod === "talep_no") return <td key={s.kod} className={`px-4 ${tdPy} font-semibold whitespace-nowrap bg-amber-100/70`}>{r.talep_no}</td>;
+                              if (s.kod === "ilce") return <td key={s.kod} className={`px-4 ${tdPy} font-medium`}>{r.ilce}</td>;
+                              if (s.kod === "mahalle") return <td key={s.kod} className={`px-4 ${tdPy} text-slate-600`}>{r.mahalle || "-"}</td>;
+                              if (s.kod === "trafo_adi") return <td key={s.kod} className={`px-4 ${tdPy} text-slate-700`}>{r.trafo_adi || "-"}</td>;
+                              if (s.kod === "talep_tarihi") return <td key={s.kod} className={`px-4 ${tdPy} text-slate-500 whitespace-nowrap`}>{r.talep_tarihi || "-"}</td>;
                               if (s.kod === "surec")
                                 return (
-                                  <td key={s.kod} className={`px-4 ${tdPy} whitespace-nowrap ${st}`}>
+                                  <td key={s.kod} className={`px-4 ${tdPy} whitespace-nowrap`}>
                                     <span className={`inline-flex items-center text-xs font-semibold border rounded-full px-2.5 py-0.5 ${surecRenkSinifi(r.surec)}`}>
                                       {r.surec}
                                     </span>
                                   </td>
                                 );
                               return (
-                                <td key={s.kod} className={`px-4 ${tdPy} whitespace-nowrap ${st}`}>
+                                <td key={s.kod} className={`px-4 ${tdPy} whitespace-nowrap`}>
                                   <span className={`inline-flex items-center text-xs font-semibold border rounded-full px-2.5 py-0.5 ${durumRenkSinifi(r.durum)}`}>
                                     {r.durum}
                                   </span>
@@ -2703,7 +2693,7 @@ export default function PortalApp() {
                     <thead className="bg-slate-800 text-slate-100 text-[11px] font-bold tracking-wider uppercase select-none border-b-2 border-amber-400 [&_tr]:divide-x [&_tr]:divide-slate-700/80">
                       <tr>
                         {duzenlemeYetkili && (
-                          <th className={`px-3 ${thPy} w-9 min-w-[36px] max-w-[36px] sticky left-0 z-20 bg-slate-800`}>
+                          <th className={`px-3 ${thPy} w-8`}>
                             <input
                               type="checkbox"
                               checked={filtreliAydinlatma.length > 0 && filtreliAydinlatma.every((r) => seciliIds.includes(r.id))}
@@ -2727,7 +2717,7 @@ export default function PortalApp() {
                                 ? { asc: () => setAydSirala("durum_asc"), ascLabel: "A → Z" }
                                 : undefined;
                             return (
-                              <th key={s.kod} className={`px-4 ${thPy} whitespace-nowrap ${stickyThCls(sIdx === 0)}`}>
+                              <th key={s.kod} className={`px-4 ${thPy} whitespace-nowrap`}>
                                 <span className="inline-flex items-center">
                                   <span>{s.ad}</span>
                                   {renderFiltreButon(s.kod, s.ad, rawVals, sortOpts)}
@@ -2753,7 +2743,7 @@ export default function PortalApp() {
                         return (
                         <tr key={r.id} className={`transition-colors divide-x divide-slate-200/70 ${sel ? "bg-amber-50/80 hover:bg-amber-100/70" : "odd:bg-white even:bg-slate-50/75 hover:bg-amber-50/45"}`}>
                           {duzenlemeYetkili && (
-                            <td className={`px-3 ${tdPy} w-9 min-w-[36px] max-w-[36px] sticky left-0 z-10 ${sel ? "bg-amber-50" : isOdd ? "bg-slate-50" : "bg-white"}`}>
+                            <td className={`px-3 ${tdPy}`}>
                               <input
                                 type="checkbox"
                                 checked={sel}
@@ -2765,13 +2755,12 @@ export default function PortalApp() {
                           {siraliSabitSutunlar("aydinlatma")
                             .filter((s) => sutunGorunurMu("aydinlatma", s.kod))
                             .map((s, sIdx) => {
-                              const st = stickyTdCls(sIdx === 0, sel, isOdd);
-                              if (s.kod === "is_emri_no") return <td key={s.kod} className={`px-4 ${tdPy} font-semibold ${st}`}>{r.is_emri_no}</td>;
-                              if (s.kod === "ilce") return <td key={s.kod} className={`px-4 ${tdPy} font-medium ${st}`}>{r.ilce}</td>;
-                              if (s.kod === "adres") return <td key={s.kod} className={`px-4 ${tdPy} text-slate-600 ${st}`}>{r.adres || "-"}</td>;
-                              if (s.kod === "bekleme_suresi_gun") return <td key={s.kod} className={`px-4 ${tdPy} font-semibold text-amber-700 ${st}`}>{Number(r.bekleme_suresi_gun).toLocaleString("tr-TR")}</td>;
+                              if (s.kod === "is_emri_no") return <td key={s.kod} className={`px-4 ${tdPy} font-semibold`}>{r.is_emri_no}</td>;
+                              if (s.kod === "ilce") return <td key={s.kod} className={`px-4 ${tdPy} font-medium`}>{r.ilce}</td>;
+                              if (s.kod === "adres") return <td key={s.kod} className={`px-4 ${tdPy} text-slate-600`}>{r.adres || "-"}</td>;
+                              if (s.kod === "bekleme_suresi_gun") return <td key={s.kod} className={`px-4 ${tdPy} font-semibold text-amber-700`}>{Number(r.bekleme_suresi_gun).toLocaleString("tr-TR")}</td>;
                               return (
-                                <td key={s.kod} className={`px-4 ${tdPy} whitespace-nowrap ${st}`}>
+                                <td key={s.kod} className={`px-4 ${tdPy} whitespace-nowrap`}>
                                   <span className={`inline-flex items-center text-xs font-semibold border rounded-full px-2.5 py-0.5 ${durumRenkSinifi(r.durum)}`}>
                                     {r.durum}
                                   </span>
@@ -2914,7 +2903,7 @@ export default function PortalApp() {
                     <thead className="bg-slate-800 text-slate-100 text-[11px] font-bold tracking-wider uppercase select-none border-b-2 border-rose-400 [&_tr]:divide-x [&_tr]:divide-slate-700/80">
                       <tr>
                         {duzenlemeYetkili && (
-                          <th className={`px-3 ${thPy} w-9 min-w-[36px] max-w-[36px] sticky left-0 z-20 bg-slate-800`}>
+                          <th className={`px-3 ${thPy} w-8`}>
                             <input
                               type="checkbox"
                               checked={filtreliHucreler.length > 0 && filtreliHucreler.every((r) => seciliIds.includes(r.id))}
@@ -2928,7 +2917,7 @@ export default function PortalApp() {
                           .map((s, sIdx) => {
                             if (s.kod === "sira_no") {
                               return (
-                                <th key={s.kod} onClick={() => setHucreSirala(hucreSirala === "id_desc" ? "id_asc" : "id_desc")} className={`px-4 ${thPy} cursor-pointer hover:text-amber-300 whitespace-nowrap ${stickyThCls(sIdx === 0)}`}>
+                                <th key={s.kod} onClick={() => setHucreSirala(hucreSirala === "id_desc" ? "id_asc" : "id_desc")} className={`px-4 ${thPy} cursor-pointer hover:text-amber-300 whitespace-nowrap`}>
                                   Sıra No {hucreSirala === "id_desc" ? "↓" : hucreSirala === "id_asc" ? "↑" : ""}
                                 </th>
                               );
@@ -2945,7 +2934,7 @@ export default function PortalApp() {
                                 ? { asc: () => setHucreSirala("durum_asc"), ascLabel: "A → Z" }
                                 : undefined;
                             return (
-                              <th key={s.kod} className={`px-4 ${thPy} whitespace-nowrap ${stickyThCls(sIdx === 0)}`}>
+                              <th key={s.kod} className={`px-4 ${thPy} whitespace-nowrap`}>
                                 <span className="inline-flex items-center">
                                   <span>{s.ad}</span>
                                   {renderFiltreButon(s.kod, s.ad, rawVals, sortOpts)}
@@ -2971,7 +2960,7 @@ export default function PortalApp() {
                         return (
                         <tr key={r.id} className={`transition-colors divide-x divide-slate-200/70 ${sel ? "bg-amber-50/80 hover:bg-amber-100/70" : "odd:bg-white even:bg-slate-50/75 hover:bg-amber-50/45"}`}>
                           {duzenlemeYetkili && (
-                            <td className={`px-3 ${tdPy} w-9 min-w-[36px] max-w-[36px] sticky left-0 z-10 ${sel ? "bg-amber-50" : isOdd ? "bg-slate-50" : "bg-white"}`}>
+                            <td className={`px-3 ${tdPy}`}>
                               <input
                                 type="checkbox"
                                 checked={sel}
@@ -2983,21 +2972,20 @@ export default function PortalApp() {
                           {siraliSabitSutunlar("hucreler")
                             .filter((s) => sutunGorunurMu("hucreler", s.kod))
                             .map((s, sIdx) => {
-                              const st = stickyTdCls(sIdx === 0, sel, isOdd);
-                              if (s.kod === "sira_no") return <td key={s.kod} className={`px-4 ${tdPy} ${st}`}>{rowIdx + 1}</td>;
-                              if (s.kod === "ilce") return <td key={s.kod} className={`px-4 ${tdPy} font-medium ${st}`}>{r.ilce}</td>;
-                              if (s.kod === "trafo_id") return <td key={s.kod} className={`px-4 ${tdPy} font-semibold ${st}`}>{r.trafo_id}</td>;
-                              if (s.kod === "trafo_adi") return <td key={s.kod} className={`px-4 ${tdPy} ${st}`}>{r.trafo_adi}</td>;
+                              if (s.kod === "sira_no") return <td key={s.kod} className={`px-4 ${tdPy}`}>{rowIdx + 1}</td>;
+                              if (s.kod === "ilce") return <td key={s.kod} className={`px-4 ${tdPy} font-medium`}>{r.ilce}</td>;
+                              if (s.kod === "trafo_id") return <td key={s.kod} className={`px-4 ${tdPy} font-semibold`}>{r.trafo_id}</td>;
+                              if (s.kod === "trafo_adi") return <td key={s.kod} className={`px-4 ${tdPy}`}>{r.trafo_adi}</td>;
                               if (s.kod === "hucre_tipi")
                                 return (
-                                  <td key={s.kod} className={`px-4 ${tdPy} whitespace-nowrap ${st}`}>
+                                  <td key={s.kod} className={`px-4 ${tdPy} whitespace-nowrap`}>
                                     <span className="inline-flex items-center text-xs font-medium text-slate-700 bg-slate-100 border border-slate-200 rounded-full px-2.5 py-0.5">
                                       {r.hucre_tipi}
                                     </span>
                                   </td>
                                 );
                               return (
-                                <td key={s.kod} className={`px-4 ${tdPy} whitespace-nowrap ${st}`}>
+                                <td key={s.kod} className={`px-4 ${tdPy} whitespace-nowrap`}>
                                   <span className={`inline-flex items-center text-xs font-semibold border rounded-full px-2.5 py-0.5 ${durumRenkSinifi(r.durum)}`}>
                                     {r.durum}
                                   </span>
@@ -3665,7 +3653,7 @@ export default function PortalApp() {
                     <thead className="bg-slate-800 text-slate-100 text-[11px] font-bold tracking-wider uppercase select-none border-b-2 border-emerald-400 [&_tr]:divide-x [&_tr]:divide-slate-700/80">
                       <tr>
                         {duzenlemeYetkili && (
-                          <th className={`px-3 ${thPy} w-9 min-w-[36px] max-w-[36px] sticky left-0 z-20 bg-slate-800`}>
+                          <th className={`px-3 ${thPy} w-8`}>
                             <input
                               type="checkbox"
                               checked={filtreliDinamik.length > 0 && filtreliDinamik.every((r) => seciliIds.includes(r.id))}
@@ -3675,7 +3663,7 @@ export default function PortalApp() {
                           </th>
                         )}
                         {modulAlanlari(ozelModulObj.modul_kodu).map((a, aIdx) => (
-                          <th key={a.alan_kodu} className={`px-4 ${thPy} whitespace-nowrap ${stickyThCls(aIdx === 0)}`}>
+                          <th key={a.alan_kodu} className={`px-4 ${thPy} whitespace-nowrap`}>
                             <span className="inline-flex items-center">
                               <span>
                                 {a.alan_adi}{" "}
@@ -3705,7 +3693,7 @@ export default function PortalApp() {
                         return (
                         <tr key={r.id} className={`transition-colors divide-x divide-slate-200/70 ${sel ? "bg-amber-50/80 hover:bg-amber-100/70" : "odd:bg-white even:bg-slate-50/75 hover:bg-amber-50/45"}`}>
                           {duzenlemeYetkili && (
-                            <td className={`px-3 ${tdPy} w-9 min-w-[36px] max-w-[36px] sticky left-0 z-10 ${sel ? "bg-amber-50" : isOdd ? "bg-slate-50" : "bg-white"}`}>
+                            <td className={`px-3 ${tdPy}`}>
                               <input
                                 type="checkbox"
                                 checked={sel}
@@ -3715,7 +3703,7 @@ export default function PortalApp() {
                             </td>
                           )}
                           {modulAlanlari(ozelModulObj.modul_kodu).map((a, aIdx) => (
-                            <td key={a.alan_kodu} className={`px-4 ${tdPy} ${stickyTdCls(aIdx === 0, sel, isOdd)}`}>
+                            <td key={a.alan_kodu} className={`px-4 ${tdPy}`}>
                               <span className="text-xs text-slate-700 font-medium">{r.veriler?.[a.alan_kodu] || "-"}</span>
                             </td>
                           ))}
