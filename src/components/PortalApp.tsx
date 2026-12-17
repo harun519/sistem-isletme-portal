@@ -13,6 +13,7 @@ import {
   Eye,
   EyeOff,
   FileSpreadsheet,
+  Filter,
   FolderPlus,
   GripVertical,
   History,
@@ -334,6 +335,19 @@ export default function PortalApp() {
   const [dinamikExcelYukleniyor, setDinamikExcelYukleniyor] = useState(false);
   const [dinamikExcelHedef, setDinamikExcelHedef] = useState<{ modul: string; ad: string; isBuiltin: boolean } | null>(null);
   const [ekAlanFiltre, setEkAlanFiltre] = useState<Record<string, string>>({});
+  const [sutunFiltreler, setSutunFiltreler] = useState<Record<string, string[]>>({});
+  const [acikSutunFiltre, setAcikSutunFiltre] = useState<{
+    key: string;
+    label: string;
+    top: number;
+    left: number;
+    values: { val: string; count: number }[];
+    sortAsc?: () => void;
+    sortDesc?: () => void;
+    sortAscLabel?: string;
+    sortDescLabel?: string;
+  } | null>(null);
+  const [sutunFiltreArama, setSutunFiltreArama] = useState("");
   const [detayLoglar, setDetayLoglar] = useState<
     { id: number; islem_turu: string; kullanici_adi: string | null; tarih: string; yeni_deger: unknown }[]
   >([]);
@@ -423,6 +437,20 @@ export default function PortalApp() {
       verileriYukle(kullanici);
     }
   }, [kullanici]);
+
+  useEffect(() => {
+    if (!acikSutunFiltre) return;
+    const kapat = () => setAcikSutunFiltre(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setAcikSutunFiltre(null);
+    };
+    window.addEventListener("click", kapat);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("click", kapat);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [acikSutunFiltre]);
 
   async function girisYap(e: React.FormEvent) {
     e.preventDefault();
@@ -870,14 +898,28 @@ export default function PortalApp() {
       .sort((a, b) => b.toplam - a.toplam);
   }, [crmler, aydinlatmalar, hucreler]);
 
+  const BOS_FILTRE = "(Boş)";
+  const sutunFiltreUygun = (rawVal: unknown, secilen?: string[]) => {
+    if (!secilen || secilen.length === 0) return true;
+    const s = String(rawVal ?? "").trim();
+    return secilen.includes(s === "" ? BOS_FILTRE : s);
+  };
+
   const filtreliCrm = useMemo(() => {
     const q = arama.trim().toLowerCase();
     const aktifEkFiltreler = Object.entries(ekAlanFiltre).filter(([, v]) => v && v !== "TÜMÜ");
+    const aktifSutunlar = Object.entries(sutunFiltreler).filter(([, arr]) => arr.length > 0);
     const list = crmler.filter((r) => {
       if (ilceFiltre !== "TÜMÜ" && r.ilce !== ilceFiltre) return false;
       if (surecFiltre !== "TÜMÜ" && r.surec !== surecFiltre) return false;
       for (const [k, v] of aktifEkFiltreler) {
         if ((r.ek_alanlar?.[k] || "") !== v) return false;
+      }
+      for (const [fk, fArr] of aktifSutunlar) {
+        const val = fk.startsWith("ek:")
+          ? r.ek_alanlar?.[fk.slice(3)]
+          : (r as Record<string, unknown>)[fk];
+        if (!sutunFiltreUygun(val, fArr)) return false;
       }
       if (!q) return true;
       return (
@@ -897,16 +939,23 @@ export default function PortalApp() {
       if (crmSirala === "talep_desc") return b.talep_no.localeCompare(a.talep_no, "tr-TR", { numeric: true });
       return 0;
     });
-  }, [crmler, arama, ilceFiltre, surecFiltre, crmSirala, ekAlanFiltre]);
+  }, [crmler, arama, ilceFiltre, surecFiltre, crmSirala, ekAlanFiltre, sutunFiltreler]);
 
   const filtreliAydinlatma = useMemo(() => {
     const q = arama.trim().toLowerCase();
     const aktifEkFiltreler = Object.entries(ekAlanFiltre).filter(([, v]) => v && v !== "TÜMÜ");
+    const aktifSutunlar = Object.entries(sutunFiltreler).filter(([, arr]) => arr.length > 0);
     const list = aydinlatmalar.filter((r) => {
       if (ilceFiltre !== "TÜMÜ" && r.ilce !== ilceFiltre) return false;
       if (aydDurumFiltre !== "TÜMÜ" && r.durum !== aydDurumFiltre) return false;
       for (const [k, v] of aktifEkFiltreler) {
         if ((r.ek_alanlar?.[k] || "") !== v) return false;
+      }
+      for (const [fk, fArr] of aktifSutunlar) {
+        const val = fk.startsWith("ek:")
+          ? r.ek_alanlar?.[fk.slice(3)]
+          : (r as Record<string, unknown>)[fk];
+        if (!sutunFiltreUygun(val, fArr)) return false;
       }
       if (!q) return true;
       return (
@@ -924,16 +973,23 @@ export default function PortalApp() {
       if (aydSirala === "durum_asc") return a.durum.localeCompare(b.durum, "tr-TR");
       return 0;
     });
-  }, [aydinlatmalar, arama, ilceFiltre, aydDurumFiltre, aydSirala, ekAlanFiltre]);
+  }, [aydinlatmalar, arama, ilceFiltre, aydDurumFiltre, aydSirala, ekAlanFiltre, sutunFiltreler]);
 
   const filtreliHucreler = useMemo(() => {
     const q = arama.trim().toLowerCase();
     const aktifEkFiltreler = Object.entries(ekAlanFiltre).filter(([, v]) => v && v !== "TÜMÜ");
+    const aktifSutunlar = Object.entries(sutunFiltreler).filter(([, arr]) => arr.length > 0);
     const list = hucreler.filter((r) => {
       if (ilceFiltre !== "TÜMÜ" && r.ilce !== ilceFiltre) return false;
       if (hucreDurumFiltre !== "TÜMÜ" && r.durum !== hucreDurumFiltre) return false;
       for (const [k, v] of aktifEkFiltreler) {
         if ((r.ek_alanlar?.[k] || "") !== v) return false;
+      }
+      for (const [fk, fArr] of aktifSutunlar) {
+        const val = fk.startsWith("ek:")
+          ? r.ek_alanlar?.[fk.slice(3)]
+          : (r as Record<string, unknown>)[fk];
+        if (!sutunFiltreUygun(val, fArr)) return false;
       }
       if (!q) return true;
       return (
@@ -952,7 +1008,7 @@ export default function PortalApp() {
       if (hucreSirala === "durum_asc") return a.durum.localeCompare(b.durum, "tr-TR");
       return 0;
     });
-  }, [hucreler, arama, ilceFiltre, hucreDurumFiltre, hucreSirala, ekAlanFiltre]);
+  }, [hucreler, arama, ilceFiltre, hucreDurumFiltre, hucreSirala, ekAlanFiltre, sutunFiltreler]);
 
   const filtreliDinamik = useMemo(() => {
     const q = arama.trim().toLowerCase();
@@ -972,6 +1028,12 @@ export default function PortalApp() {
       for (const [kod, fVal] of Object.entries(dinamikAlanFiltre)) {
         if (fVal && fVal !== "TÜMÜ") {
           if (String(r.veriler?.[kod] || "") !== fVal) return false;
+        }
+      }
+      for (const [fk, fArr] of Object.entries(sutunFiltreler)) {
+        if (fArr.length > 0 && fk.startsWith("dyn:")) {
+          const val = r.veriler?.[fk.slice(4)];
+          if (!sutunFiltreUygun(val, fArr)) return false;
         }
       }
       if (!q) return true;
@@ -1008,7 +1070,7 @@ export default function PortalApp() {
       }
       return dir * valA.localeCompare(valB, "tr-TR", { numeric: true });
     });
-  }, [dinamikKayitlar, dinamikAlanlar, aktifGorunum, arama, ilceFiltre, dinamikAlanFiltre, dinamikSirala]);
+  }, [dinamikKayitlar, dinamikAlanlar, aktifGorunum, arama, ilceFiltre, dinamikAlanFiltre, dinamikSirala, sutunFiltreler]);
 
   async function guncelle(endpoint: string, payload: Record<string, unknown>) {
     try {
@@ -1547,6 +1609,108 @@ export default function PortalApp() {
     setAcikIslemMenu({ key, top, left, modul, id, row, endpoint, etiket });
   }
 
+  function sutunFiltreAc(
+    e: React.MouseEvent,
+    key: string,
+    label: string,
+    rawValues: unknown[],
+    sortOpts?: { asc?: () => void; desc?: () => void; ascLabel?: string; descLabel?: string }
+  ) {
+    e.stopPropagation();
+    const map = new Map<string, number>();
+    rawValues.forEach((rv) => {
+      const s = String(rv ?? "").trim();
+      const v = s === "" ? BOS_FILTRE : s;
+      map.set(v, (map.get(v) || 0) + 1);
+    });
+    const values = Array.from(map.entries())
+      .map(([val, count]) => ({ val, count }))
+      .sort((a, b) => {
+        if (a.val === BOS_FILTRE) return 1;
+        if (b.val === BOS_FILTRE) return -1;
+        return a.val.localeCompare(b.val, "tr-TR", { numeric: true });
+      });
+
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const popoverWidth = 264;
+    const top = Math.min(window.innerHeight - 360, rect.bottom + 6);
+    const left = Math.max(8, Math.min(window.innerWidth - popoverWidth - 8, rect.left - 12));
+    setSutunFiltreArama("");
+    setAcikSutunFiltre((prev) =>
+      prev?.key === key
+        ? null
+        : {
+            key,
+            label,
+            top: Math.max(8, top),
+            left,
+            values,
+            sortAsc: sortOpts?.asc,
+            sortDesc: sortOpts?.desc,
+            sortAscLabel: sortOpts?.ascLabel,
+            sortDescLabel: sortOpts?.descLabel,
+          }
+    );
+  }
+
+  const renderFiltreButon = (
+    key: string,
+    label: string,
+    rawValues: unknown[],
+    sortOpts?: { asc?: () => void; desc?: () => void; ascLabel?: string; descLabel?: string }
+  ) => {
+    const aktifSayi = (sutunFiltreler[key] || []).length;
+    return (
+      <button
+        type="button"
+        onClick={(e) => sutunFiltreAc(e, key, label, rawValues, sortOpts)}
+        className={`ml-1.5 inline-flex items-center justify-center p-1 rounded transition ${
+          aktifSayi > 0
+            ? "bg-amber-400/25 text-amber-300 hover:bg-amber-400/35"
+            : "text-slate-400 hover:text-amber-300 hover:bg-slate-700"
+        }`}
+        title={aktifSayi > 0 ? `${label} (${aktifSayi} filtre aktif)` : `${label} filtrele / sırala`}
+      >
+        <Filter className="w-3 h-3" />
+      </button>
+    );
+  };
+
+  function renderAktifFiltreRozetleri(labelResolver: (key: string) => string) {
+    const aktif = Object.entries(sutunFiltreler).filter(([, arr]) => arr.length > 0);
+    if (aktif.length === 0) return null;
+    return (
+      <div className="flex flex-wrap items-center gap-1.5">
+        {aktif.map(([k, arr]) => (
+          <button
+            key={k}
+            type="button"
+            onClick={() =>
+              setSutunFiltreler((p) => {
+                const n = { ...p };
+                delete n[k];
+                return n;
+              })
+            }
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-300 hover:bg-amber-100 transition"
+            title="Bu sütun filtresini kaldır"
+          >
+            <span>{labelResolver(k)}:</span>
+            <span className="max-w-[140px] truncate">{arr.join(", ")}</span>
+            <X className="w-3 h-3 shrink-0" />
+          </button>
+        ))}
+        <button
+          type="button"
+          onClick={() => setSutunFiltreler({})}
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 bg-white border border-slate-300 hover:bg-slate-100 transition"
+        >
+          Filtreleri Temizle
+        </button>
+      </div>
+    );
+  }
+
   async function sekmeSec(view: string) {
     setAktifGorunum(view);
     setArama("");
@@ -1555,6 +1719,8 @@ export default function PortalApp() {
     setHucreDurumFiltre("TÜMÜ");
     setDinamikAlanFiltre({});
     setEkAlanFiltre({});
+    setSutunFiltreler({});
+    setAcikSutunFiltre(null);
     setDinamikSirala({ alan: "__id", yon: "desc" });
     setSeciliIds([]);
     setTopluDurum("");
@@ -2189,50 +2355,18 @@ export default function PortalApp() {
                 </div>
               </div>
               <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-                <div className="p-4 bg-slate-50/70 border-b border-slate-200 flex flex-wrap gap-3">
-                  <div className="relative flex-1 min-w-[220px]">
+                <div className="p-3.5 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center gap-2.5">
+                  <div className="relative flex-1 min-w-[220px] max-w-md">
                     <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
                     <input type="text" value={arama} onChange={(e) => setArama(e.target.value)} placeholder="Talep no, mahalle veya trafo ara..." className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-lg" />
                   </div>
-                  {!kullanici.sorumlu_ilce_id && ["crm", "aydinlatma", "hucreler"].includes(aktifGorunum) && (
-                    <select value={ilceFiltre} onChange={(e) => setIlceFiltre(e.target.value)} className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg">
-                      <option value="TÜMÜ">Tüm İlçeler</option>
-                      {ilceler.map((i) => <option key={i.id} value={i.ad}>{i.ad}</option>)}
-                    </select>
-                  )}
-                  <select value={surecFiltre} onChange={(e) => setSurecFiltre(e.target.value)} className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg">
-                    <option value="TÜMÜ">Tüm Süreçler</option>
-                    {crmSurecListesi.map((s) => <option key={s} value={s}>{s}</option>)}
-                  </select>
-                  {modulAlanlari("crm").filter((a) => a.alan_tipi === "select").map((a) => (
-                    <select
-                      key={a.id}
-                      value={ekAlanFiltre[a.alan_kodu] || "TÜMÜ"}
-                      onChange={(e) => setEkAlanFiltre((p) => ({ ...p, [a.alan_kodu]: e.target.value }))}
-                      className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
-                    >
-                      <option value="TÜMÜ">Tüm {a.alan_adi}</option>
-                      {(a.secenekler || []).map((s) => (
-                        <option key={s} value={s}>{s}</option>
-                      ))}
-                    </select>
-                  ))}
-                  <div className="flex items-center gap-1.5 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5">
-                    <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    <select
-                      value={crmSirala}
-                      onChange={(e) => setCrmSirala(e.target.value as typeof crmSirala)}
-                      className="text-sm bg-transparent focus:outline-none"
-                    >
-                      <option value="tarih_desc">Tarih (En Yeni)</option>
-                      <option value="tarih_asc">Tarih (En Eski)</option>
-                      <option value="ilce_asc">İlçe (A-Z)</option>
-                      <option value="surec_asc">Süreç (A-Z)</option>
-                      <option value="durum_asc">Durum (A-Z)</option>
-                      <option value="talep_asc">Talep No (Artan)</option>
-                      <option value="talep_desc">Talep No (Azalan)</option>
-                    </select>
-                  </div>
+                  {renderAktifFiltreRozetleri((k) => {
+                    if (k.startsWith("ek:")) return modulAlanlari("crm").find((a) => a.alan_kodu === k.slice(3))?.alan_adi || k.slice(3);
+                    return siraliSabitSutunlar("crm").find((s) => s.kod === k)?.ad || k;
+                  })}
+                  <span className="ml-auto text-xs font-medium text-slate-500 whitespace-nowrap">
+                    {filtreliCrm.length} kayıt • Başlıklardaki <Filter className="w-3 h-3 inline text-slate-400 mx-0.5" /> ikonuyla filtrele
+                  </span>
                 </div>
                 {duzenlemeYetkili && seciliIds.length > 0 && (
                   <div className="px-4 py-2.5 bg-amber-50 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -2302,39 +2436,36 @@ export default function PortalApp() {
                         {siraliSabitSutunlar("crm")
                           .filter((s) => sutunGorunurMu("crm", s.kod))
                           .map((s) => {
-                            if (s.kod === "talep_no")
-                              return (
-                                <th key={s.kod} onClick={() => setCrmSirala(crmSirala === "talep_asc" ? "talep_desc" : "talep_asc")} className="px-4 py-3 cursor-pointer hover:text-amber-300 select-none" title="Talep No'ya göre sırala">
-                                  Talep No ↕
-                                </th>
-                              );
-                            if (s.kod === "ilce")
-                              return (
-                                <th key={s.kod} onClick={() => setCrmSirala("ilce_asc")} className="px-4 py-3 cursor-pointer hover:text-amber-300 select-none" title="İlçeye göre sırala">
-                                  İlçe ↕
-                                </th>
-                              );
-                            if (s.kod === "talep_tarihi")
-                              return (
-                                <th key={s.kod} onClick={() => setCrmSirala(crmSirala === "tarih_desc" ? "tarih_asc" : "tarih_desc")} className="px-4 py-3 cursor-pointer hover:text-amber-300 select-none whitespace-nowrap" title="Tarihe göre sırala">
-                                  Tarih {crmSirala === "tarih_desc" ? "↓" : crmSirala === "tarih_asc" ? "↑" : "↕"}
-                                </th>
-                              );
-                            if (s.kod === "surec")
-                              return (
-                                <th key={s.kod} onClick={() => setCrmSirala("surec_asc")} className="px-4 py-3 cursor-pointer hover:text-amber-300 select-none" title="Sürece göre sırala">
-                                  Süreç ↕
-                                </th>
-                              );
-                            if (s.kod === "durum")
-                              return (
-                                <th key={s.kod} onClick={() => setCrmSirala("durum_asc")} className="px-4 py-3 cursor-pointer hover:text-amber-300 select-none" title="Duruma göre sırala">
-                                  Durum ↕
-                                </th>
-                              );
-                            return <th key={s.kod} className="px-4 py-3">{s.ad}</th>;
+                            const rawVals = crmler.map((r) => (r as Record<string, unknown>)[s.kod]);
+                            const sortOpts =
+                              s.kod === "talep_no"
+                                ? { asc: () => setCrmSirala("talep_asc"), desc: () => setCrmSirala("talep_desc"), ascLabel: "Artan", descLabel: "Azalan" }
+                                : s.kod === "talep_tarihi"
+                                ? { asc: () => setCrmSirala("tarih_asc"), desc: () => setCrmSirala("tarih_desc"), ascLabel: "En Eski", descLabel: "En Yeni" }
+                                : s.kod === "ilce"
+                                ? { asc: () => setCrmSirala("ilce_asc"), ascLabel: "A → Z" }
+                                : s.kod === "surec"
+                                ? { asc: () => setCrmSirala("surec_asc"), ascLabel: "A → Z" }
+                                : s.kod === "durum"
+                                ? { asc: () => setCrmSirala("durum_asc"), ascLabel: "A → Z" }
+                                : undefined;
+                            return (
+                              <th key={s.kod} className="px-4 py-3 whitespace-nowrap">
+                                <span className="inline-flex items-center">
+                                  <span>{s.ad}</span>
+                                  {renderFiltreButon(s.kod, s.ad, rawVals, sortOpts)}
+                                </span>
+                              </th>
+                            );
                           })}
-                        {modulAlanlari("crm").map((a) => <th key={a.alan_kodu} className="px-4 py-3">{a.alan_adi}</th>)}
+                        {modulAlanlari("crm").map((a) => (
+                          <th key={a.alan_kodu} className="px-4 py-3 whitespace-nowrap">
+                            <span className="inline-flex items-center">
+                              <span>{a.alan_adi}</span>
+                              {renderFiltreButon(`ek:${a.alan_kodu}`, a.alan_adi, crmler.map((r) => r.ek_alanlar?.[a.alan_kodu]))}
+                            </span>
+                          </th>
+                        ))}
                         <th className="px-4 py-3 text-right sticky right-0 z-10 bg-slate-800 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.25)]">İşlem</th>
                       </tr>
                     </thead>
@@ -2444,49 +2575,18 @@ export default function PortalApp() {
                 </div>
               </div>
               <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-                <div className="p-4 bg-slate-50/70 border-b border-slate-200 flex flex-wrap gap-3">
-                  <div className="relative flex-1 min-w-[220px]">
+                <div className="p-3.5 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center gap-2.5">
+                  <div className="relative flex-1 min-w-[220px] max-w-md">
                     <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
                     <input type="text" value={arama} onChange={(e) => setArama(e.target.value)} placeholder="İş emri no, ilçe veya mahalle ara..." className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-lg" />
                   </div>
-                  {!kullanici.sorumlu_ilce_id && (
-                    <select value={ilceFiltre} onChange={(e) => setIlceFiltre(e.target.value)} className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg">
-                      <option value="TÜMÜ">Tüm İlçeler</option>
-                      {ilceler.map((i) => <option key={i.id} value={i.ad}>{i.ad}</option>)}
-                    </select>
-                  )}
-                  <select value={aydDurumFiltre} onChange={(e) => setAydDurumFiltre(e.target.value)} className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg">
-                    <option value="TÜMÜ">Tüm Durumlar</option>
-                    {aydDurumListesi.map((d) => <option key={d} value={d}>{d}</option>)}
-                  </select>
-                  {modulAlanlari("aydinlatma").filter((a) => a.alan_tipi === "select").map((a) => (
-                    <select
-                      key={a.id}
-                      value={ekAlanFiltre[a.alan_kodu] || "TÜMÜ"}
-                      onChange={(e) => setEkAlanFiltre((p) => ({ ...p, [a.alan_kodu]: e.target.value }))}
-                      className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
-                    >
-                      <option value="TÜMÜ">Tüm {a.alan_adi}</option>
-                      {(a.secenekler || []).map((s) => (
-                        <option key={s} value={s}>{s}</option>
-                      ))}
-                    </select>
-                  ))}
-                  <div className="flex items-center gap-1.5 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5">
-                    <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    <select
-                      value={aydSirala}
-                      onChange={(e) => setAydSirala(e.target.value as typeof aydSirala)}
-                      className="text-sm bg-transparent focus:outline-none"
-                    >
-                      <option value="bekleme_desc">Bekleme Süresi (Azalan)</option>
-                      <option value="bekleme_asc">Bekleme Süresi (Artan)</option>
-                      <option value="ilce_asc">İlçe (A-Z)</option>
-                      <option value="durum_asc">Durum (A-Z)</option>
-                      <option value="is_emri_asc">İş Emri No (Artan)</option>
-                      <option value="is_emri_desc">İş Emri No (Azalan)</option>
-                    </select>
-                  </div>
+                  {renderAktifFiltreRozetleri((k) => {
+                    if (k.startsWith("ek:")) return modulAlanlari("aydinlatma").find((a) => a.alan_kodu === k.slice(3))?.alan_adi || k.slice(3);
+                    return siraliSabitSutunlar("aydinlatma").find((s) => s.kod === k)?.ad || k;
+                  })}
+                  <span className="ml-auto text-xs font-medium text-slate-500 whitespace-nowrap">
+                    {filtreliAydinlatma.length} kayıt • Başlıklardaki <Filter className="w-3 h-3 inline text-slate-400 mx-0.5" /> ikonuyla filtrele
+                  </span>
                 </div>
                 {duzenlemeYetkili && seciliIds.length > 0 && (
                   <div className="px-4 py-2.5 bg-amber-50 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -2556,33 +2656,34 @@ export default function PortalApp() {
                         {siraliSabitSutunlar("aydinlatma")
                           .filter((s) => sutunGorunurMu("aydinlatma", s.kod))
                           .map((s) => {
-                            if (s.kod === "is_emri_no")
-                              return (
-                                <th key={s.kod} onClick={() => setAydSirala(aydSirala === "is_emri_asc" ? "is_emri_desc" : "is_emri_asc")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
-                                  İş Emri No {aydSirala === "is_emri_asc" ? "↑" : aydSirala === "is_emri_desc" ? "↓" : ""}
-                                </th>
-                              );
-                            if (s.kod === "ilce")
-                              return (
-                                <th key={s.kod} onClick={() => setAydSirala("ilce_asc")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
-                                  İlçe {aydSirala === "ilce_asc" ? "↑" : ""}
-                                </th>
-                              );
-                            if (s.kod === "bekleme_suresi_gun")
-                              return (
-                                <th key={s.kod} onClick={() => setAydSirala(aydSirala === "bekleme_desc" ? "bekleme_asc" : "bekleme_desc")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
-                                  Bekleme (Gün) {aydSirala === "bekleme_desc" ? "↓" : aydSirala === "bekleme_asc" ? "↑" : ""}
-                                </th>
-                              );
-                            if (s.kod === "durum")
-                              return (
-                                <th key={s.kod} onClick={() => setAydSirala("durum_asc")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
-                                  Durum {aydSirala === "durum_asc" ? "↑" : ""}
-                                </th>
-                              );
-                            return <th key={s.kod} className="px-4 py-3">{s.ad}</th>;
+                            const rawVals = aydinlatmalar.map((r) => (r as Record<string, unknown>)[s.kod]);
+                            const sortOpts =
+                              s.kod === "is_emri_no"
+                                ? { asc: () => setAydSirala("is_emri_asc"), desc: () => setAydSirala("is_emri_desc"), ascLabel: "Artan", descLabel: "Azalan" }
+                                : s.kod === "bekleme_suresi_gun"
+                                ? { asc: () => setAydSirala("bekleme_asc"), desc: () => setAydSirala("bekleme_desc"), ascLabel: "Artan", descLabel: "Azalan" }
+                                : s.kod === "ilce"
+                                ? { asc: () => setAydSirala("ilce_asc"), ascLabel: "A → Z" }
+                                : s.kod === "durum"
+                                ? { asc: () => setAydSirala("durum_asc"), ascLabel: "A → Z" }
+                                : undefined;
+                            return (
+                              <th key={s.kod} className="px-4 py-3 whitespace-nowrap">
+                                <span className="inline-flex items-center">
+                                  <span>{s.ad}</span>
+                                  {renderFiltreButon(s.kod, s.ad, rawVals, sortOpts)}
+                                </span>
+                              </th>
+                            );
                           })}
-                        {modulAlanlari("aydinlatma").map((a) => <th key={a.alan_kodu} className="px-4 py-3">{a.alan_adi}</th>)}
+                        {modulAlanlari("aydinlatma").map((a) => (
+                          <th key={a.alan_kodu} className="px-4 py-3 whitespace-nowrap">
+                            <span className="inline-flex items-center">
+                              <span>{a.alan_adi}</span>
+                              {renderFiltreButon(`ek:${a.alan_kodu}`, a.alan_adi, aydinlatmalar.map((r) => r.ek_alanlar?.[a.alan_kodu]))}
+                            </span>
+                          </th>
+                        ))}
                         <th className="px-4 py-3 text-right sticky right-0 z-10 bg-slate-800 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.25)]">İşlem</th>
                       </tr>
                     </thead>
@@ -2677,49 +2778,18 @@ export default function PortalApp() {
                 </div>
               </div>
               <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-                <div className="p-4 bg-slate-50/70 border-b border-slate-200 flex flex-wrap gap-3">
-                  <div className="relative flex-1 min-w-[220px]">
+                <div className="p-3.5 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center gap-2.5">
+                  <div className="relative flex-1 min-w-[220px] max-w-md">
                     <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
                     <input type="text" value={arama} onChange={(e) => setArama(e.target.value)} placeholder="Trafo ID, trafo adı veya hücre tipi ara..." className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-lg" />
                   </div>
-                  {!kullanici.sorumlu_ilce_id && (
-                    <select value={ilceFiltre} onChange={(e) => setIlceFiltre(e.target.value)} className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg">
-                      <option value="TÜMÜ">Tüm İlçeler</option>
-                      {ilceler.map((i) => <option key={i.id} value={i.ad}>{i.ad}</option>)}
-                    </select>
-                  )}
-                  <select value={hucreDurumFiltre} onChange={(e) => setHucreDurumFiltre(e.target.value)} className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg">
-                    <option value="TÜMÜ">Tüm Durumlar</option>
-                    {hucreDurumListesi.map((d) => <option key={d} value={d}>{d}</option>)}
-                  </select>
-                  {modulAlanlari("hucreler").filter((a) => a.alan_tipi === "select").map((a) => (
-                    <select
-                      key={a.id}
-                      value={ekAlanFiltre[a.alan_kodu] || "TÜMÜ"}
-                      onChange={(e) => setEkAlanFiltre((p) => ({ ...p, [a.alan_kodu]: e.target.value }))}
-                      className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
-                    >
-                      <option value="TÜMÜ">Tüm {a.alan_adi}</option>
-                      {(a.secenekler || []).map((s) => (
-                        <option key={s} value={s}>{s}</option>
-                      ))}
-                    </select>
-                  ))}
-                  <div className="flex items-center gap-1.5 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5">
-                    <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    <select
-                      value={hucreSirala}
-                      onChange={(e) => setHucreSirala(e.target.value as typeof hucreSirala)}
-                      className="text-sm bg-transparent focus:outline-none"
-                    >
-                      <option value="id_desc">Sıra No (En Yeni)</option>
-                      <option value="id_asc">Sıra No (En Eski)</option>
-                      <option value="ilce_asc">İlçe (A-Z)</option>
-                      <option value="trafo_asc">Trafo Adı (A-Z)</option>
-                      <option value="tip_asc">Hücre Tipi (A-Z)</option>
-                      <option value="durum_asc">Durum (A-Z)</option>
-                    </select>
-                  </div>
+                  {renderAktifFiltreRozetleri((k) => {
+                    if (k.startsWith("ek:")) return modulAlanlari("hucreler").find((a) => a.alan_kodu === k.slice(3))?.alan_adi || k.slice(3);
+                    return siraliSabitSutunlar("hucreler").find((s) => s.kod === k)?.ad || k;
+                  })}
+                  <span className="ml-auto text-xs font-medium text-slate-500 whitespace-nowrap">
+                    {filtreliHucreler.length} kayıt • Başlıklardaki <Filter className="w-3 h-3 inline text-slate-400 mx-0.5" /> ikonuyla filtrele
+                  </span>
                 </div>
                 {duzenlemeYetkili && seciliIds.length > 0 && (
                   <div className="px-4 py-2.5 bg-amber-50 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -2789,39 +2859,41 @@ export default function PortalApp() {
                         {siraliSabitSutunlar("hucreler")
                           .filter((s) => sutunGorunurMu("hucreler", s.kod))
                           .map((s) => {
-                            if (s.kod === "sira_no")
+                            if (s.kod === "sira_no") {
                               return (
-                                <th key={s.kod} onClick={() => setHucreSirala(hucreSirala === "id_desc" ? "id_asc" : "id_desc")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
+                                <th key={s.kod} onClick={() => setHucreSirala(hucreSirala === "id_desc" ? "id_asc" : "id_desc")} className="px-4 py-3 cursor-pointer hover:text-amber-300 whitespace-nowrap">
                                   Sıra No {hucreSirala === "id_desc" ? "↓" : hucreSirala === "id_asc" ? "↑" : ""}
                                 </th>
                               );
-                            if (s.kod === "ilce")
-                              return (
-                                <th key={s.kod} onClick={() => setHucreSirala("ilce_asc")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
-                                  İlçe {hucreSirala === "ilce_asc" ? "↑" : ""}
-                                </th>
-                              );
-                            if (s.kod === "trafo_adi")
-                              return (
-                                <th key={s.kod} onClick={() => setHucreSirala("trafo_asc")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
-                                  Trafo Adı {hucreSirala === "trafo_asc" ? "↑" : ""}
-                                </th>
-                              );
-                            if (s.kod === "hucre_tipi")
-                              return (
-                                <th key={s.kod} onClick={() => setHucreSirala("tip_asc")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
-                                  Hücre Tipi {hucreSirala === "tip_asc" ? "↑" : ""}
-                                </th>
-                              );
-                            if (s.kod === "durum")
-                              return (
-                                <th key={s.kod} onClick={() => setHucreSirala("durum_asc")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
-                                  Durum {hucreSirala === "durum_asc" ? "↑" : ""}
-                                </th>
-                              );
-                            return <th key={s.kod} className="px-4 py-3">{s.ad}</th>;
+                            }
+                            const rawVals = hucreler.map((r) => (r as Record<string, unknown>)[s.kod]);
+                            const sortOpts =
+                              s.kod === "ilce"
+                                ? { asc: () => setHucreSirala("ilce_asc"), ascLabel: "A → Z" }
+                                : s.kod === "trafo_adi"
+                                ? { asc: () => setHucreSirala("trafo_asc"), ascLabel: "A → Z" }
+                                : s.kod === "hucre_tipi"
+                                ? { asc: () => setHucreSirala("tip_asc"), ascLabel: "A → Z" }
+                                : s.kod === "durum"
+                                ? { asc: () => setHucreSirala("durum_asc"), ascLabel: "A → Z" }
+                                : undefined;
+                            return (
+                              <th key={s.kod} className="px-4 py-3 whitespace-nowrap">
+                                <span className="inline-flex items-center">
+                                  <span>{s.ad}</span>
+                                  {renderFiltreButon(s.kod, s.ad, rawVals, sortOpts)}
+                                </span>
+                              </th>
+                            );
                           })}
-                        {modulAlanlari("hucreler").map((a) => <th key={a.alan_kodu} className="px-4 py-3">{a.alan_adi}</th>)}
+                        {modulAlanlari("hucreler").map((a) => (
+                          <th key={a.alan_kodu} className="px-4 py-3 whitespace-nowrap">
+                            <span className="inline-flex items-center">
+                              <span>{a.alan_adi}</span>
+                              {renderFiltreButon(`ek:${a.alan_kodu}`, a.alan_adi, hucreler.map((r) => r.ek_alanlar?.[a.alan_kodu]))}
+                            </span>
+                          </th>
+                        ))}
                         <th className="px-4 py-3 text-right sticky right-0 z-10 bg-slate-800 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.25)]">İşlem</th>
                       </tr>
                     </thead>
@@ -3425,59 +3497,13 @@ export default function PortalApp() {
                         className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
                       />
                     </div>
-                    {!kullanici.sorumlu_ilce_id && (
-                      <select
-                        value={ilceFiltre}
-                        onChange={(e) => setIlceFiltre(e.target.value)}
-                        className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
-                      >
-                        <option value="TÜMÜ">Tüm İlçeler</option>
-                        {ilceler.map((i) => (
-                          <option key={i.id} value={i.ad}>{i.ad}</option>
-                        ))}
-                      </select>
-                    )}
-                    {modulAlanlari(ozelModulObj.modul_kodu)
-                      .filter((a) => a.alan_tipi === "select" && !isIlceAlani(a) && a.secenekler.length > 0)
-                      .map((a) => (
-                        <select
-                          key={`filtre-${a.alan_kodu}`}
-                          value={dinamikAlanFiltre[a.alan_kodu] || "TÜMÜ"}
-                          onChange={(e) =>
-                            setDinamikAlanFiltre((prev) => ({ ...prev, [a.alan_kodu]: e.target.value }))
-                          }
-                          className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
-                        >
-                          <option value="TÜMÜ">Tüm {a.alan_adi}</option>
-                          {a.secenekler.map((opt) => (
-                            <option key={opt} value={opt}>{opt}</option>
-                          ))}
-                        </select>
-                      ))}
-                    <div className="flex items-center gap-1.5 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5">
-                      <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      <select
-                        value={`${dinamikSirala.alan}::${dinamikSirala.yon}`}
-                        onChange={(e) => {
-                          const [alan, yon] = e.target.value.split("::") as [string, "asc" | "desc"];
-                          setDinamikSirala({ alan, yon });
-                        }}
-                        className="text-sm bg-transparent focus:outline-none"
-                      >
-                        <option value="__id::desc">En Yeni Kayıtlar</option>
-                        <option value="__id::asc">En Eski Kayıtlar</option>
-                        {modulAlanlari(ozelModulObj.modul_kodu).map((a) => (
-                          <optgroup key={`sort-${a.alan_kodu}`} label={a.alan_adi}>
-                            <option value={`${a.alan_kodu}::asc`}>
-                              {a.alan_adi} ({a.alan_tipi === "date" ? "En Eski" : a.alan_tipi === "number" || isSiraAlani(a) ? "Artan" : "A-Z"})
-                            </option>
-                            <option value={`${a.alan_kodu}::desc`}>
-                              {a.alan_adi} ({a.alan_tipi === "date" ? "En Yeni" : a.alan_tipi === "number" || isSiraAlani(a) ? "Azalan" : "Z-A"})
-                            </option>
-                          </optgroup>
-                        ))}
-                      </select>
-                    </div>
+                    {renderAktifFiltreRozetleri((k) => {
+                      if (k.startsWith("dyn:")) return modulAlanlari(ozelModulObj.modul_kodu).find((a) => a.alan_kodu === k.slice(4))?.alan_adi || k.slice(4);
+                      return k;
+                    })}
+                    <span className="ml-auto text-xs font-medium text-slate-500 whitespace-nowrap self-center">
+                      {filtreliDinamik.length} kayıt • Başlıklardaki <Filter className="w-3 h-3 inline text-slate-400 mx-0.5" /> ikonuyla filtrele
+                    </span>
                   </div>
                   {duzenlemeYetkili && seciliIds.length > 0 && (() => {
                     const selectAlanlar = modulAlanlari(ozelModulObj.modul_kodu).filter(
@@ -3574,19 +3600,24 @@ export default function PortalApp() {
                           </th>
                         )}
                         {modulAlanlari(ozelModulObj.modul_kodu).map((a) => (
-                          <th
-                            key={a.alan_kodu}
-                            onClick={() =>
-                              setDinamikSirala((prev) =>
-                                prev.alan === a.alan_kodu
-                                  ? { alan: a.alan_kodu, yon: prev.yon === "asc" ? "desc" : "asc" }
-                                  : { alan: a.alan_kodu, yon: a.alan_tipi === "date" ? "desc" : "asc" }
-                              )
-                            }
-                            className="px-4 py-3 cursor-pointer hover:text-amber-300 whitespace-nowrap"
-                          >
-                            {a.alan_adi}{" "}
-                            {dinamikSirala.alan === a.alan_kodu ? (dinamikSirala.yon === "asc" ? "↑" : "↓") : ""}
+                          <th key={a.alan_kodu} className="px-4 py-3 whitespace-nowrap">
+                            <span className="inline-flex items-center">
+                              <span>
+                                {a.alan_adi}{" "}
+                                {dinamikSirala.alan === a.alan_kodu ? (dinamikSirala.yon === "asc" ? "↑" : "↓") : ""}
+                              </span>
+                              {renderFiltreButon(
+                                `dyn:${a.alan_kodu}`,
+                                a.alan_adi,
+                                dinamikKayitlar.map((r) => r.veriler?.[a.alan_kodu]),
+                                {
+                                  asc: () => setDinamikSirala({ alan: a.alan_kodu, yon: "asc" }),
+                                  desc: () => setDinamikSirala({ alan: a.alan_kodu, yon: "desc" }),
+                                  ascLabel: a.alan_tipi === "date" ? "En Eski" : a.alan_tipi === "number" || isSiraAlani(a) ? "Artan" : "A → Z",
+                                  descLabel: a.alan_tipi === "date" ? "En Yeni" : a.alan_tipi === "number" || isSiraAlani(a) ? "Azalan" : "Z → A",
+                                }
+                              )}
+                            </span>
                           </th>
                         ))}
                         <th className="px-4 py-3 text-right sticky right-0 z-10 bg-slate-800 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.25)]">İşlem</th>
@@ -5025,6 +5056,153 @@ export default function PortalApp() {
           </button>
         </div>
       )}
+      {acikSutunFiltre && (() => {
+        const secilen = sutunFiltreler[acikSutunFiltre.key] || [];
+        const q = sutunFiltreArama.trim().toLocaleLowerCase("tr-TR");
+        const gosterilen = acikSutunFiltre.values.filter((item) =>
+          !q || item.val.toLocaleLowerCase("tr-TR").includes(q)
+        );
+        const toggleVal = (val: string) => {
+          setSutunFiltreler((prev) => {
+            const cur = prev[acikSutunFiltre.key] || [];
+            const next = cur.includes(val) ? cur.filter((x) => x !== val) : [...cur, val];
+            if (next.length === 0) {
+              const copy = { ...prev };
+              delete copy[acikSutunFiltre.key];
+              return copy;
+            }
+            return { ...prev, [acikSutunFiltre.key]: next };
+          });
+        };
+        return (
+          <div
+            style={{ top: acikSutunFiltre.top, left: acikSutunFiltre.left }}
+            className="fixed z-50 w-[264px] bg-white border border-slate-200 rounded-xl shadow-2xl overflow-hidden text-xs"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-3 py-2.5 bg-slate-800 text-slate-100 flex items-center justify-between gap-2">
+              <span className="font-bold truncate">{acikSutunFiltre.label}</span>
+              <button
+                type="button"
+                onClick={() => setAcikSutunFiltre(null)}
+                className="p-0.5 text-slate-300 hover:text-white rounded"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {(acikSutunFiltre.sortAsc || acikSutunFiltre.sortDesc) && (
+              <div className="p-2 border-b border-slate-100 flex items-center gap-1.5 bg-slate-50/70">
+                {acikSutunFiltre.sortAsc && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      acikSutunFiltre.sortAsc?.();
+                      setAcikSutunFiltre(null);
+                    }}
+                    className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg font-medium text-slate-700 transition"
+                  >
+                    ↑ {acikSutunFiltre.sortAscLabel || "A → Z"}
+                  </button>
+                )}
+                {acikSutunFiltre.sortDesc && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      acikSutunFiltre.sortDesc?.();
+                      setAcikSutunFiltre(null);
+                    }}
+                    className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg font-medium text-slate-700 transition"
+                  >
+                    ↓ {acikSutunFiltre.sortDescLabel || "Z → A"}
+                  </button>
+                )}
+              </div>
+            )}
+
+            <div className="p-2 border-b border-slate-100">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
+                <input
+                  type="text"
+                  value={sutunFiltreArama}
+                  onChange={(e) => setSutunFiltreArama(e.target.value)}
+                  placeholder="Değerlerde ara..."
+                  className="w-full pl-8 pr-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400/50"
+                  autoFocus
+                />
+              </div>
+              <div className="flex items-center justify-between mt-1.5 px-0.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSutunFiltreler((prev) => ({
+                      ...prev,
+                      [acikSutunFiltre.key]: gosterilen.map((g) => g.val),
+                    }))
+                  }
+                  className="text-[11px] font-medium text-sky-700 hover:underline"
+                >
+                  Tümünü seç
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSutunFiltreler((prev) => {
+                      const copy = { ...prev };
+                      delete copy[acikSutunFiltre.key];
+                      return copy;
+                    })
+                  }
+                  className="text-[11px] font-medium text-slate-500 hover:text-slate-800 hover:underline"
+                >
+                  Temizle
+                </button>
+              </div>
+            </div>
+
+            <div className="max-h-52 overflow-y-auto p-1.5 space-y-0.5">
+              {gosterilen.length === 0 ? (
+                <div className="text-center text-slate-400 py-4">Eşleşen değer yok</div>
+              ) : (
+                gosterilen.map((item) => {
+                  const checked = secilen.includes(item.val);
+                  return (
+                    <label
+                      key={item.val}
+                      className={`flex items-center gap-2 px-2 py-1.5 rounded-lg cursor-pointer transition ${
+                        checked ? "bg-amber-50 text-amber-950 font-semibold" : "hover:bg-slate-50 text-slate-700"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleVal(item.val)}
+                        className="rounded border-slate-300 text-amber-600 focus:ring-amber-500"
+                      />
+                      <span className="flex-1 truncate">{item.val}</span>
+                      <span className="text-[10px] text-slate-400 font-medium">{item.count}</span>
+                    </label>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="p-2 border-t border-slate-100 bg-slate-50 flex items-center justify-between">
+              <span className="text-[11px] text-slate-500">
+                {secilen.length > 0 ? `${secilen.length} seçili` : "Tümü gösteriliyor"}
+              </span>
+              <button
+                type="button"
+                onClick={() => setAcikSutunFiltre(null)}
+                className="px-3 py-1 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-lg transition"
+              >
+                Tamam
+              </button>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
