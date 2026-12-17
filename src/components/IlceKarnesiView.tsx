@@ -196,7 +196,13 @@ export default function IlceKarnesiView({
     exportRowsToXlsx(
       `Ilce_Karnesi_${seciliIlceAd.replace(/\s+/g, "_")}_${tarihDamga}.xlsx`,
       headers,
-      rows
+      rows,
+      {
+        title: `İLÇE KARNESİ — ${seciliIlceAd}`,
+        subtitle: `Balıkesir Sistem İşletme Portalı • Tüm modüller tek ekranda özet rapor`,
+        theme: "navy",
+        sheetName: seciliIlceAd.slice(0, 31),
+      }
     );
   }
 

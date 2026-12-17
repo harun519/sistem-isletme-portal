@@ -257,6 +257,8 @@ export default function PortalApp() {
   const [yukleniyor, setYukleniyor] = useState(false);
   const [hata, setHata] = useState<string | null>(null);
   const [arama, setArama] = useState("");
+  const [komutAcik, setKomutAcik] = useState(false);
+  const [komutArama, setKomutArama] = useState("");
   const [ilceFiltre, setIlceFiltre] = useState("TÜMÜ");
   const [surecFiltre, setSurecFiltre] = useState("TÜMÜ");
   const [crmSirala, setCrmSirala] = useState<
@@ -846,7 +848,13 @@ export default function PortalApp() {
         r.durum,
         ...ekAlanlar.map((a) => r.ek_alanlar?.[a.alan_kodu] || ""),
       ]);
-      exportRowsToXlsx(`CRM_Surecleri_${tarihDamga}.xlsx`, headers, rows);
+      exportRowsToXlsx(`CRM_Surecleri_${tarihDamga}.xlsx`, headers, rows, {
+        title: "SİSTEM İŞLETME PORTALI — CRM SÜREÇLERİ",
+        subtitle: `Tarih: ${tarihDamga} • Kayıt Sayısı: ${rows.length} • İlçe Filtresi: ${ilceFiltre}`,
+        theme: "sky",
+        sheetName: "CRM Süreçleri",
+        summaryRow: ["TOPLAM", `${rows.length} Talep`, "", "", "", "", ""],
+      });
     } else if (modul === "aydinlatma") {
       const ekAlanlar = modulAlanlari("aydinlatma");
       const headers = ["İş Emri No", "İlçe", "Mahalle / Köy", "Bekleme (Gün)", "Durum", ...ekAlanlar.map((a) => a.alan_adi)];
@@ -858,7 +866,15 @@ export default function PortalApp() {
         r.durum,
         ...ekAlanlar.map((a) => r.ek_alanlar?.[a.alan_kodu] || ""),
       ]);
-      exportRowsToXlsx(`Bekleyen_Aydinlatmalar_${tarihDamga}.xlsx`, headers, rows);
+      const toplamBekleme = rows.reduce((s, r) => s + (typeof r[3] === "number" ? r[3] : 0), 0);
+      const ortBekleme = rows.length > 0 ? Math.round((toplamBekleme / rows.length) * 100) / 100 : 0;
+      exportRowsToXlsx(`Bekleyen_Aydinlatmalar_${tarihDamga}.xlsx`, headers, rows, {
+        title: "SİSTEM İŞLETME PORTALI — BEKLEYEN AYDINLATMALAR",
+        subtitle: `Tarih: ${tarihDamga} • Toplam İş Emri: ${rows.length} • İlçe: ${ilceFiltre}`,
+        theme: "amber",
+        sheetName: "Aydınlatmalar",
+        summaryRow: ["TOPLAM", `${rows.length} İş Emri`, "", `Ort: ${ortBekleme} gün`, ""],
+      });
     } else if (modul === "hucreler") {
       const ekAlanlar = modulAlanlari("hucreler");
       const headers = ["Sıra No", "İlçe", "Trafo ID", "Trafo Adı", "Hücre Tipi", "Durum", ...ekAlanlar.map((a) => a.alan_adi)];
@@ -871,13 +887,24 @@ export default function PortalApp() {
         r.durum,
         ...ekAlanlar.map((a) => r.ek_alanlar?.[a.alan_kodu] || ""),
       ]);
-      exportRowsToXlsx(`Arizali_Hucreler_${tarihDamga}.xlsx`, headers, rows);
+      exportRowsToXlsx(`Arizali_Hucreler_${tarihDamga}.xlsx`, headers, rows, {
+        title: "SİSTEM İŞLETME PORTALI — ARIZALI HÜCRELER",
+        subtitle: `Tarih: ${tarihDamga} • Kayıt Sayısı: ${rows.length} • İlçe: ${ilceFiltre}`,
+        theme: "rose",
+        sheetName: "Arızalı Hücreler",
+        summaryRow: ["TOPLAM", `${rows.length} Arıza`, "", "", "", ""],
+      });
     } else {
       const modObj = dinamikModuller.find((m) => m.modul_kodu === modul);
       const alanlar = modulAlanlari(modul);
       const headers = alanlar.map((a) => a.alan_adi);
       const rows = filtreliDinamik.map((r) => alanlar.map((a) => r.veriler?.[a.alan_kodu] || ""));
-      exportRowsToXlsx(`${(modObj?.ad || modul).replace(/\s+/g, "_")}_${tarihDamga}.xlsx`, headers, rows);
+      exportRowsToXlsx(`${(modObj?.ad || modul).replace(/\s+/g, "_")}_${tarihDamga}.xlsx`, headers, rows, {
+        title: `SİSTEM İŞLETME PORTALI — ${(modObj?.ad || modul).toLocaleUpperCase("tr-TR")}`,
+        subtitle: `Tarih: ${tarihDamga} • Toplam Kayıt: ${rows.length}`,
+        theme: "emerald",
+        sheetName: (modObj?.ad || modul).slice(0, 31),
+      });
     }
   }
 
@@ -1142,6 +1169,20 @@ export default function PortalApp() {
     setModalAcik(true);
   }
 
+  useEffect(() => {
+    function tusDinle(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setKomutArama("");
+        setKomutAcik((prev) => !prev);
+      } else if (e.key === "Escape") {
+        setKomutAcik(false);
+      }
+    }
+    window.addEventListener("keydown", tusDinle);
+    return () => window.removeEventListener("keydown", tusDinle);
+  }, []);
+
   async function sekmeSec(view: string) {
     setAktifGorunum(view);
     setArama("");
@@ -1317,6 +1358,21 @@ export default function PortalApp() {
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              onClick={() => {
+                setKomutArama("");
+                setKomutAcik(true);
+              }}
+              className="inline-flex items-center gap-2 text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg border border-slate-700 transition"
+              title="Hızlı geçiş ve arama (Ctrl+K)"
+            >
+              <Search className="w-3.5 h-3.5 text-amber-400" />
+              <span className="hidden sm:inline">Hızlı Ara</span>
+              <kbd className="hidden md:inline text-[10px] px-1.5 py-0.5 rounded bg-slate-900 border border-slate-600 text-slate-400">
+                Ctrl+K
+              </kbd>
+            </button>
+
             <span className="hidden md:inline-flex items-center gap-1.5 text-xs bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 px-2.5 py-1.5 rounded-full">
               <Database className="w-3.5 h-3.5" /> Neon Canlı
             </span>
@@ -1412,17 +1468,47 @@ export default function PortalApp() {
               </p>
               {(
                 [
-                  { id: "crm", label: "CRM SÜREÇLERİ", icon: <Activity className="w-4 h-4 shrink-0" />, badge: crmler.length },
-                  { id: "aydinlatma", label: "BEKLEYEN AYDINLATMALAR", icon: <Lightbulb className="w-4 h-4 shrink-0" />, badge: aydinlatmalar.length },
-                  { id: "hucreler", label: "ARIZALI HÜCRELER", icon: <AlertTriangle className="w-4 h-4 shrink-0" />, badge: hucreler.length },
-                  { id: "goruntulu_teyit", label: "GÖRÜNTÜLÜ TEYİT", icon: <Video className="w-4 h-4 shrink-0" />, badge: goruntuluTeyitler.length },
+                  {
+                    id: "crm",
+                    label: "CRM SÜREÇLERİ",
+                    icon: <Activity className="w-4 h-4 shrink-0" />,
+                    badge: crmler.filter((r) => !["TAMAMLANDI", "İPTAL"].includes(r.durum)).length,
+                    toplam: crmler.length,
+                    renk: "bg-sky-100 text-sky-800",
+                  },
+                  {
+                    id: "aydinlatma",
+                    label: "BEKLEYEN AYDINLATMALAR",
+                    icon: <Lightbulb className="w-4 h-4 shrink-0" />,
+                    badge: aydinlatmalar.filter((r) => !["TAMAMLANDI", "İPTAL"].includes(r.durum)).length,
+                    toplam: aydinlatmalar.length,
+                    renk: "bg-amber-100 text-amber-800",
+                  },
+                  {
+                    id: "hucreler",
+                    label: "ARIZALI HÜCRELER",
+                    icon: <AlertTriangle className="w-4 h-4 shrink-0" />,
+                    badge: hucreler.filter((r) => r.durum !== "GİDERİLDİ").length,
+                    toplam: hucreler.length,
+                    renk: "bg-rose-100 text-rose-800",
+                  },
+                  {
+                    id: "goruntulu_teyit",
+                    label: "GÖRÜNTÜLÜ TEYİT",
+                    icon: <Video className="w-4 h-4 shrink-0" />,
+                    badge: goruntuluTeyitler.length,
+                    toplam: goruntuluTeyitler.length,
+                    renk: "bg-violet-100 text-violet-800",
+                  },
                   ...dinamikModuller.map((m) => ({
                     id: m.modul_kodu,
                     label: m.ad.toLocaleUpperCase("tr-TR"),
                     icon: <Layers className="w-4 h-4 shrink-0" />,
                     badge: dinamikKayitSayilari[m.modul_kodu] ?? 0,
+                    toplam: dinamikKayitSayilari[m.modul_kodu] ?? 0,
+                    renk: "bg-emerald-100 text-emerald-800",
                   })),
-                ] as Array<{ id: string; label: string; icon: React.ReactNode; badge?: number }>
+                ] as Array<{ id: string; label: string; icon: React.ReactNode; badge?: number; toplam?: number; renk?: string }>
               ).map((item) => {
                 const aktif = aktifGorunum === item.id;
                 return (
@@ -1438,7 +1524,20 @@ export default function PortalApp() {
                       <span className="truncate">{item.label}</span>
                     </span>
                     {item.badge !== undefined && (
-                      <span className={`shrink-0 text-[11px] px-2 py-0.5 rounded-full font-semibold ${aktif ? "bg-amber-500 text-slate-950" : "bg-slate-100 text-slate-600"}`}>
+                      <span
+                        title={
+                          item.toplam !== undefined && item.toplam !== item.badge
+                            ? `${item.badge} açık / ${item.toplam} toplam kayıt`
+                            : `${item.badge} kayıt`
+                        }
+                        className={`shrink-0 text-[11px] px-2 py-0.5 rounded-full font-bold ${
+                          aktif
+                            ? "bg-amber-500 text-slate-950"
+                            : item.badge > 0
+                              ? item.renk || "bg-slate-100 text-slate-700"
+                              : "bg-slate-100 text-slate-400"
+                        }`}
+                      >
                         {item.badge}
                       </span>
                     )}
@@ -2376,15 +2475,52 @@ export default function PortalApp() {
                                 `%${uOran.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
                               ];
                             });
-                            exportRowsToXlsx(`Goruntulu_Teyit_Ilce_${haftaEtiket}.xlsx`, headers, rows);
+                            const tTot = businesses.reduce((s, b) => s + b.ok + b.nok, 0);
+                            const tOk = businesses.reduce((s, b) => s + b.ok, 0);
+                            const tNok = businesses.reduce((s, b) => s + b.nok, 0);
+                            const tS = businesses.reduce((s, b) => s + b.suitable, 0);
+                            const tU = businesses.reduce((s, b) => s + b.unsuitable, 0);
+                            const tE = tTot > 0 ? Math.round((tOk / tTot) * 10000) / 100 : 0;
+                            const tUy = tTot > 0 ? Math.round((tS / tTot) * 10000) / 100 : 0;
+                            exportRowsToXlsx(`Goruntulu_Teyit_Ilce_${haftaEtiket}.xlsx`, headers, rows, {
+                              title: `GÖRÜNTÜLÜ TEYİT — İLÇE / BİRİM ÖZETİ (${aktifHafta.etiket})`,
+                              subtitle: `Tarih Aralığı: ${aktifHafta.tarih_araligi || aktifHafta.week_id} • Hedef Eşleşme: %${hedefE} • Hedef Uygunluk: %${hedefU}`,
+                              theme: "violet",
+                              sheetName: "İlçe Özeti",
+                              summaryRow: [
+                                "GENEL TOPLAM",
+                                tTot,
+                                tOk,
+                                tNok,
+                                `%${tE.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+                                tS,
+                                tU,
+                                `%${tUy.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+                              ],
+                            });
                           } else if (gtAltSekme === "personel") {
                             const headers = ["Personel", "İlçe / Birim", "OK", "NOK", "Uygun", "Uygunsuz"];
                             const rows = people.map((pr) => [pr.name, pr.business, pr.ok, pr.nok, pr.suitable, pr.unsuitable]);
-                            exportRowsToXlsx(`Goruntulu_Teyit_Personel_${haftaEtiket}.xlsx`, headers, rows);
+                            const pOk = people.reduce((s, x) => s + x.ok, 0);
+                            const pNok = people.reduce((s, x) => s + x.nok, 0);
+                            const pS = people.reduce((s, x) => s + x.suitable, 0);
+                            const pU = people.reduce((s, x) => s + x.unsuitable, 0);
+                            exportRowsToXlsx(`Goruntulu_Teyit_Personel_${haftaEtiket}.xlsx`, headers, rows, {
+                              title: `GÖRÜNTÜLÜ TEYİT — PERSONEL PERFORMANSI (${aktifHafta.etiket})`,
+                              subtitle: `Tarih Aralığı: ${aktifHafta.tarih_araligi || aktifHafta.week_id} • Personel Sayısı: ${rows.length}`,
+                              theme: "violet",
+                              sheetName: "Personel",
+                              summaryRow: ["GENEL TOPLAM", `${rows.length} Personel`, pOk, pNok, pS, pU],
+                            });
                           } else {
                             const headers = ["Tarih", "Tür", "İlçe / Birim", "Personel", "İş Emri No", "Not"];
                             const rows = detaylar.map((d) => [d.date, d.tip, d.business, d.person, d.workOrder, d.note || ""]);
-                            exportRowsToXlsx(`Goruntulu_Teyit_Detay_${haftaEtiket}.xlsx`, headers, rows);
+                            exportRowsToXlsx(`Goruntulu_Teyit_Detay_${haftaEtiket}.xlsx`, headers, rows, {
+                              title: `GÖRÜNTÜLÜ TEYİT — UYGUNSUZ & EŞLEŞMEYEN (${aktifHafta.etiket})`,
+                              subtitle: `Tarih Aralığı: ${aktifHafta.tarih_araligi || aktifHafta.week_id} • Toplam Kayıt: ${rows.length}`,
+                              theme: "rose",
+                              sheetName: "Uygunsuz & Eşleşmeyen",
+                            });
                           }
                         }}
                         className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-medium px-3.5 py-2.5 rounded-xl"
@@ -3459,6 +3595,200 @@ export default function PortalApp() {
                 <button type="submit" disabled={sifreKaydediliyor} className="px-4 py-2 text-xs font-medium bg-slate-900 text-white rounded-lg">{sifreKaydediliyor ? "Kaydediliyor..." : "Şifreyi Güncelle"}</button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {komutAcik && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] flex items-start justify-center pt-[12vh] p-4"
+          onClick={() => setKomutAcik(false)}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-xl w-full overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-2.5 px-4 py-3 border-b border-slate-200">
+              <Search className="w-4 h-4 text-amber-500 shrink-0" />
+              <input
+                autoFocus
+                type="text"
+                value={komutArama}
+                onChange={(e) => setKomutArama(e.target.value)}
+                placeholder="Modül, ilçe, talep no, iş emri no veya trafo ara..."
+                className="w-full text-sm text-slate-900 placeholder:text-slate-400 outline-none bg-transparent"
+              />
+              <button
+                onClick={() => setKomutAcik(false)}
+                className="text-[11px] font-semibold text-slate-500 bg-slate-100 hover:bg-slate-200 px-2 py-1 rounded-md"
+              >
+                ESC
+              </button>
+            </div>
+            <div className="max-h-[55vh] overflow-y-auto p-2 space-y-2 text-sm">
+              {(() => {
+                const q = komutArama.trim().toLocaleLowerCase("tr-TR");
+                const modulListesi = [
+                  { id: "genel", label: "GENEL BAKIŞ", tip: "Özet" },
+                  { id: "ilce_karnesi", label: "İLÇE KARNESİ", tip: "Özet" },
+                  { id: "crm", label: "CRM SÜREÇLERİ", tip: "Modül" },
+                  { id: "aydinlatma", label: "BEKLEYEN AYDINLATMALAR", tip: "Modül" },
+                  { id: "hucreler", label: "ARIZALI HÜCRELER", tip: "Modül" },
+                  { id: "goruntulu_teyit", label: "GÖRÜNTÜLÜ TEYİT", tip: "Modül" },
+                  ...dinamikModuller.map((m) => ({
+                    id: m.modul_kodu,
+                    label: m.ad.toLocaleUpperCase("tr-TR"),
+                    tip: "Dinamik Modül",
+                  })),
+                  ...(kullanici.rol === "admin"
+                    ? [{ id: "admin", label: "YÖNETİM PANELİ", tip: "Sistem" }]
+                    : []),
+                ].filter((m) => !q || m.label.toLocaleLowerCase("tr-TR").includes(q));
+
+                const eslesenCrm = q
+                  ? crmler
+                      .filter((r) =>
+                        `${r.talep_no} ${r.ilce} ${r.mahalle || ""} ${r.trafo_adi || ""}`
+                          .toLocaleLowerCase("tr-TR")
+                          .includes(q)
+                      )
+                      .slice(0, 5)
+                  : [];
+
+                const eslesenAyd = q
+                  ? aydinlatmalar
+                      .filter((r) =>
+                        `${r.is_emri_no} ${r.ilce} ${r.adres || ""}`
+                          .toLocaleLowerCase("tr-TR")
+                          .includes(q)
+                      )
+                      .slice(0, 5)
+                  : [];
+
+                const eslesenHucre = q
+                  ? hucreler
+                      .filter((r) =>
+                        `${r.trafo_id} ${r.trafo_adi} ${r.ilce} ${r.hucre_tipi}`
+                          .toLocaleLowerCase("tr-TR")
+                          .includes(q)
+                      )
+                      .slice(0, 5)
+                  : [];
+
+                const hicYok =
+                  modulListesi.length === 0 &&
+                  eslesenCrm.length === 0 &&
+                  eslesenAyd.length === 0 &&
+                  eslesenHucre.length === 0;
+
+                if (hicYok) {
+                  return (
+                    <div className="py-8 text-center text-xs text-slate-400">
+                      &quot;{komutArama}&quot; için eşleşen modül veya kayıt bulunamadı.
+                    </div>
+                  );
+                }
+
+                return (
+                  <>
+                    {modulListesi.length > 0 && (
+                      <div>
+                        <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          Modüller &amp; Sayfalar
+                        </p>
+                        {modulListesi.map((m) => (
+                          <button
+                            key={m.id}
+                            onClick={() => {
+                              sekmeSec(m.id);
+                              setKomutAcik(false);
+                            }}
+                            className="w-full text-left flex items-center justify-between px-3 py-2 rounded-xl hover:bg-slate-100 text-slate-800 transition"
+                          >
+                            <span className="font-medium text-xs">{m.label}</span>
+                            <span className="text-[10px] text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">
+                              {m.tip}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {eslesenCrm.length > 0 && (
+                      <div>
+                        <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-sky-600">
+                          CRM Kayıtları
+                        </p>
+                        {eslesenCrm.map((r) => (
+                          <button
+                            key={`crm-${r.id}`}
+                            onClick={async () => {
+                              await sekmeSec("crm");
+                              setArama(r.talep_no);
+                              setKomutAcik(false);
+                            }}
+                            className="w-full text-left flex items-center justify-between px-3 py-2 rounded-xl hover:bg-sky-50 text-xs"
+                          >
+                            <span className="font-semibold text-slate-800">
+                              {r.talep_no} • {r.ilce}
+                            </span>
+                            <span className="text-[11px] text-slate-500">{r.durum}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {eslesenAyd.length > 0 && (
+                      <div>
+                        <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-amber-600">
+                          Bekleyen Aydınlatmalar
+                        </p>
+                        {eslesenAyd.map((r) => (
+                          <button
+                            key={`ayd-${r.id}`}
+                            onClick={async () => {
+                              await sekmeSec("aydinlatma");
+                              setArama(r.is_emri_no);
+                              setKomutAcik(false);
+                            }}
+                            className="w-full text-left flex items-center justify-between px-3 py-2 rounded-xl hover:bg-amber-50 text-xs"
+                          >
+                            <span className="font-semibold text-slate-800">
+                              {r.is_emri_no} • {r.ilce}
+                            </span>
+                            <span className="text-[11px] text-slate-500">{r.bekleme_suresi_gun} gün</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {eslesenHucre.length > 0 && (
+                      <div>
+                        <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-rose-600">
+                          Arızalı Hücreler
+                        </p>
+                        {eslesenHucre.map((r) => (
+                          <button
+                            key={`huc-${r.id}`}
+                            onClick={async () => {
+                              await sekmeSec("hucreler");
+                              setArama(r.trafo_id);
+                              setKomutAcik(false);
+                            }}
+                            className="w-full text-left flex items-center justify-between px-3 py-2 rounded-xl hover:bg-rose-50 text-xs"
+                          >
+                            <span className="font-semibold text-slate-800">
+                              {r.trafo_id} • {r.trafo_adi}
+                            </span>
+                            <span className="text-[11px] text-slate-500">{r.ilce}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
+            </div>
           </div>
         </div>
       )}
