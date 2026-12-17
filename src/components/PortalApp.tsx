@@ -473,6 +473,7 @@ export default function PortalApp() {
   }
 
   async function sabitSutunToggle(modul: string, kod: string) {
+    if (!kullanici) return;
     const anahtar = `${modul}:${kod}`.toLocaleUpperCase("tr-TR");
     const mevcutId = gizliSutunMap.get(anahtar);
     if (mevcutId !== undefined) {
