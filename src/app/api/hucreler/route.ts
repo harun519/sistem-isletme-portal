@@ -40,14 +40,18 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json();
     const { ek_alanlar: post_ek_alanlar, sira_no, ilce_id, trafo_id, trafo_adi, hucre_tipi, durum, aciklama } = body;
-    const hedefIlce = me.sorumlu_ilce_id || Number(ilce_id);
-    if (!hedefIlce || !trafo_id || !trafo_adi || !hucre_tipi) {
-      return NextResponse.json({ error: "İlçe, Trafo ID, Trafo Adı ve Hücre Tipi zorunludur." }, { status: 400 });
-    }
     const sql = getSql();
+    let hedefIlce = me.sorumlu_ilce_id || Number(ilce_id || 0);
+    if (!hedefIlce) {
+      const varsayilan = await sql`SELECT id FROM ilceler ORDER BY id ASC LIMIT 1`;
+      hedefIlce = Number(varsayilan[0]?.id || 0);
+    }
+    if (!hedefIlce) {
+      return NextResponse.json({ error: "Geçerli ilçe bulunamadı." }, { status: 400 });
+    }
     const inserted = await sql`
       INSERT INTO arizali_hucreler (sira_no, ilce_id, trafo_id, trafo_adi, hucre_tipi, durum, aciklama, ek_alanlar, olusturan_id, guncelleyen_id)
-      VALUES (${sira_no ? Number(sira_no) : null}, ${hedefIlce}, ${String(trafo_id).trim()}, ${String(trafo_adi).trim()}, ${String(hucre_tipi).trim()}, ${durum || "ARIZALI"}, ${aciklama || null}, ${JSON.stringify(post_ek_alanlar || {})}::jsonb, ${me.id}, ${me.id})
+      VALUES (${sira_no ? Number(sira_no) : null}, ${hedefIlce}, ${String(trafo_id || "-").trim()}, ${String(trafo_adi || "-").trim()}, ${String(hucre_tipi || "-").trim()}, ${durum || "ARIZALI"}, ${aciklama || null}, ${JSON.stringify(post_ek_alanlar || {})}::jsonb, ${me.id}, ${me.id})
       RETURNING id
     `;
     await sql`

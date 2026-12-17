@@ -256,6 +256,7 @@ export default function PortalApp() {
   const [yeniAlanAd, setYeniAlanAd] = useState("");
   const [yeniAlanTip, setYeniAlanTip] = useState<"text" | "number" | "date" | "select">("select");
   const [yeniAlanSecenekler, setYeniAlanSecenekler] = useState("");
+  const [duzenlenenAlanId, setDuzenlenenAlanId] = useState<number | null>(null);
 
   const [yukleniyor, setYukleniyor] = useState(false);
   const [hata, setHata] = useState<string | null>(null);
@@ -640,23 +641,36 @@ export default function PortalApp() {
       .split(",")
       .map((s) => s.trim().toLocaleUpperCase("tr-TR"))
       .filter(Boolean);
-    const res = await fetch("/api/dinamik/yapi", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        tur: "alan",
-        modul_kodu: tasarimModul,
-        alan_adi: yeniAlanAd,
-        alan_tipi: yeniAlanTip,
-        secenekler: secList,
-      }),
-    });
+    const res = duzenlenenAlanId
+      ? await fetch("/api/dinamik/yapi", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: duzenlenenAlanId,
+            alan_adi: yeniAlanAd,
+            alan_tipi: yeniAlanTip,
+            secenekler: secList,
+          }),
+        })
+      : await fetch("/api/dinamik/yapi", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            tur: "alan",
+            modul_kodu: tasarimModul,
+            alan_adi: yeniAlanAd,
+            alan_tipi: yeniAlanTip,
+            secenekler: secList,
+          }),
+        });
     if (res.ok) {
+      setDuzenlenenAlanId(null);
       setYeniAlanAd("");
       setYeniAlanSecenekler("");
+      setYeniAlanTip("select");
       if (kullanici) await verileriYukle(kullanici);
     } else {
-      alert("Sütun eklenemedi.");
+      alert(duzenlenenAlanId ? "Sütun güncellenemedi." : "Sütun eklenemedi.");
     }
   }
 
@@ -3490,9 +3504,25 @@ export default function PortalApp() {
                           className="w-full border border-slate-300 rounded-lg px-3 py-2"
                         />
                       )}
-                      <button type="submit" className="w-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold py-2.5 rounded-lg">
-                        Sütunu Ekle
-                      </button>
+                      <div className="flex gap-2">
+                        <button type="submit" className="flex-1 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold py-2.5 rounded-lg">
+                          {duzenlenenAlanId ? "Değişiklikleri Kaydet" : "Sütunu Ekle"}
+                        </button>
+                        {duzenlenenAlanId && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDuzenlenenAlanId(null);
+                              setYeniAlanAd("");
+                              setYeniAlanSecenekler("");
+                              setYeniAlanTip("select");
+                            }}
+                            className="px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold py-2.5 rounded-lg"
+                          >
+                            İptal
+                          </button>
+                        )}
+                      </div>
                     </form>
                     {["crm", "aydinlatma", "hucreler"].includes(tasarimModul) && (() => {
                       const liste = siraliSabitSutunlar(tasarimModul).filter((s) => sutunGorunurMu(tasarimModul, s.kod));
@@ -3573,7 +3603,21 @@ export default function PortalApp() {
                               <span className="text-slate-400">({a.alan_tipi})</span>
                               {a.secenekler?.length > 0 && <p className="text-slate-500 mt-0.5">{a.secenekler.join(", ")}</p>}
                             </div>
-                            <button onClick={() => yapiSil("alan", a.id)} className="text-rose-600 hover:underline">Sil</button>
+                            <div className="flex items-center gap-3 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDuzenlenenAlanId(a.id);
+                                  setYeniAlanAd(a.alan_adi);
+                                  setYeniAlanTip((a.alan_tipi as "text" | "number" | "date" | "select") || "text");
+                                  setYeniAlanSecenekler((a.secenekler || []).join(", "));
+                                }}
+                                className="text-amber-700 hover:underline font-semibold"
+                              >
+                                Düzenle
+                              </button>
+                              <button type="button" onClick={() => yapiSil("alan", a.id)} className="text-rose-600 hover:underline">Sil</button>
+                            </div>
                           </div>
                         ))}
                         {modulAlanlari(tasarimModul).length === 0 && <p className="p-4 text-xs text-slate-400 text-center">Bu modüle henüz özel sütun eklenmedi. Yukarıdaki formdan ekleyebilirsiniz.</p>}
@@ -3690,36 +3734,58 @@ export default function PortalApp() {
                 </>
               ) : (
                 <>
-                  {!kullanici.sorumlu_ilce_id && ["crm", "aydinlatma", "hucreler"].includes(aktifGorunum) && (
+                  {!kullanici.sorumlu_ilce_id && ["crm", "aydinlatma", "hucreler"].includes(aktifGorunum) && sutunGorunurMu(aktifGorunum, "ilce") && (
                     <select required value={formData.ilce_id || ""} onChange={(e) => setFormData({ ...formData, ilce_id: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">
                       {ilceler.map((i) => <option key={i.id} value={i.id}>{i.ad}</option>)}
                     </select>
                   )}
                   {aktifGorunum === "crm" && (
                     <>
-                      <input required placeholder="Talep No" value={formData.talep_no || ""} onChange={(e) => setFormData({ ...formData, talep_no: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
-                      <input placeholder="Mahalle" value={formData.mahalle || ""} onChange={(e) => setFormData({ ...formData, mahalle: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
-                      <input placeholder="Trafo / Tesis" value={formData.trafo_adi || ""} onChange={(e) => setFormData({ ...formData, trafo_adi: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
-                      <input type="date" value={formData.talep_tarihi || ""} onChange={(e) => setFormData({ ...formData, talep_tarihi: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
-                      <select value={formData.surec || crmSurecListesi[0]} onChange={(e) => setFormData({ ...formData, surec: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">
-                        {crmSurecListesi.map((s) => <option key={s} value={s}>{s}</option>)}
-                      </select>
+                      {sutunGorunurMu("crm", "talep_no") && (
+                        <input required placeholder="Talep No" value={formData.talep_no || ""} onChange={(e) => setFormData({ ...formData, talep_no: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                      )}
+                      {sutunGorunurMu("crm", "mahalle") && (
+                        <input placeholder="Mahalle" value={formData.mahalle || ""} onChange={(e) => setFormData({ ...formData, mahalle: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                      )}
+                      {sutunGorunurMu("crm", "trafo_adi") && (
+                        <input placeholder="Trafo / Tesis" value={formData.trafo_adi || ""} onChange={(e) => setFormData({ ...formData, trafo_adi: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                      )}
+                      {sutunGorunurMu("crm", "talep_tarihi") && (
+                        <input type="date" value={formData.talep_tarihi || ""} onChange={(e) => setFormData({ ...formData, talep_tarihi: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                      )}
+                      {sutunGorunurMu("crm", "surec") && (
+                        <select value={formData.surec || crmSurecListesi[0]} onChange={(e) => setFormData({ ...formData, surec: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">
+                          {crmSurecListesi.map((s) => <option key={s} value={s}>{s}</option>)}
+                        </select>
+                      )}
                     </>
                   )}
                   {aktifGorunum === "aydinlatma" && (
                     <>
-                      <input required placeholder="İş Emri No" value={formData.is_emri_no || ""} onChange={(e) => setFormData({ ...formData, is_emri_no: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
-                      <input placeholder="Mahalle / Köy" value={formData.adres || ""} onChange={(e) => setFormData({ ...formData, adres: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
-                      <input type="number" step="0.01" placeholder="Bekleme Süresi (Gün)" value={formData.bekleme_suresi_gun || ""} onChange={(e) => setFormData({ ...formData, bekleme_suresi_gun: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                      {sutunGorunurMu("aydinlatma", "is_emri_no") && (
+                        <input required placeholder="İş Emri No" value={formData.is_emri_no || ""} onChange={(e) => setFormData({ ...formData, is_emri_no: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                      )}
+                      {sutunGorunurMu("aydinlatma", "adres") && (
+                        <input placeholder="Mahalle / Köy" value={formData.adres || ""} onChange={(e) => setFormData({ ...formData, adres: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                      )}
+                      {sutunGorunurMu("aydinlatma", "bekleme_suresi_gun") && (
+                        <input type="number" step="0.01" placeholder="Bekleme Süresi (Gün)" value={formData.bekleme_suresi_gun || ""} onChange={(e) => setFormData({ ...formData, bekleme_suresi_gun: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                      )}
                     </>
                   )}
                   {aktifGorunum === "hucreler" && (
                     <>
-                      <input required placeholder="Trafo ID" value={formData.trafo_id || ""} onChange={(e) => setFormData({ ...formData, trafo_id: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
-                      <input required placeholder="Trafo Adı" value={formData.trafo_adi || ""} onChange={(e) => setFormData({ ...formData, trafo_adi: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
-                      <select required value={formData.hucre_tipi || hucreTipListesi[0]} onChange={(e) => setFormData({ ...formData, hucre_tipi: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">
-                        {hucreTipListesi.map((t) => <option key={t} value={t}>{t}</option>)}
-                      </select>
+                      {sutunGorunurMu("hucreler", "trafo_id") && (
+                        <input placeholder="Trafo ID" value={formData.trafo_id || ""} onChange={(e) => setFormData({ ...formData, trafo_id: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                      )}
+                      {sutunGorunurMu("hucreler", "trafo_adi") && (
+                        <input placeholder="Trafo Adı" value={formData.trafo_adi || ""} onChange={(e) => setFormData({ ...formData, trafo_adi: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                      )}
+                      {sutunGorunurMu("hucreler", "hucre_tipi") && (
+                        <select value={formData.hucre_tipi || hucreTipListesi[0]} onChange={(e) => setFormData({ ...formData, hucre_tipi: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">
+                          {hucreTipListesi.map((t) => <option key={t} value={t}>{t}</option>)}
+                        </select>
+                      )}
                     </>
                   )}
                   {/* Dinamik ek sütunlar */}
