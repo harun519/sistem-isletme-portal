@@ -14,6 +14,7 @@ import {
   EyeOff,
   FileSpreadsheet,
   FolderPlus,
+  GripVertical,
   KeyRound,
   Layers,
   LayoutDashboard,
@@ -257,6 +258,10 @@ export default function PortalApp() {
   const [yeniAlanTip, setYeniAlanTip] = useState<"text" | "number" | "date" | "select">("select");
   const [yeniAlanSecenekler, setYeniAlanSecenekler] = useState("");
   const [duzenlenenAlanId, setDuzenlenenAlanId] = useState<number | null>(null);
+  const [suruklenenSabit, setSuruklenenSabit] = useState<string | null>(null);
+  const [hedefSabit, setHedefSabit] = useState<string | null>(null);
+  const [suruklenenOzel, setSuruklenenOzel] = useState<number | null>(null);
+  const [hedefOzel, setHedefOzel] = useState<number | null>(null);
 
   const [yukleniyor, setYukleniyor] = useState(false);
   const [hata, setHata] = useState<string | null>(null);
@@ -595,6 +600,66 @@ export default function PortalApp() {
       if (!ordered.some((o) => o.id === b.id)) ordered.push(b);
     }
     return ordered;
+  }
+
+  async function sabitSutunBirak(modul: string, kaynakKod: string, hedefKod: string) {
+    if (!kullanici || kaynakKod === hedefKod) return;
+    const liste = siraliSabitSutunlar(modul);
+    const kIdx = liste.findIndex((x) => x.kod === kaynakKod);
+    const hIdx = liste.findIndex((x) => x.kod === hedefKod);
+    if (kIdx < 0 || hIdx < 0) return;
+    const kopya = [...liste];
+    const [item] = kopya.splice(kIdx, 1);
+    kopya.splice(hIdx, 0, item);
+
+    const prefix = `${modul.toLocaleUpperCase("tr-TR")}:`;
+    const eskiler = secenekler.filter(
+      (s) => s.kategori === "SUTUN_SIRA" && s.deger.toLocaleUpperCase("tr-TR").startsWith(prefix)
+    );
+    for (const e of eskiler) {
+      await fetch("/api/secenekler", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: e.id }),
+      });
+    }
+    const yeniDeger = `${prefix}${kopya.map((x) => x.kod).join(",")}`;
+    const res = await fetch("/api/secenekler", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kategori: "SUTUN_SIRA", deger: yeniDeger }),
+    });
+    if (res.ok) await verileriYukle(kullanici);
+  }
+
+  async function ozelSutunBirak(modul: string, kaynakId: number, hedefId: number) {
+    if (!kullanici || kaynakId === hedefId) return;
+    const liste = modulAlanlari(modul);
+    const kIdx = liste.findIndex((x) => x.id === kaynakId);
+    const hIdx = liste.findIndex((x) => x.id === hedefId);
+    if (kIdx < 0 || hIdx < 0) return;
+    const kopya = [...liste];
+    const [item] = kopya.splice(kIdx, 1);
+    kopya.splice(hIdx, 0, item);
+
+    const prefix = `${modul.toLocaleUpperCase("tr-TR")}:`;
+    const eskiler = secenekler.filter(
+      (s) => s.kategori === "OZEL_SUTUN_SIRA" && s.deger.toLocaleUpperCase("tr-TR").startsWith(prefix)
+    );
+    for (const e of eskiler) {
+      await fetch("/api/secenekler", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: e.id }),
+      });
+    }
+    const yeniDeger = `${prefix}${kopya.map((x) => x.id).join(",")}`;
+    const res = await fetch("/api/secenekler", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kategori: "OZEL_SUTUN_SIRA", deger: yeniDeger }),
+    });
+    if (res.ok) await verileriYukle(kullanici);
   }
 
   async function ozelSutunTasi(modul: string, id: number, yon: -1 | 1) {
@@ -3583,33 +3648,45 @@ export default function PortalApp() {
                               Mevcut Sabit Sütunlar
                             </span>
                             <span className="text-[10px] text-slate-400">
-                              ▲/▼ ile sırala • İstemediğini sil
+                              Sürükle-bırak ile sırala • İstemediğini sil
                             </span>
                           </div>
                           <div className="divide-y divide-slate-200/70">
-                            {liste.map((s, idx) => (
-                              <div key={s.kod} className="flex items-center justify-between px-3.5 py-1.5 text-xs gap-2">
+                            {liste.map((s) => (
+                              <div
+                                key={s.kod}
+                                draggable
+                                onDragStart={() => setSuruklenenSabit(s.kod)}
+                                onDragOver={(e) => {
+                                  e.preventDefault();
+                                  if (suruklenenSabit && suruklenenSabit !== s.kod) setHedefSabit(s.kod);
+                                }}
+                                onDragLeave={() => {
+                                  if (hedefSabit === s.kod) setHedefSabit(null);
+                                }}
+                                onDrop={async (e) => {
+                                  e.preventDefault();
+                                  const kaynak = suruklenenSabit;
+                                  setSuruklenenSabit(null);
+                                  setHedefSabit(null);
+                                  if (kaynak && kaynak !== s.kod) {
+                                    await sabitSutunBirak(tasarimModul, kaynak, s.kod);
+                                  }
+                                }}
+                                onDragEnd={() => {
+                                  setSuruklenenSabit(null);
+                                  setHedefSabit(null);
+                                }}
+                                className={`flex items-center justify-between px-3.5 py-2 text-xs gap-2 transition select-none ${
+                                  suruklenenSabit === s.kod
+                                    ? "opacity-40 bg-amber-50"
+                                    : hedefSabit === s.kod
+                                      ? "bg-amber-50 border-t-2 border-amber-500"
+                                      : "hover:bg-white"
+                                }`}
+                              >
                                 <div className="flex items-center gap-2 min-w-0">
-                                  <div className="flex items-center gap-0.5 shrink-0">
-                                    <button
-                                      type="button"
-                                      disabled={idx === 0}
-                                      onClick={() => sabitSutunTasi(tasarimModul, s.kod, -1)}
-                                      className="px-1.5 py-0.5 rounded bg-white border border-slate-200 hover:bg-slate-100 disabled:opacity-30 text-[10px] leading-none"
-                                      title="Yukarı taşı"
-                                    >
-                                      ▲
-                                    </button>
-                                    <button
-                                      type="button"
-                                      disabled={idx === liste.length - 1}
-                                      onClick={() => sabitSutunTasi(tasarimModul, s.kod, 1)}
-                                      className="px-1.5 py-0.5 rounded bg-white border border-slate-200 hover:bg-slate-100 disabled:opacity-30 text-[10px] leading-none"
-                                      title="Aşağı taşı"
-                                    >
-                                      ▼
-                                    </button>
-                                  </div>
+                                  <GripVertical className="w-4 h-4 text-slate-400 cursor-grab active:cursor-grabbing shrink-0" />
                                   <span className="font-semibold text-slate-700 truncate">{s.ad}</span>
                                   <span className="text-[11px] text-slate-400 shrink-0">({s.tip})</span>
                                 </div>
@@ -3641,33 +3718,50 @@ export default function PortalApp() {
                       );
                     })()}
                     <div className="space-y-1.5">
-                      <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 px-1">
-                        Sonradan Eklenen Özel Sütunlar
-                      </p>
+                      <div className="flex items-center justify-between px-1">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                          Sonradan Eklenen Özel Sütunlar
+                        </p>
+                        <span className="text-[10px] text-slate-400">
+                          Sürükle-bırak ile sırala
+                        </span>
+                      </div>
                       <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl max-h-72 overflow-y-auto">
-                        {modulAlanlari(tasarimModul).map((a, idx, arr) => (
-                          <div key={a.id} className="flex items-center justify-between px-3.5 py-2 text-xs gap-2">
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <div className="flex items-center gap-0.5 shrink-0">
-                                <button
-                                  type="button"
-                                  disabled={idx === 0}
-                                  onClick={() => ozelSutunTasi(tasarimModul, a.id, -1)}
-                                  className="px-1.5 py-0.5 rounded bg-white border border-slate-200 hover:bg-slate-100 disabled:opacity-30 text-[10px] leading-none"
-                                  title="Yukarı taşı"
-                                >
-                                  ▲
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={idx === arr.length - 1}
-                                  onClick={() => ozelSutunTasi(tasarimModul, a.id, 1)}
-                                  className="px-1.5 py-0.5 rounded bg-white border border-slate-200 hover:bg-slate-100 disabled:opacity-30 text-[10px] leading-none"
-                                  title="Aşağı taşı"
-                                >
-                                  ▼
-                                </button>
-                              </div>
+                        {modulAlanlari(tasarimModul).map((a) => (
+                          <div
+                            key={a.id}
+                            draggable
+                            onDragStart={() => setSuruklenenOzel(a.id)}
+                            onDragOver={(e) => {
+                              e.preventDefault();
+                              if (suruklenenOzel !== null && suruklenenOzel !== a.id) setHedefOzel(a.id);
+                            }}
+                            onDragLeave={() => {
+                              if (hedefOzel === a.id) setHedefOzel(null);
+                            }}
+                            onDrop={async (e) => {
+                              e.preventDefault();
+                              const kaynak = suruklenenOzel;
+                              setSuruklenenOzel(null);
+                              setHedefOzel(null);
+                              if (kaynak !== null && kaynak !== a.id) {
+                                await ozelSutunBirak(tasarimModul, kaynak, a.id);
+                              }
+                            }}
+                            onDragEnd={() => {
+                              setSuruklenenOzel(null);
+                              setHedefOzel(null);
+                            }}
+                            className={`flex items-center justify-between px-3.5 py-2.5 text-xs gap-2 transition select-none ${
+                              suruklenenOzel === a.id
+                                ? "opacity-40 bg-amber-50"
+                                : hedefOzel === a.id
+                                  ? "bg-amber-50 border-t-2 border-amber-500"
+                                  : "hover:bg-slate-50"
+                            }`}
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <GripVertical className="w-4 h-4 text-slate-400 cursor-grab active:cursor-grabbing shrink-0" />
                               <div className="min-w-0">
                                 <span className="font-bold text-slate-800">{a.alan_adi}</span>{" "}
                                 <span className="text-slate-400">({a.alan_tipi})</span>
