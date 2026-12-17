@@ -1907,7 +1907,20 @@ export default function PortalApp() {
                 </div>
                 {duzenlemeYetkili && seciliIds.length > 0 && (
                   <div className="px-4 py-2.5 bg-amber-50 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="font-semibold text-amber-900">{seciliIds.length} kayıt seçildi</span>
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-amber-900">{seciliIds.length} kayıt seçildi</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSeciliIds([]);
+                          setTopluDurum("");
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 font-medium rounded-lg transition"
+                        title="Tüm seçimleri temizle"
+                      >
+                        <X className="w-3.5 h-3.5" /> Seçimi İptal Et
+                      </button>
+                    </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <select
                         value={topluDurum}
@@ -2128,7 +2141,20 @@ export default function PortalApp() {
                 </div>
                 {duzenlemeYetkili && seciliIds.length > 0 && (
                   <div className="px-4 py-2.5 bg-amber-50 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="font-semibold text-amber-900">{seciliIds.length} kayıt seçildi</span>
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-amber-900">{seciliIds.length} kayıt seçildi</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSeciliIds([]);
+                          setTopluDurum("");
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 font-medium rounded-lg transition"
+                        title="Tüm seçimleri temizle"
+                      >
+                        <X className="w-3.5 h-3.5" /> Seçimi İptal Et
+                      </button>
+                    </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <select
                         value={topluDurum}
@@ -2305,7 +2331,20 @@ export default function PortalApp() {
                 </div>
                 {duzenlemeYetkili && seciliIds.length > 0 && (
                   <div className="px-4 py-2.5 bg-amber-50 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="font-semibold text-amber-900">{seciliIds.length} kayıt seçildi</span>
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-amber-900">{seciliIds.length} kayıt seçildi</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSeciliIds([]);
+                          setTopluDurum("");
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 font-medium rounded-lg transition"
+                        title="Tüm seçimleri temizle"
+                      >
+                        <X className="w-3.5 h-3.5" /> Seçimi İptal Et
+                      </button>
+                    </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <select
                         value={topluDurum}
@@ -3039,7 +3078,20 @@ export default function PortalApp() {
                       : [];
                     return (
                       <div className="px-4 py-2.5 bg-amber-50 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <span className="font-semibold text-amber-900">{seciliIds.length} kayıt seçildi</span>
+                        <div className="flex items-center gap-2">
+                      <span className="font-semibold text-amber-900">{seciliIds.length} kayıt seçildi</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSeciliIds([]);
+                          setTopluDurum("");
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 font-medium rounded-lg transition"
+                        title="Tüm seçimleri temizle"
+                      >
+                        <X className="w-3.5 h-3.5" /> Seçimi İptal Et
+                      </button>
+                    </div>
                         <div className="flex flex-wrap items-center gap-2">
                           {aktifAlan && (
                             <>
@@ -3270,18 +3322,86 @@ export default function PortalApp() {
                         Sütunu Ekle
                       </button>
                     </form>
-                    <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl max-h-60 overflow-y-auto">
-                      {modulAlanlari(tasarimModul).map((a) => (
-                        <div key={a.id} className="flex items-center justify-between px-3.5 py-2 text-xs">
-                          <div>
-                            <span className="font-bold text-slate-800">{a.alan_adi}</span>{" "}
-                            <span className="text-slate-400">({a.alan_tipi})</span>
-                            {a.secenekler?.length > 0 && <p className="text-slate-500 mt-0.5">{a.secenekler.join(", ")}</p>}
+                    {["crm", "aydinlatma", "hucreler"].includes(tasarimModul) && (() => {
+                      const sabitSutunlar: Record<string, Array<{ ad: string; tip: string; kategori?: string }>> = {
+                        crm: [
+                          { ad: "Talep No", tip: "sabit metin" },
+                          { ad: "İlçe", tip: "liste" },
+                          { ad: "Mahalle", tip: "sabit metin" },
+                          { ad: "Trafo / Tesis", tip: "sabit metin" },
+                          { ad: "Talep Tarihi", tip: "tarih" },
+                          { ad: "Süreç", tip: "combobox", kategori: "CRM_SUREC" },
+                          { ad: "Durum", tip: "combobox", kategori: "CRM_DURUM" },
+                        ],
+                        aydinlatma: [
+                          { ad: "İş Emri No", tip: "sabit metin" },
+                          { ad: "İlçe", tip: "liste" },
+                          { ad: "Mahalle / Köy / Adres", tip: "sabit metin" },
+                          { ad: "Bekleme Süresi (Gün)", tip: "sayı" },
+                          { ad: "Durum", tip: "combobox", kategori: "AYDINLATMA_DURUM" },
+                        ],
+                        hucreler: [
+                          { ad: "Sıra No", tip: "otomatik" },
+                          { ad: "İlçe", tip: "liste" },
+                          { ad: "Trafo ID", tip: "sabit metin" },
+                          { ad: "Trafo Adı", tip: "sabit metin" },
+                          { ad: "Hücre Tipi", tip: "combobox", kategori: "HUCRE_TIPI" },
+                          { ad: "Durum", tip: "combobox", kategori: "HUCRE_DURUM" },
+                        ],
+                      };
+                      const liste = sabitSutunlar[tasarimModul] || [];
+                      return (
+                        <div className="bg-slate-50 border border-slate-200 rounded-xl overflow-hidden">
+                          <div className="px-3.5 py-2 border-b border-slate-200 flex items-center justify-between">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                              Mevcut Sabit Sütunlar
+                            </span>
+                            <span className="text-[10px] text-slate-400">
+                              Silinemez — seçenekler Sabit Listeler&apos;den yönetilir
+                            </span>
                           </div>
-                          <button onClick={() => yapiSil("alan", a.id)} className="text-rose-600 hover:underline">Sil</button>
+                          <div className="divide-y divide-slate-200/70">
+                            {liste.map((s) => (
+                              <div key={s.ad} className="flex items-center justify-between px-3.5 py-1.5 text-xs">
+                                <div>
+                                  <span className="font-semibold text-slate-700">{s.ad}</span>{" "}
+                                  <span className="text-[11px] text-slate-400">({s.tip})</span>
+                                </div>
+                                {s.kategori && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSeciliKategori(s.kategori!);
+                                      setAdminAltSekme("listeler");
+                                    }}
+                                    className="text-[11px] font-semibold text-amber-700 hover:text-amber-900 hover:underline"
+                                  >
+                                    Seçenekleri Düzenle →
+                                  </button>
+                                )}
+                              </div>
+                            ))}
+                          </div>
                         </div>
-                      ))}
-                      {modulAlanlari(tasarimModul).length === 0 && <p className="p-4 text-xs text-slate-400 text-center">Bu modülde özel sütun yok.</p>}
+                      );
+                    })()}
+                    <div className="space-y-1.5">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 px-1">
+                        Sonradan Eklenen Özel Sütunlar
+                      </p>
+                      <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl max-h-60 overflow-y-auto">
+                        {modulAlanlari(tasarimModul).map((a) => (
+                          <div key={a.id} className="flex items-center justify-between px-3.5 py-2 text-xs">
+                            <div>
+                              <span className="font-bold text-slate-800">{a.alan_adi}</span>{" "}
+                              <span className="text-slate-400">({a.alan_tipi})</span>
+                              {a.secenekler?.length > 0 && <p className="text-slate-500 mt-0.5">{a.secenekler.join(", ")}</p>}
+                            </div>
+                            <button onClick={() => yapiSil("alan", a.id)} className="text-rose-600 hover:underline">Sil</button>
+                          </div>
+                        ))}
+                        {modulAlanlari(tasarimModul).length === 0 && <p className="p-4 text-xs text-slate-400 text-center">Bu modüle henüz özel sütun eklenmedi. Yukarıdaki formdan ekleyebilirsiniz.</p>}
+                      </div>
                     </div>
                   </div>
                 </div>
