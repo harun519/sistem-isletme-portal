@@ -19,6 +19,7 @@ import {
   Lock,
   LogOut,
   Mail,
+  MapPin,
   Menu,
   Pencil,
   Plus,
@@ -37,6 +38,7 @@ import {
 import { mapAydinlatmaRows, MappedAydinlatmaRow, parseExcelOrCsvFile } from "@/lib/excelParser";
 import { exportRowsToXlsx } from "@/lib/excelExport";
 import IslemGecmisiTab from "@/components/IslemGecmisiTab";
+import IlceKarnesiView from "@/components/IlceKarnesiView";
 import loginBg from "@/assets/login-bg.jpg";
 
 type Ilce = { id: number; ad: string };
@@ -372,7 +374,7 @@ export default function PortalApp() {
       if (adminJson?.kullanicilar) {
         setAdminUsers(adminJson.kullanicilar);
       }
-      if (!["genel", "crm", "aydinlatma", "hucreler", "goruntulu_teyit", "admin"].includes(aktifGorunum)) {
+      if (!["genel", "ilce_karnesi", "crm", "aydinlatma", "hucreler", "goruntulu_teyit", "admin"].includes(aktifGorunum)) {
         await dinamikKayitlariYukle(aktifGorunum);
       }
     } catch {
@@ -987,7 +989,7 @@ export default function PortalApp() {
     e.preventDefault();
     setKaydediliyor(true);
     setFormHata(null);
-    const isOzelModul = !["genel", "crm", "aydinlatma", "hucreler", "admin"].includes(aktifGorunum);
+    const isOzelModul = !["genel", "ilce_karnesi", "crm", "aydinlatma", "hucreler", "goruntulu_teyit", "admin"].includes(aktifGorunum);
     const endpoint =
       aktifGorunum === "crm"
         ? "/api/crm"
@@ -1153,7 +1155,7 @@ export default function PortalApp() {
     setTopluDurum("");
     setTopluAlanKod("");
     setMobilMenuAcik(false);
-    if (!["genel", "crm", "aydinlatma", "hucreler", "goruntulu_teyit", "admin"].includes(view)) {
+    if (!["genel", "ilce_karnesi", "crm", "aydinlatma", "hucreler", "goruntulu_teyit", "admin"].includes(view)) {
       await dinamikKayitlariYukle(view);
     }
   }
@@ -1380,6 +1382,7 @@ export default function PortalApp() {
             {(
               [
                 { id: "genel", label: "GENEL BAKIŞ", icon: <LayoutDashboard className="w-4 h-4 shrink-0" /> },
+                { id: "ilce_karnesi", label: "İLÇE KARNESİ", icon: <MapPin className="w-4 h-4 shrink-0" /> },
                 { id: "crm", label: "CRM SÜREÇLERİ", icon: <Activity className="w-4 h-4 shrink-0" />, badge: crmler.length },
                 { id: "aydinlatma", label: "BEKLEYEN AYDINLATMALAR", icon: <Lightbulb className="w-4 h-4 shrink-0" />, badge: aydinlatmalar.length },
                 { id: "hucreler", label: "ARIZALI HÜCRELER", icon: <AlertTriangle className="w-4 h-4 shrink-0" />, badge: hucreler.length },
@@ -1581,6 +1584,32 @@ export default function PortalApp() {
                 </div>
               </div>
             </div>
+          )}
+
+          {aktifGorunum === "ilce_karnesi" && (
+            <IlceKarnesiView
+              ilceler={ilceler}
+              sorumluIlceAd={kullanici.sorumlu_ilce_ad}
+              crmler={crmler}
+              aydinlatmalar={aydinlatmalar}
+              hucreler={hucreler}
+              dinamikModuller={dinamikModuller}
+              goruntuluTeyitler={goruntuluTeyitler}
+              onModuleOpen={async (view, ilceAd) => {
+                setAktifGorunum(view);
+                setArama("");
+                setIlceFiltre(ilceAd || "TÜMÜ");
+                setSurecFiltre("TÜMÜ");
+                setAydDurumFiltre("TÜMÜ");
+                setHucreDurumFiltre("TÜMÜ");
+                setDinamikAlanFiltre({});
+                setSeciliIds([]);
+                setMobilMenuAcik(false);
+                if (!["genel", "ilce_karnesi", "crm", "aydinlatma", "hucreler", "goruntulu_teyit", "admin"].includes(view)) {
+                  await dinamikKayitlariYukle(view);
+                }
+              }}
+            />
           )}
 
           {aktifGorunum === "crm" && (
@@ -2294,6 +2323,44 @@ export default function PortalApp() {
                           </option>
                         ))}
                       </select>
+                    )}
+                    {aktifHafta && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const haftaEtiket = (aktifHafta.week_id || "Rapor").replace(/\s+/g, "_");
+                          if (gtAltSekme === "ilce") {
+                            const headers = ["İlçe / Birim", "Toplam", "OK", "NOK", "Eşleşme %", "Uygun", "Uygunsuz", "Uygunluk %"];
+                            const rows = businesses.map((b) => {
+                              const tot = b.ok + b.nok;
+                              const eOran = tot > 0 ? Math.round((b.ok / tot) * 10000) / 100 : 0;
+                              const uOran = tot > 0 ? Math.round((b.suitable / tot) * 10000) / 100 : 0;
+                              return [
+                                b.name,
+                                tot,
+                                b.ok,
+                                b.nok,
+                                `%${eOran.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+                                b.suitable,
+                                b.unsuitable,
+                                `%${uOran.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+                              ];
+                            });
+                            exportRowsToXlsx(`Goruntulu_Teyit_Ilce_${haftaEtiket}.xlsx`, headers, rows);
+                          } else if (gtAltSekme === "personel") {
+                            const headers = ["Personel", "İlçe / Birim", "OK", "NOK", "Uygun", "Uygunsuz"];
+                            const rows = people.map((pr) => [pr.name, pr.business, pr.ok, pr.nok, pr.suitable, pr.unsuitable]);
+                            exportRowsToXlsx(`Goruntulu_Teyit_Personel_${haftaEtiket}.xlsx`, headers, rows);
+                          } else {
+                            const headers = ["Tarih", "Tür", "İlçe / Birim", "Personel", "İş Emri No", "Not"];
+                            const rows = detaylar.map((d) => [d.date, d.tip, d.business, d.person, d.workOrder, d.note || ""]);
+                            exportRowsToXlsx(`Goruntulu_Teyit_Detay_${haftaEtiket}.xlsx`, headers, rows);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-medium px-3.5 py-2.5 rounded-xl"
+                      >
+                        <Download className="w-4 h-4" /> Excel&apos;e İndir
+                      </button>
                     )}
                     <button
                       onClick={gtSenkronizeEt}
