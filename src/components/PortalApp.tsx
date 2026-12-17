@@ -2201,7 +2201,7 @@ export default function PortalApp() {
                 )}
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-max text-sm text-left whitespace-nowrap">
-                    <thead className="bg-slate-100 text-slate-600 text-xs uppercase">
+                    <thead className="bg-slate-800 text-slate-100 text-[11px] font-bold tracking-wider uppercase border-b-2 border-sky-400 [&_tr]:divide-x [&_tr]:divide-slate-700/80">
                       <tr>
                         {duzenlemeYetkili && (
                           <th className="px-3 py-3 w-8">
@@ -2218,43 +2218,43 @@ export default function PortalApp() {
                           .map((s) => {
                             if (s.kod === "talep_no")
                               return (
-                                <th key={s.kod} onClick={() => setCrmSirala(crmSirala === "talep_asc" ? "talep_desc" : "talep_asc")} className="px-4 py-3 cursor-pointer hover:text-slate-900 select-none" title="Talep No'ya göre sırala">
+                                <th key={s.kod} onClick={() => setCrmSirala(crmSirala === "talep_asc" ? "talep_desc" : "talep_asc")} className="px-4 py-3 cursor-pointer hover:text-amber-300 select-none" title="Talep No'ya göre sırala">
                                   Talep No ↕
                                 </th>
                               );
                             if (s.kod === "ilce")
                               return (
-                                <th key={s.kod} onClick={() => setCrmSirala("ilce_asc")} className="px-4 py-3 cursor-pointer hover:text-slate-900 select-none" title="İlçeye göre sırala">
+                                <th key={s.kod} onClick={() => setCrmSirala("ilce_asc")} className="px-4 py-3 cursor-pointer hover:text-amber-300 select-none" title="İlçeye göre sırala">
                                   İlçe ↕
                                 </th>
                               );
                             if (s.kod === "talep_tarihi")
                               return (
-                                <th key={s.kod} onClick={() => setCrmSirala(crmSirala === "tarih_desc" ? "tarih_asc" : "tarih_desc")} className="px-4 py-3 cursor-pointer hover:text-slate-900 select-none whitespace-nowrap" title="Tarihe göre sırala">
+                                <th key={s.kod} onClick={() => setCrmSirala(crmSirala === "tarih_desc" ? "tarih_asc" : "tarih_desc")} className="px-4 py-3 cursor-pointer hover:text-amber-300 select-none whitespace-nowrap" title="Tarihe göre sırala">
                                   Tarih {crmSirala === "tarih_desc" ? "↓" : crmSirala === "tarih_asc" ? "↑" : "↕"}
                                 </th>
                               );
                             if (s.kod === "surec")
                               return (
-                                <th key={s.kod} onClick={() => setCrmSirala("surec_asc")} className="px-4 py-3 cursor-pointer hover:text-slate-900 select-none" title="Sürece göre sırala">
+                                <th key={s.kod} onClick={() => setCrmSirala("surec_asc")} className="px-4 py-3 cursor-pointer hover:text-amber-300 select-none" title="Sürece göre sırala">
                                   Süreç ↕
                                 </th>
                               );
                             if (s.kod === "durum")
                               return (
-                                <th key={s.kod} onClick={() => setCrmSirala("durum_asc")} className="px-4 py-3 cursor-pointer hover:text-slate-900 select-none" title="Duruma göre sırala">
+                                <th key={s.kod} onClick={() => setCrmSirala("durum_asc")} className="px-4 py-3 cursor-pointer hover:text-amber-300 select-none" title="Duruma göre sırala">
                                   Durum ↕
                                 </th>
                               );
                             return <th key={s.kod} className="px-4 py-3">{s.ad}</th>;
                           })}
                         {modulAlanlari("crm").map((a) => <th key={a.alan_kodu} className="px-4 py-3">{a.alan_adi}</th>)}
-                        <th className="px-4 py-3 text-right">İşlem</th>
+                        <th className="px-4 py-3 text-right sticky right-0 z-10 bg-slate-800 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.25)]">İşlem</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200">
+                    <tbody className="divide-y divide-slate-200 [&_tr]:divide-x [&_tr]:divide-slate-200/60">
                       {filtreliCrm.map((r) => (
-                        <tr key={r.id} className={`hover:bg-slate-50 ${seciliIds.includes(r.id) ? "bg-amber-50/50" : ""}`}>
+                        <tr key={r.id} className={`transition-colors divide-x divide-slate-200/70 ${seciliIds.includes(r.id) ? "bg-amber-50/80 hover:bg-amber-100/70" : "odd:bg-white even:bg-slate-50/75 hover:bg-amber-50/45"}`}>
                           {duzenlemeYetkili && (
                             <td className="px-3 py-2.5">
                               <input
@@ -2294,7 +2294,7 @@ export default function PortalApp() {
                               <span className="text-xs text-slate-700 font-medium">{r.ek_alanlar?.[a.alan_kodu] || "-"}</span>
                             </td>
                           ))}
-                          <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                          <td className="px-4 py-2.5 text-right whitespace-nowrap sticky right-0 bg-inherit shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.08)]">
                             <button
                               onClick={(e) =>
                                 islemMenuAc(
@@ -2442,7 +2442,7 @@ export default function PortalApp() {
                 )}
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-max text-sm text-left whitespace-nowrap">
-                    <thead className="bg-slate-100 text-slate-600 text-xs uppercase select-none">
+                    <thead className="bg-slate-800 text-slate-100 text-[11px] font-bold tracking-wider uppercase select-none border-b-2 border-amber-400 [&_tr]:divide-x [&_tr]:divide-slate-700/80">
                       <tr>
                         {duzenlemeYetkili && (
                           <th className="px-3 py-3 w-8">
@@ -2459,37 +2459,37 @@ export default function PortalApp() {
                           .map((s) => {
                             if (s.kod === "is_emri_no")
                               return (
-                                <th key={s.kod} onClick={() => setAydSirala(aydSirala === "is_emri_asc" ? "is_emri_desc" : "is_emri_asc")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                                <th key={s.kod} onClick={() => setAydSirala(aydSirala === "is_emri_asc" ? "is_emri_desc" : "is_emri_asc")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
                                   İş Emri No {aydSirala === "is_emri_asc" ? "↑" : aydSirala === "is_emri_desc" ? "↓" : ""}
                                 </th>
                               );
                             if (s.kod === "ilce")
                               return (
-                                <th key={s.kod} onClick={() => setAydSirala("ilce_asc")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                                <th key={s.kod} onClick={() => setAydSirala("ilce_asc")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
                                   İlçe {aydSirala === "ilce_asc" ? "↑" : ""}
                                 </th>
                               );
                             if (s.kod === "bekleme_suresi_gun")
                               return (
-                                <th key={s.kod} onClick={() => setAydSirala(aydSirala === "bekleme_desc" ? "bekleme_asc" : "bekleme_desc")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                                <th key={s.kod} onClick={() => setAydSirala(aydSirala === "bekleme_desc" ? "bekleme_asc" : "bekleme_desc")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
                                   Bekleme (Gün) {aydSirala === "bekleme_desc" ? "↓" : aydSirala === "bekleme_asc" ? "↑" : ""}
                                 </th>
                               );
                             if (s.kod === "durum")
                               return (
-                                <th key={s.kod} onClick={() => setAydSirala("durum_asc")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                                <th key={s.kod} onClick={() => setAydSirala("durum_asc")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
                                   Durum {aydSirala === "durum_asc" ? "↑" : ""}
                                 </th>
                               );
                             return <th key={s.kod} className="px-4 py-3">{s.ad}</th>;
                           })}
                         {modulAlanlari("aydinlatma").map((a) => <th key={a.alan_kodu} className="px-4 py-3">{a.alan_adi}</th>)}
-                        <th className="px-4 py-3 text-right">İşlem</th>
+                        <th className="px-4 py-3 text-right sticky right-0 z-10 bg-slate-800 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.25)]">İşlem</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200">
+                    <tbody className="divide-y divide-slate-200 [&_tr]:divide-x [&_tr]:divide-slate-200/60">
                       {filtreliAydinlatma.map((r) => (
-                        <tr key={r.id} className={`hover:bg-slate-50 ${seciliIds.includes(r.id) ? "bg-amber-50/50" : ""}`}>
+                        <tr key={r.id} className={`transition-colors divide-x divide-slate-200/70 ${seciliIds.includes(r.id) ? "bg-amber-50/80 hover:bg-amber-100/70" : "odd:bg-white even:bg-slate-50/75 hover:bg-amber-50/45"}`}>
                           {duzenlemeYetkili && (
                             <td className="px-3 py-2.5">
                               <input
@@ -2520,7 +2520,7 @@ export default function PortalApp() {
                               <span className="text-xs text-slate-700 font-medium">{r.ek_alanlar?.[a.alan_kodu] || "-"}</span>
                             </td>
                           ))}
-                          <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                          <td className="px-4 py-2.5 text-right whitespace-nowrap sticky right-0 bg-inherit shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.08)]">
                             <button
                               onClick={(e) =>
                                 islemMenuAc(
@@ -2654,7 +2654,7 @@ export default function PortalApp() {
                 )}
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-max text-sm text-left whitespace-nowrap">
-                    <thead className="bg-slate-100 text-slate-600 text-xs uppercase select-none">
+                    <thead className="bg-slate-800 text-slate-100 text-[11px] font-bold tracking-wider uppercase select-none border-b-2 border-rose-400 [&_tr]:divide-x [&_tr]:divide-slate-700/80">
                       <tr>
                         {duzenlemeYetkili && (
                           <th className="px-3 py-3 w-8">
@@ -2671,43 +2671,43 @@ export default function PortalApp() {
                           .map((s) => {
                             if (s.kod === "sira_no")
                               return (
-                                <th key={s.kod} onClick={() => setHucreSirala(hucreSirala === "id_desc" ? "id_asc" : "id_desc")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                                <th key={s.kod} onClick={() => setHucreSirala(hucreSirala === "id_desc" ? "id_asc" : "id_desc")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
                                   Sıra No {hucreSirala === "id_desc" ? "↓" : hucreSirala === "id_asc" ? "↑" : ""}
                                 </th>
                               );
                             if (s.kod === "ilce")
                               return (
-                                <th key={s.kod} onClick={() => setHucreSirala("ilce_asc")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                                <th key={s.kod} onClick={() => setHucreSirala("ilce_asc")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
                                   İlçe {hucreSirala === "ilce_asc" ? "↑" : ""}
                                 </th>
                               );
                             if (s.kod === "trafo_adi")
                               return (
-                                <th key={s.kod} onClick={() => setHucreSirala("trafo_asc")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                                <th key={s.kod} onClick={() => setHucreSirala("trafo_asc")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
                                   Trafo Adı {hucreSirala === "trafo_asc" ? "↑" : ""}
                                 </th>
                               );
                             if (s.kod === "hucre_tipi")
                               return (
-                                <th key={s.kod} onClick={() => setHucreSirala("tip_asc")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                                <th key={s.kod} onClick={() => setHucreSirala("tip_asc")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
                                   Hücre Tipi {hucreSirala === "tip_asc" ? "↑" : ""}
                                 </th>
                               );
                             if (s.kod === "durum")
                               return (
-                                <th key={s.kod} onClick={() => setHucreSirala("durum_asc")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                                <th key={s.kod} onClick={() => setHucreSirala("durum_asc")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
                                   Durum {hucreSirala === "durum_asc" ? "↑" : ""}
                                 </th>
                               );
                             return <th key={s.kod} className="px-4 py-3">{s.ad}</th>;
                           })}
                         {modulAlanlari("hucreler").map((a) => <th key={a.alan_kodu} className="px-4 py-3">{a.alan_adi}</th>)}
-                        <th className="px-4 py-3 text-right">İşlem</th>
+                        <th className="px-4 py-3 text-right sticky right-0 z-10 bg-slate-800 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.25)]">İşlem</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200">
+                    <tbody className="divide-y divide-slate-200 [&_tr]:divide-x [&_tr]:divide-slate-200/60">
                       {filtreliHucreler.map((r, rowIdx) => (
-                        <tr key={r.id} className={`hover:bg-slate-50 ${seciliIds.includes(r.id) ? "bg-amber-50/50" : ""}`}>
+                        <tr key={r.id} className={`transition-colors divide-x divide-slate-200/70 ${seciliIds.includes(r.id) ? "bg-amber-50/80 hover:bg-amber-100/70" : "odd:bg-white even:bg-slate-50/75 hover:bg-amber-50/45"}`}>
                           {duzenlemeYetkili && (
                             <td className="px-3 py-2.5">
                               <input
@@ -2746,7 +2746,7 @@ export default function PortalApp() {
                               <span className="text-xs text-slate-700 font-medium">{r.ek_alanlar?.[a.alan_kodu] || "-"}</span>
                             </td>
                           ))}
-                          <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                          <td className="px-4 py-2.5 text-right whitespace-nowrap sticky right-0 bg-inherit shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.08)]">
                             <button
                               onClick={(e) =>
                                 islemMenuAc(
@@ -3118,35 +3118,35 @@ export default function PortalApp() {
                     {gtAltSekme === "ilce" && (
                       <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
                         <table className="w-full min-w-max text-sm text-left whitespace-nowrap">
-                          <thead className="bg-slate-100 text-slate-600 text-xs uppercase select-none">
+                          <thead className="bg-slate-800 text-slate-100 text-[11px] font-bold tracking-wider uppercase select-none border-b-2 border-violet-400 [&_tr]:divide-x [&_tr]:divide-slate-700/80">
                             <tr>
-                              <th onClick={() => toggleIlceSort("name")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                              <th onClick={() => toggleIlceSort("name")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
                                 İlçe / Birim {gtIlceSirala.alan === "name" ? (gtIlceSirala.yon === "asc" ? "↑" : "↓") : ""}
                               </th>
-                              <th onClick={() => toggleIlceSort("total")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                              <th onClick={() => toggleIlceSort("total")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
                                 Toplam {gtIlceSirala.alan === "total" ? (gtIlceSirala.yon === "asc" ? "↑" : "↓") : ""}
                               </th>
-                              <th onClick={() => toggleIlceSort("ok")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                              <th onClick={() => toggleIlceSort("ok")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
                                 OK {gtIlceSirala.alan === "ok" ? (gtIlceSirala.yon === "asc" ? "↑" : "↓") : ""}
                               </th>
-                              <th onClick={() => toggleIlceSort("nok")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                              <th onClick={() => toggleIlceSort("nok")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
                                 NOK {gtIlceSirala.alan === "nok" ? (gtIlceSirala.yon === "asc" ? "↑" : "↓") : ""}
                               </th>
-                              <th onClick={() => toggleIlceSort("eslesme")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                              <th onClick={() => toggleIlceSort("eslesme")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
                                 Eşleşme % {gtIlceSirala.alan === "eslesme" ? (gtIlceSirala.yon === "asc" ? "↑" : "↓") : ""}
                               </th>
-                              <th onClick={() => toggleIlceSort("suitable")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                              <th onClick={() => toggleIlceSort("suitable")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
                                 Uygun {gtIlceSirala.alan === "suitable" ? (gtIlceSirala.yon === "asc" ? "↑" : "↓") : ""}
                               </th>
-                              <th onClick={() => toggleIlceSort("unsuitable")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                              <th onClick={() => toggleIlceSort("unsuitable")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
                                 Uygunsuz {gtIlceSirala.alan === "unsuitable" ? (gtIlceSirala.yon === "asc" ? "↑" : "↓") : ""}
                               </th>
-                              <th onClick={() => toggleIlceSort("uygunluk")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                              <th onClick={() => toggleIlceSort("uygunluk")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
                                 Uygunluk % {gtIlceSirala.alan === "uygunluk" ? (gtIlceSirala.yon === "asc" ? "↑" : "↓") : ""}
                               </th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-slate-200">
+                          <tbody className="divide-y divide-slate-200 [&_tr]:divide-x [&_tr]:divide-slate-200/60">
                             {businesses.map((b) => {
                               const tot = b.ok + b.nok;
                               const eOran = tot > 0 ? Math.round((b.ok / tot) * 10000) / 100 : 0;
@@ -3180,29 +3180,29 @@ export default function PortalApp() {
                     {gtAltSekme === "personel" && (
                       <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
                         <table className="w-full min-w-max text-sm text-left whitespace-nowrap">
-                          <thead className="bg-slate-100 text-slate-600 text-xs uppercase select-none">
+                          <thead className="bg-slate-800 text-slate-100 text-[11px] font-bold tracking-wider uppercase select-none border-b-2 border-violet-400 [&_tr]:divide-x [&_tr]:divide-slate-700/80">
                             <tr>
-                              <th onClick={() => togglePersonelSort("name")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                              <th onClick={() => togglePersonelSort("name")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
                                 Personel {gtPersonelSirala.alan === "name" ? (gtPersonelSirala.yon === "asc" ? "↑" : "↓") : ""}
                               </th>
-                              <th onClick={() => togglePersonelSort("business")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                              <th onClick={() => togglePersonelSort("business")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
                                 İlçe / Birim {gtPersonelSirala.alan === "business" ? (gtPersonelSirala.yon === "asc" ? "↑" : "↓") : ""}
                               </th>
-                              <th onClick={() => togglePersonelSort("ok")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                              <th onClick={() => togglePersonelSort("ok")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
                                 OK {gtPersonelSirala.alan === "ok" ? (gtPersonelSirala.yon === "asc" ? "↑" : "↓") : ""}
                               </th>
-                              <th onClick={() => togglePersonelSort("nok")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                              <th onClick={() => togglePersonelSort("nok")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
                                 NOK {gtPersonelSirala.alan === "nok" ? (gtPersonelSirala.yon === "asc" ? "↑" : "↓") : ""}
                               </th>
-                              <th onClick={() => togglePersonelSort("suitable")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                              <th onClick={() => togglePersonelSort("suitable")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
                                 Uygun {gtPersonelSirala.alan === "suitable" ? (gtPersonelSirala.yon === "asc" ? "↑" : "↓") : ""}
                               </th>
-                              <th onClick={() => togglePersonelSort("unsuitable")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                              <th onClick={() => togglePersonelSort("unsuitable")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
                                 Uygunsuz {gtPersonelSirala.alan === "unsuitable" ? (gtPersonelSirala.yon === "asc" ? "↑" : "↓") : ""}
                               </th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-slate-200">
+                          <tbody className="divide-y divide-slate-200 [&_tr]:divide-x [&_tr]:divide-slate-200/60">
                             {people.map((pr, idx) => (
                               <tr key={`${pr.name}-${idx}`} className="hover:bg-slate-50">
                                 <td className="px-4 py-2.5 font-semibold">{pr.name}</td>
@@ -3221,7 +3221,7 @@ export default function PortalApp() {
                     {gtAltSekme === "detay" && (
                       <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
                         <table className="w-full min-w-max text-sm text-left whitespace-nowrap">
-                          <thead className="bg-slate-100 text-slate-600 text-xs uppercase">
+                          <thead className="bg-slate-800 text-slate-100 text-[11px] font-bold tracking-wider uppercase border-b-2 border-slate-500 [&_tr]:divide-x [&_tr]:divide-slate-700/80">
                             <tr>
                               <th className="px-4 py-3">Tarih</th>
                               <th className="px-4 py-3">Tür</th>
@@ -3231,7 +3231,7 @@ export default function PortalApp() {
                               <th className="px-4 py-3">Not</th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-slate-200">
+                          <tbody className="divide-y divide-slate-200 [&_tr]:divide-x [&_tr]:divide-slate-200/60">
                             {detaylar.map((d, idx) => (
                               <tr key={`${d.workOrder}-${idx}`} className="hover:bg-slate-50">
                                 <td className="px-4 py-2.5 whitespace-nowrap text-slate-600">{d.date}</td>
@@ -3448,7 +3448,7 @@ export default function PortalApp() {
                   })()}
                   <div className="overflow-x-auto">
                   <table className="w-full min-w-max text-sm text-left whitespace-nowrap">
-                    <thead className="bg-slate-100 text-slate-600 text-xs uppercase select-none">
+                    <thead className="bg-slate-800 text-slate-100 text-[11px] font-bold tracking-wider uppercase select-none border-b-2 border-emerald-400 [&_tr]:divide-x [&_tr]:divide-slate-700/80">
                       <tr>
                         {duzenlemeYetkili && (
                           <th className="px-3 py-3 w-8">
@@ -3470,18 +3470,18 @@ export default function PortalApp() {
                                   : { alan: a.alan_kodu, yon: a.alan_tipi === "date" ? "desc" : "asc" }
                               )
                             }
-                            className="px-4 py-3 cursor-pointer hover:text-slate-900 whitespace-nowrap"
+                            className="px-4 py-3 cursor-pointer hover:text-amber-300 whitespace-nowrap"
                           >
                             {a.alan_adi}{" "}
                             {dinamikSirala.alan === a.alan_kodu ? (dinamikSirala.yon === "asc" ? "↑" : "↓") : ""}
                           </th>
                         ))}
-                        <th className="px-4 py-3 text-right">İşlem</th>
+                        <th className="px-4 py-3 text-right sticky right-0 z-10 bg-slate-800 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.25)]">İşlem</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200">
+                    <tbody className="divide-y divide-slate-200 [&_tr]:divide-x [&_tr]:divide-slate-200/60">
                       {filtreliDinamik.map((r) => (
-                        <tr key={r.id} className={`hover:bg-slate-50 ${seciliIds.includes(r.id) ? "bg-amber-50/50" : ""}`}>
+                        <tr key={r.id} className={`transition-colors divide-x divide-slate-200/70 ${seciliIds.includes(r.id) ? "bg-amber-50/80 hover:bg-amber-100/70" : "odd:bg-white even:bg-slate-50/75 hover:bg-amber-50/45"}`}>
                           {duzenlemeYetkili && (
                             <td className="px-3 py-2.5">
                               <input
@@ -3497,7 +3497,7 @@ export default function PortalApp() {
                               <span className="text-xs text-slate-700 font-medium">{r.veriler?.[a.alan_kodu] || "-"}</span>
                             </td>
                           ))}
-                          <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                          <td className="px-4 py-2.5 text-right whitespace-nowrap sticky right-0 bg-inherit shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.08)]">
                             <button
                               onClick={(e) =>
                                 islemMenuAc(
@@ -3823,17 +3823,17 @@ export default function PortalApp() {
               {adminAltSekme === "kullanicilar" && (
                 <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
                   <table className="w-full min-w-max text-sm text-left whitespace-nowrap">
-                    <thead className="bg-slate-100 text-slate-600 text-xs uppercase">
+                    <thead className="bg-slate-800 text-slate-100 text-[11px] font-bold tracking-wider uppercase border-b-2 border-slate-500 [&_tr]:divide-x [&_tr]:divide-slate-700/80">
                       <tr>
                         <th className="px-4 py-3">Ad Soyad</th>
                         <th className="px-4 py-3">E-posta</th>
                         <th className="px-4 py-3">Rol</th>
                         <th className="px-4 py-3">Sorumlu İlçe</th>
                         <th className="px-4 py-3">Durum</th>
-                        <th className="px-4 py-3 text-right">İşlem</th>
+                        <th className="px-4 py-3 text-right sticky right-0 z-10 bg-slate-800 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.25)]">İşlem</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200">
+                    <tbody className="divide-y divide-slate-200 [&_tr]:divide-x [&_tr]:divide-slate-200/60">
                       {adminUsers.map((u) => (
                         <tr key={u.id} className="hover:bg-slate-50">
                           <td className="px-4 py-2.5 font-semibold flex items-center gap-2"><Users className="w-4 h-4 text-slate-400" /> {u.ad_soyad}</td>
@@ -4148,7 +4148,7 @@ export default function PortalApp() {
                         <th className="px-3 py-2">Durum</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200">
+                    <tbody className="divide-y divide-slate-200 [&_tr]:divide-x [&_tr]:divide-slate-200/60">
                       {excelSatirlar.slice(0, 5).map((r, idx) => (
                         <tr key={idx}>
                           <td className="px-3 py-1.5 font-semibold">{r.is_emri_no}</td>
@@ -4271,7 +4271,7 @@ export default function PortalApp() {
                         ))}
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200">
+                    <tbody className="divide-y divide-slate-200 [&_tr]:divide-x [&_tr]:divide-slate-200/60">
                       {dinamikExcelSatirlar.slice(0, 5).map((r, idx) => (
                         <tr key={idx}>
                           {dinamikExcelBasliklar.map((h) => (
