@@ -1,3 +1,43 @@
+export type ExcelTheme = "navy" | "violet" | "amber" | "rose" | "emerald" | "sky";
+
+export type ExcelExportOptions = {
+  title?: string;
+  subtitle?: string;
+  theme?: ExcelTheme;
+  sheetName?: string;
+  summaryRow?: (string | number | null | undefined)[];
+};
+
+const THEME_HEX: Record<ExcelTheme, string> = {
+  navy: "FF0F172A",
+  violet: "FF6D28D9",
+  amber: "FFD97706",
+  rose: "FFBE123C",
+  emerald: "FF047857",
+  sky: "FF0369A1",
+};
+
+function detectBadgeStyle(val: unknown): number | null {
+  if (val === null || val === undefined) return null;
+  const s = String(val).trim();
+  if (!s) return null;
+
+  const pctMatch = s.match(/^%?\s*(\d+(?:[.,]\d+)?)\s*%?$/);
+  if (pctMatch && s.includes("%")) {
+    const num = Number(pctMatch[1].replace(",", "."));
+    if (Number.isFinite(num)) {
+      if (num >= 90) return 5;
+      if (num >= 70) return 6;
+      return 7;
+    }
+  }
+
+  const up = s.toLocaleUpperCase("tr-TR");
+  if (["TAMAMLANDI", "ÇÖZÜLDÜ", "KAPANDI", "GİDERİLDİ", "UYGUN", "OK", "AKTİF"].includes(up)) return 5;
+  if (["BEKLEMEDE", "BEKLİYOR", "DEVAM EDİYOR", "İNCELENİYOR", "UYGUNSUZ", "MALZEME BEKLİYOR"].includes(up)) return 6;
+  if (["EŞLEŞMEDİ", "NOK", "ARIZALI", "İPTAL", "ACİL"].includes(up)) return 7;
+  return null;
+}
 function xmlEscape(val: unknown): string {
   return String(val ?? "")
     .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "")
@@ -122,52 +162,87 @@ function createStoredZip(files: { name: string; data: Uint8Array }[]): Uint8Arra
 export function exportRowsToXlsx(
   filename: string,
   headers: string[],
-  rows: (string | number | null | undefined)[][]
+  rows: (string | number | null | undefined)[][],
+  options?: ExcelExportOptions
 ): void {
   const encoder = new TextEncoder();
+  const colCount = Math.max(headers.length, 1);
+  const lastCol = colIndexToLetters(colCount - 1);
+  const headerColor = THEME_HEX[options?.theme || "navy"];
+  const sheetName = xmlEscape((options?.sheetName || "Rapor").slice(0, 31));
+  const titleText =
+    options?.title || filename.replace(/\.xlsx$/i, "").replace(/_/g, " ").toLocaleUpperCase("tr-TR");
+  const nowStr = new Date().toLocaleString("tr-TR", {
+    day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
+  });
+  const subtitleText =
+    options?.subtitle || `Oluşturulma: ${nowStr} • Toplam Kayıt: ${rows.length} • Sistem İşletme Portalı`;
 
   const colWidths = headers.map((h, colIdx) => {
-    let maxLen = String(h || "").length;
-    for (const r of rows) {
-      const len = String(r[colIdx] ?? "").length;
-      if (len > maxLen) maxLen = len;
-    }
-    return Math.min(Math.max(maxLen + 4, 12), 45);
+    let maxLen = String(h || "").length + 2;
+    for (const r of rows) maxLen = Math.max(maxLen, String(r[colIdx] ?? "").length);
+    if (options?.summaryRow) maxLen = Math.max(maxLen, String(options.summaryRow[colIdx] ?? "").length);
+    return Math.min(Math.max(maxLen + 5, 13), 46);
   });
 
-  const colsXml = colWidths
-    .map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`)
-    .join("");
+  const colsXml = colWidths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("");
 
-  const headerCells = headers
-    .map(
-      (h, cIdx) =>
-        `<c r="${colIndexToLetters(cIdx)}1" t="inlineStr" s="1"><is><t>${xmlEscape(h)}</t></is></c>`
-    )
-    .join("");
+  const titleRowXml = `<row r="1" ht="30" customHeight="1">` + headers.map((_, i) =>
+    i === 0 ? `<c r="${colIndexToLetters(i)}1" t="inlineStr" s="1"><is><t>${xmlEscape(titleText)}</t></is></c>`
+            : `<c r="${colIndexToLetters(i)}1" s="1"/>`
+  ).join("") + `</row>`;
 
-  const bodyRowsXml = rows
-    .map((r, rIdx) => {
-      const rowNum = rIdx + 2;
-      const cells = headers
-        .map((_, cIdx) => {
-          const val = r[cIdx];
-          const ref = `${colIndexToLetters(cIdx)}${rowNum}`;
-          if (typeof val === "number" && Number.isFinite(val)) {
-            return `<c r="${ref}"><v>${val}</v></c>`;
-          }
-          return `<c r="${ref}" t="inlineStr"><is><t>${xmlEscape(val ?? "")}</t></is></c>`;
-        })
-        .join("");
-      return `<row r="${rowNum}">${cells}</row>`;
-    })
-    .join("");
+  const subtitleRowXml = `<row r="2" ht="20" customHeight="1">` + headers.map((_, i) =>
+    i === 0 ? `<c r="${colIndexToLetters(i)}2" t="inlineStr" s="2"><is><t>${xmlEscape(subtitleText)}</t></is></c>`
+            : `<c r="${colIndexToLetters(i)}2" s="2"/>`
+  ).join("") + `</row>`;
+
+  const spacerRowXml = `<row r="3" ht="8" customHeight="1"/>`;
+
+  const headerRowXml = `<row r="4" ht="26" customHeight="1">` + headers.map((h, cIdx) =>
+    `<c r="${colIndexToLetters(cIdx)}4" t="inlineStr" s="3"><is><t>${xmlEscape(h)}</t></is></c>`
+  ).join("") + `</row>`;
+
+  const bodyRowsXml = rows.map((r, rIdx) => {
+    const rowNum = rIdx + 5;
+    const isZebra = rIdx % 2 === 1;
+    const cells = headers.map((_, cIdx) => {
+      const val = r[cIdx];
+      const ref = `${colIndexToLetters(cIdx)}${rowNum}`;
+      if (typeof val === "number" && Number.isFinite(val)) {
+        return `<c r="${ref}" s="${isZebra ? 10 : 9}"><v>${val}</v></c>`;
+      }
+      const st = detectBadgeStyle(val) ?? (isZebra ? 4 : 0);
+      return `<c r="${ref}" t="inlineStr" s="${st}"><is><t>${xmlEscape(val ?? "")}</t></is></c>`;
+    }).join("");
+    return `<row r="${rowNum}" ht="21" customHeight="1">${cells}</row>`;
+  }).join("");
+
+  const lastDataRow = rows.length + 4;
+  let summaryRowXml = "";
+  if (options?.summaryRow?.length) {
+    const sumNum = lastDataRow + 1;
+    summaryRowXml = `<row r="${sumNum}" ht="24" customHeight="1">` + headers.map((_, cIdx) => {
+      const val = options.summaryRow?.[cIdx];
+      const ref = `${colIndexToLetters(cIdx)}${sumNum}`;
+      return typeof val === "number" && Number.isFinite(val)
+        ? `<c r="${ref}" s="8"><v>${val}</v></c>`
+        : `<c r="${ref}" t="inlineStr" s="8"><is><t>${xmlEscape(val ?? "")}</t></is></c>`;
+    }).join("") + `</row>`;
+  }
+
+  const mergeXml = colCount > 1
+    ? `<mergeCells count="2"><mergeCell ref="A1:${lastCol}1"/><mergeCell ref="A2:${lastCol}2"/></mergeCells>` : "";
+  const autoFilterXml = rows.length > 0 ? `<autoFilter ref="A4:${lastCol}${lastDataRow}"/>` : "";
 
   const sheetXml =
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
     `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
+    `<sheetViews><sheetView workbookViewId="0"><pane ySplit="4" topLeftCell="A5" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>` +
     `<cols>${colsXml}</cols>` +
-    `<sheetData><row r="1">${headerCells}</row>${bodyRowsXml}</sheetData>` +
+    `<sheetData>${titleRowXml}${subtitleRowXml}${spacerRowXml}${headerRowXml}${bodyRowsXml}${summaryRowXml}</sheetData>` +
+    `${autoFilterXml}${mergeXml}` +
+    `<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.2" footer="0.2"/>` +
     `</worksheet>`;
 
   const contentTypesXml =
@@ -189,7 +264,7 @@ export function exportRowsToXlsx(
   const workbookXml =
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
     `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
-    `<sheets><sheet name="Rapor" sheetId="1" r:id="rId1"/></sheets>` +
+    `<sheets><sheet name="${sheetName}" sheetId="1" r:id="rId1"/></sheets>` +
     `</workbook>`;
 
   const workbookRelsXml =
@@ -199,15 +274,49 @@ export function exportRowsToXlsx(
     `<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>` +
     `</Relationships>`;
 
-  const stylesXml =
+   const stylesXml =
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
     `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
-    `<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>` +
-    `<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF1F5F9"/></patternFill></fill></fills>` +
-    `<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>` +
+    `<fonts count="7">` +
+    `<font><sz val="10"/><color rgb="FF0F172A"/><name val="Calibri"/></font>` +
+    `<font><b/><sz val="13"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>` +
+    `<font><i/><sz val="9.5"/><color rgb="FF475569"/><name val="Calibri"/></font>` +
+    `<font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>` +
+    `<font><b/><sz val="10"/><color rgb="FF065F46"/><name val="Calibri"/></font>` +
+    `<font><b/><sz val="10"/><color rgb="FF92400E"/><name val="Calibri"/></font>` +
+    `<font><b/><sz val="10"/><color rgb="FF9F1239"/><name val="Calibri"/></font>` +
+    `</fonts>` +
+    `<fills count="10">` +
+    `<fill><patternFill patternType="none"/></fill>` +
+    `<fill><patternFill patternType="gray125"/></fill>` +
+    `<fill><patternFill patternType="solid"><fgColor rgb="FF0F172A"/></patternFill></fill>` +
+    `<fill><patternFill patternType="solid"><fgColor rgb="FFF1F5F9"/></patternFill></fill>` +
+    `<fill><patternFill patternType="solid"><fgColor rgb="${headerColor}"/></patternFill></fill>` +
+    `<fill><patternFill patternType="solid"><fgColor rgb="FFF8FAFC"/></patternFill></fill>` +
+    `<fill><patternFill patternType="solid"><fgColor rgb="FFD1FAE5"/></patternFill></fill>` +
+    `<fill><patternFill patternType="solid"><fgColor rgb="FFFEF3C7"/></patternFill></fill>` +
+    `<fill><patternFill patternType="solid"><fgColor rgb="FFFFE4E6"/></patternFill></fill>` +
+    `<fill><patternFill patternType="solid"><fgColor rgb="FFE2E8F0"/></patternFill></fill>` +
+    `</fills>` +
+    `<borders count="3">` +
+    `<border><left/><right/><top/><bottom/><diagonal/></border>` +
+    `<border><left style="thin"><color rgb="FFE2E8F0"/></left><right style="thin"><color rgb="FFE2E8F0"/></right><top style="thin"><color rgb="FFE2E8F0"/></top><bottom style="thin"><color rgb="FFE2E8F0"/></bottom><diagonal/></border>` +
+    `<border><left style="thin"><color rgb="FFCBD5E1"/></left><right style="thin"><color rgb="FFCBD5E1"/></right><top style="medium"><color rgb="FF0F172A"/></top><bottom style="double"><color rgb="FF0F172A"/></bottom><diagonal/></border>` +
+    `</borders>` +
     `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
-    `<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="1" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs>` +
-    `</styleSheet>`;
+    `<cellXfs count="11">` +
+    `<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>` +
+    `<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="left" vertical="center" indent="1"/></xf>` +
+    `<xf numFmtId="0" fontId="2" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="left" vertical="center" indent="1"/></xf>` +
+    `<xf numFmtId="0" fontId="3" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>` +
+    `<xf numFmtId="0" fontId="0" fillId="5" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>` +
+    `<xf numFmtId="0" fontId="4" fillId="6" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>` +
+    `<xf numFmtId="0" fontId="5" fillId="7" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>` +
+    `<xf numFmtId="0" fontId="6" fillId="8" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>` +
+    `<xf numFmtId="0" fontId="0" fillId="9" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>` +
+    `<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>` +
+    `<xf numFmtId="0" fontId="0" fillId="5" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>` +
+    `</cellXfs></styleSheet>`;
 
   const zipBytes = createStoredZip([
     { name: "[Content_Types].xml", data: encoder.encode(contentTypesXml) },
