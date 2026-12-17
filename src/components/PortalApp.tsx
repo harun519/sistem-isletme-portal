@@ -575,7 +575,56 @@ export default function PortalApp() {
   }
 
   function modulAlanlari(kod: string): DinamikAlan[] {
-    return dinamikAlanlar.filter((a) => a.modul_kodu === kod);
+    const base = dinamikAlanlar.filter((a) => a.modul_kodu === kod);
+    const prefix = `${kod.toLocaleUpperCase("tr-TR")}:`;
+    const kayit = secenekler.find(
+      (s) => s.kategori === "OZEL_SUTUN_SIRA" && s.deger.toLocaleUpperCase("tr-TR").startsWith(prefix)
+    );
+    if (!kayit) return base;
+    const idler = kayit.deger
+      .slice(prefix.length)
+      .split(",")
+      .map((x) => Number(x.trim()))
+      .filter((n) => !Number.isNaN(n) && n > 0);
+    const ordered: DinamikAlan[] = [];
+    for (const id of idler) {
+      const found = base.find((b) => b.id === id);
+      if (found) ordered.push(found);
+    }
+    for (const b of base) {
+      if (!ordered.some((o) => o.id === b.id)) ordered.push(b);
+    }
+    return ordered;
+  }
+
+  async function ozelSutunTasi(modul: string, id: number, yon: -1 | 1) {
+    if (!kullanici) return;
+    const liste = modulAlanlari(modul);
+    const idx = liste.findIndex((x) => x.id === id);
+    const yeniIdx = idx + yon;
+    if (idx < 0 || yeniIdx < 0 || yeniIdx >= liste.length) return;
+    const kopya = [...liste];
+    const [item] = kopya.splice(idx, 1);
+    kopya.splice(yeniIdx, 0, item);
+
+    const prefix = `${modul.toLocaleUpperCase("tr-TR")}:`;
+    const eskiler = secenekler.filter(
+      (s) => s.kategori === "OZEL_SUTUN_SIRA" && s.deger.toLocaleUpperCase("tr-TR").startsWith(prefix)
+    );
+    for (const e of eskiler) {
+      await fetch("/api/secenekler", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: e.id }),
+      });
+    }
+    const yeniDeger = `${prefix}${kopya.map((x) => x.id).join(",")}`;
+    const res = await fetch("/api/secenekler", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kategori: "OZEL_SUTUN_SIRA", deger: yeniDeger }),
+    });
+    if (res.ok) await verileriYukle(kullanici);
   }
 
   function isIlceAlani(a: DinamikAlan) {
@@ -3595,13 +3644,35 @@ export default function PortalApp() {
                       <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 px-1">
                         Sonradan Eklenen Özel Sütunlar
                       </p>
-                      <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl max-h-60 overflow-y-auto">
-                        {modulAlanlari(tasarimModul).map((a) => (
-                          <div key={a.id} className="flex items-center justify-between px-3.5 py-2 text-xs">
-                            <div>
-                              <span className="font-bold text-slate-800">{a.alan_adi}</span>{" "}
-                              <span className="text-slate-400">({a.alan_tipi})</span>
-                              {a.secenekler?.length > 0 && <p className="text-slate-500 mt-0.5">{a.secenekler.join(", ")}</p>}
+                      <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl max-h-72 overflow-y-auto">
+                        {modulAlanlari(tasarimModul).map((a, idx, arr) => (
+                          <div key={a.id} className="flex items-center justify-between px-3.5 py-2 text-xs gap-2">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <div className="flex items-center gap-0.5 shrink-0">
+                                <button
+                                  type="button"
+                                  disabled={idx === 0}
+                                  onClick={() => ozelSutunTasi(tasarimModul, a.id, -1)}
+                                  className="px-1.5 py-0.5 rounded bg-white border border-slate-200 hover:bg-slate-100 disabled:opacity-30 text-[10px] leading-none"
+                                  title="Yukarı taşı"
+                                >
+                                  ▲
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={idx === arr.length - 1}
+                                  onClick={() => ozelSutunTasi(tasarimModul, a.id, 1)}
+                                  className="px-1.5 py-0.5 rounded bg-white border border-slate-200 hover:bg-slate-100 disabled:opacity-30 text-[10px] leading-none"
+                                  title="Aşağı taşı"
+                                >
+                                  ▼
+                                </button>
+                              </div>
+                              <div className="min-w-0">
+                                <span className="font-bold text-slate-800">{a.alan_adi}</span>{" "}
+                                <span className="text-slate-400">({a.alan_tipi})</span>
+                                {a.secenekler?.length > 0 && <p className="text-slate-500 mt-0.5 truncate">{a.secenekler.join(", ")}</p>}
+                              </div>
                             </div>
                             <div className="flex items-center gap-3 shrink-0">
                               <button
@@ -3709,14 +3780,66 @@ export default function PortalApp() {
         </main>
       </div>
 
-      {modalAcik && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-5 space-y-4 max-h-[90vh] overflow-y-auto">
-            <h2 className="text-base font-bold text-slate-900">
-              {aktifGorunum === "admin" ? "Yeni Kullanıcı Tanımla" : duzenlenenId !== null ? "Kaydı Düzenle" : "Yeni Kayıt Ekle"}
-            </h2>
-            {formHata && <div className="text-xs text-red-700 bg-red-50 p-2.5 rounded-lg">{formHata}</div>}
-            <form onSubmit={yeniKayitGonder} className="space-y-3 text-sm">
+      {modalAcik && (() => {
+        const toplamAlan =
+          aktifGorunum === "admin"
+            ? 5
+            : modulAlanlari(aktifGorunum).length +
+              (aktifGorunum === "crm" ? 6 : aktifGorunum === "aydinlatma" ? 4 : aktifGorunum === "hucreler" ? 4 : 0);
+        const genislikClass =
+          toplamAlan >= 9 ? "max-w-4xl" : toplamAlan >= 4 ? "max-w-2xl" : "max-w-lg";
+        const gridClass =
+          aktifGorunum === "admin"
+            ? "grid grid-cols-1 sm:grid-cols-2 gap-3.5"
+            : toplamAlan >= 9
+              ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5"
+              : toplamAlan >= 2
+                ? "grid grid-cols-1 sm:grid-cols-2 gap-3.5"
+                : "grid grid-cols-1 gap-3.5";
+        const modulAdEtiket =
+          aktifGorunum === "admin"
+            ? "Yönetim Paneli"
+            : aktifGorunum === "crm"
+              ? "CRM Süreçleri"
+              : aktifGorunum === "aydinlatma"
+                ? "Bekleyen Aydınlatmalar"
+                : aktifGorunum === "hucreler"
+                  ? "Arızalı Hücreler"
+                  : dinamikModuller.find((m) => m.modul_kodu === aktifGorunum)?.ad || aktifGorunum;
+        return (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center p-4"
+          onClick={() => setModalAcik(false)}
+        >
+          <div
+            className={`bg-white rounded-2xl shadow-2xl border border-slate-200 w-full ${genislikClass} max-h-[88vh] flex flex-col overflow-hidden`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-slate-900 text-white px-5 py-4 flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="p-1.5 rounded-lg bg-amber-500 text-slate-950 shrink-0">
+                  {duzenlenenId !== null ? <Pencil className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-sm sm:text-base font-bold truncate">
+                    {aktifGorunum === "admin" ? "Yeni Kullanıcı Tanımla" : duzenlenenId !== null ? "Kaydı Düzenle" : "Yeni Kayıt Ekle"}
+                  </h2>
+                  <p className="text-[11px] text-slate-300 truncate">{modulAdEtiket}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalAcik(false)}
+                className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition"
+                title="Kapat"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={yeniKayitGonder} className="flex-1 flex flex-col min-h-0 text-sm">
+              <div className="flex-1 overflow-y-auto p-5 space-y-4">
+                {formHata && <div className="text-xs text-red-700 bg-red-50 border border-red-200 p-3 rounded-xl">{formHata}</div>}
+                <div className={gridClass}>
               {aktifGorunum === "admin" ? (
                 <>
                   <input required placeholder="Ad Soyad" value={formData.ad_soyad || ""} onChange={(e) => setFormData({ ...formData, ad_soyad: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
@@ -3824,14 +3947,34 @@ export default function PortalApp() {
                   })}
                 </>
               )}
-              <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setModalAcik(false)} className="px-3.5 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg">İptal</button>
-                <button type="submit" disabled={kaydediliyor} className="px-4 py-2 text-xs font-medium bg-slate-900 text-white rounded-lg">{kaydediliyor ? "Kaydediliyor..." : "Kaydet"}</button>
+                </div>
+              </div>
+              <div className="shrink-0 border-t border-slate-200 bg-slate-50 px-5 py-3.5 flex items-center justify-between gap-2">
+                <span className="text-[11px] text-slate-400">
+                  {aktifGorunum === "admin" ? "Yeni hesap bilgileri" : `${modulAlanlari(aktifGorunum).length > 0 ? `${modulAlanlari(aktifGorunum).length} özel alan` : "Standart form"}`}
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setModalAcik(false)}
+                    className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-xl transition"
+                  >
+                    İptal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={kaydediliyor}
+                    className="px-5 py-2 text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white rounded-xl transition disabled:opacity-50"
+                  >
+                    {kaydediliyor ? "Kaydediliyor..." : duzenlenenId !== null ? "Güncelle" : "Kaydet"}
+                  </button>
+                </div>
               </div>
             </form>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {excelModalAcik && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
