@@ -125,14 +125,20 @@ export async function PATCH(req: NextRequest) {
     if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
     if (me.rol !== "admin") return NextResponse.json({ error: "Sadece admin düzenleyebilir." }, { status: 403 });
 
-    const { id, secenekler, alan_adi } = await req.json();
+    const { id, secenekler, alan_adi, alan_tipi } = await req.json();
     if (!id) return NextResponse.json({ error: "Alan ID zorunludur." }, { status: 400 });
+
+    const temizTip = alan_tipi ? String(alan_tipi).trim() : null;
+    const temizSecenekler = Array.isArray(secenekler)
+      ? JSON.stringify(secenekler.map((s: string) => String(s).trim()).filter(Boolean))
+      : null;
 
     const sql = getSql();
     await sql`
       UPDATE dinamik_alanlar
-      SET secenekler = COALESCE(${secenekler ? JSON.stringify(secenekler) : null}::jsonb, secenekler),
-          alan_adi = COALESCE(${alan_adi ? String(alan_adi).trim().toLocaleUpperCase("tr-TR") : null}, alan_adi)
+      SET secenekler = COALESCE(${temizSecenekler}::jsonb, secenekler),
+          alan_adi = COALESCE(${alan_adi ? String(alan_adi).trim().toLocaleUpperCase("tr-TR") : null}, alan_adi),
+          alan_tipi = COALESCE(${temizTip}, alan_tipi)
       WHERE id = ${Number(id)}
     `;
     return NextResponse.json({ ok: true });
