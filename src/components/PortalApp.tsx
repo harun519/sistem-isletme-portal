@@ -1913,31 +1913,19 @@ export default function PortalApp() {
                           <td className="px-4 py-2.5 text-slate-600">{r.mahalle || "-"}</td>
                           <td className="px-4 py-2.5 text-slate-700">{r.trafo_adi || "-"}</td>
                           <td className="px-4 py-2.5 text-slate-500 whitespace-nowrap">{r.talep_tarihi || "-"}</td>
-                          <td className="px-4 py-2.5">
-                            <select disabled={!duzenlemeYetkili} value={r.surec} onChange={(e) => guncelle("/api/crm", { id: r.id, surec: e.target.value })} className={`text-xs font-semibold border rounded-md px-2 py-1 ${surecRenkSinifi(r.surec)}`}>
-                              {crmSurecListesi.map((s) => <option key={s} value={s} className="bg-white text-slate-900">{s}</option>)}
-                            </select>
+                          <td className="px-4 py-2.5 whitespace-nowrap">
+                            <span className={`inline-flex items-center text-xs font-semibold border rounded-full px-2.5 py-0.5 ${surecRenkSinifi(r.surec)}`}>
+                              {r.surec}
+                            </span>
                           </td>
-                          <td className="px-4 py-2.5">
-                            <select disabled={!duzenlemeYetkili} value={r.durum} onChange={(e) => guncelle("/api/crm", { id: r.id, durum: e.target.value })} className={`text-xs font-semibold border rounded-md px-2 py-1 ${durumRenkSinifi(r.durum)}`}>
-                              {crmDurumListesi.map((d) => <option key={d} value={d} className="bg-white text-slate-900">{d}</option>)}
-                            </select>
+                          <td className="px-4 py-2.5 whitespace-nowrap">
+                            <span className={`inline-flex items-center text-xs font-semibold border rounded-full px-2.5 py-0.5 ${durumRenkSinifi(r.durum)}`}>
+                              {r.durum}
+                            </span>
                           </td>
                           {modulAlanlari("crm").map((a) => (
                             <td key={a.alan_kodu} className="px-4 py-2.5">
-                              {a.alan_tipi === "select" ? (
-                                <select
-                                  disabled={!duzenlemeYetkili}
-                                  value={r.ek_alanlar?.[a.alan_kodu] || ""}
-                                  onChange={(e) => guncelle("/api/crm", { id: r.id, ek_alanlar: { [a.alan_kodu]: e.target.value } })}
-                                  className="text-xs bg-white border border-slate-300 rounded-md px-2 py-1"
-                                >
-                                  <option value="">Seçiniz</option>
-                                  {a.secenekler.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
-                                </select>
-                              ) : (
-                                <span className="text-xs text-slate-700">{r.ek_alanlar?.[a.alan_kodu] || "-"}</span>
-                              )}
+                              <span className="text-xs text-slate-700 font-medium">{r.ek_alanlar?.[a.alan_kodu] || "-"}</span>
                             </td>
                           ))}
                           <td className="px-4 py-2.5 text-right whitespace-nowrap relative">
@@ -2137,26 +2125,14 @@ export default function PortalApp() {
                           <td className="px-4 py-2.5 font-medium">{r.ilce}</td>
                           <td className="px-4 py-2.5 text-slate-600">{r.adres || "-"}</td>
                           <td className="px-4 py-2.5 font-semibold text-amber-700">{Number(r.bekleme_suresi_gun).toLocaleString("tr-TR")}</td>
-                          <td className="px-4 py-2.5">
-                            <select disabled={!duzenlemeYetkili} value={r.durum} onChange={(e) => guncelle("/api/aydinlatma", { id: r.id, durum: e.target.value })} className={`text-xs font-semibold border rounded-md px-2 py-1 ${durumRenkSinifi(r.durum)}`}>
-                              {aydDurumListesi.map((d) => <option key={d} value={d}>{d}</option>)}
-                            </select>
+                          <td className="px-4 py-2.5 whitespace-nowrap">
+                            <span className={`inline-flex items-center text-xs font-semibold border rounded-full px-2.5 py-0.5 ${durumRenkSinifi(r.durum)}`}>
+                              {r.durum}
+                            </span>
                           </td>
                           {modulAlanlari("aydinlatma").map((a) => (
                             <td key={a.alan_kodu} className="px-4 py-2.5">
-                              {a.alan_tipi === "select" ? (
-                                <select
-                                  disabled={!duzenlemeYetkili}
-                                  value={r.ek_alanlar?.[a.alan_kodu] || ""}
-                                  onChange={(e) => guncelle("/api/aydinlatma", { id: r.id, ek_alanlar: { [a.alan_kodu]: e.target.value } })}
-                                  className="text-xs bg-white border border-slate-300 rounded-md px-2 py-1"
-                                >
-                                  <option value="">Seçiniz</option>
-                                  {a.secenekler.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
-                                </select>
-                              ) : (
-                                <span className="text-xs text-slate-700">{r.ek_alanlar?.[a.alan_kodu] || "-"}</span>
-                              )}
+                              <span className="text-xs text-slate-700 font-medium">{r.ek_alanlar?.[a.alan_kodu] || "-"}</span>
                             </td>
                           ))}
                           <td className="px-4 py-2.5 text-right whitespace-nowrap relative">
@@ -2345,32 +2321,19 @@ export default function PortalApp() {
                           <td className="px-4 py-2.5 font-medium">{r.ilce}</td>
                           <td className="px-4 py-2.5 font-semibold">{r.trafo_id}</td>
                           <td className="px-4 py-2.5">{r.trafo_adi}</td>
-                          <td className="px-4 py-2.5">
-                            <select disabled={!duzenlemeYetkili} value={r.hucre_tipi} onChange={(e) => guncelle("/api/hucreler", { id: r.id, hucre_tipi: e.target.value })} className="text-xs font-medium bg-white border border-slate-300 rounded-md px-2 py-1">
-                              {!hucreTipListesi.includes(r.hucre_tipi) && <option value={r.hucre_tipi}>{r.hucre_tipi}</option>}
-                              {hucreTipListesi.map((t) => <option key={t} value={t}>{t}</option>)}
-                            </select>
+                          <td className="px-4 py-2.5 whitespace-nowrap">
+                            <span className="inline-flex items-center text-xs font-medium text-slate-700 bg-slate-100 border border-slate-200 rounded-full px-2.5 py-0.5">
+                              {r.hucre_tipi}
+                            </span>
                           </td>
-                          <td className="px-4 py-2.5">
-                            <select disabled={!duzenlemeYetkili} value={r.durum} onChange={(e) => guncelle("/api/hucreler", { id: r.id, durum: e.target.value })} className={`text-xs font-semibold border rounded-md px-2 py-1 ${durumRenkSinifi(r.durum)}`}>
-                              {hucreDurumListesi.map((d) => <option key={d} value={d}>{d}</option>)}
-                            </select>
+                          <td className="px-4 py-2.5 whitespace-nowrap">
+                            <span className={`inline-flex items-center text-xs font-semibold border rounded-full px-2.5 py-0.5 ${durumRenkSinifi(r.durum)}`}>
+                              {r.durum}
+                            </span>
                           </td>
                           {modulAlanlari("hucreler").map((a) => (
                             <td key={a.alan_kodu} className="px-4 py-2.5">
-                              {a.alan_tipi === "select" ? (
-                                <select
-                                  disabled={!duzenlemeYetkili}
-                                  value={r.ek_alanlar?.[a.alan_kodu] || ""}
-                                  onChange={(e) => guncelle("/api/hucreler", { id: r.id, ek_alanlar: { [a.alan_kodu]: e.target.value } })}
-                                  className="text-xs bg-white border border-slate-300 rounded-md px-2 py-1"
-                                >
-                                  <option value="">Seçiniz</option>
-                                  {a.secenekler.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
-                                </select>
-                              ) : (
-                                <span className="text-xs text-slate-700">{r.ek_alanlar?.[a.alan_kodu] || "-"}</span>
-                              )}
+                              <span className="text-xs text-slate-700 font-medium">{r.ek_alanlar?.[a.alan_kodu] || "-"}</span>
                             </td>
                           ))}
                           <td className="px-4 py-2.5 text-right whitespace-nowrap relative">
