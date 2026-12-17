@@ -2200,7 +2200,7 @@ export default function PortalApp() {
                   </div>
                 )}
                 <div className="overflow-x-auto">
-                  <table className="w-full text-sm text-left">
+                  <table className="w-full min-w-max text-sm text-left whitespace-nowrap">
                     <thead className="bg-slate-100 text-slate-600 text-xs uppercase">
                       <tr>
                         {duzenlemeYetkili && (
@@ -2441,7 +2441,7 @@ export default function PortalApp() {
                   </div>
                 )}
                 <div className="overflow-x-auto">
-                  <table className="w-full text-sm text-left">
+                  <table className="w-full min-w-max text-sm text-left whitespace-nowrap">
                     <thead className="bg-slate-100 text-slate-600 text-xs uppercase select-none">
                       <tr>
                         {duzenlemeYetkili && (
@@ -2653,7 +2653,7 @@ export default function PortalApp() {
                   </div>
                 )}
                 <div className="overflow-x-auto">
-                  <table className="w-full text-sm text-left">
+                  <table className="w-full min-w-max text-sm text-left whitespace-nowrap">
                     <thead className="bg-slate-100 text-slate-600 text-xs uppercase select-none">
                       <tr>
                         {duzenlemeYetkili && (
@@ -3117,7 +3117,7 @@ export default function PortalApp() {
 
                     {gtAltSekme === "ilce" && (
                       <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
-                        <table className="w-full text-sm text-left">
+                        <table className="w-full min-w-max text-sm text-left whitespace-nowrap">
                           <thead className="bg-slate-100 text-slate-600 text-xs uppercase select-none">
                             <tr>
                               <th onClick={() => toggleIlceSort("name")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
@@ -3179,7 +3179,7 @@ export default function PortalApp() {
 
                     {gtAltSekme === "personel" && (
                       <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
-                        <table className="w-full text-sm text-left">
+                        <table className="w-full min-w-max text-sm text-left whitespace-nowrap">
                           <thead className="bg-slate-100 text-slate-600 text-xs uppercase select-none">
                             <tr>
                               <th onClick={() => togglePersonelSort("name")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
@@ -3220,7 +3220,7 @@ export default function PortalApp() {
 
                     {gtAltSekme === "detay" && (
                       <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
-                        <table className="w-full text-sm text-left">
+                        <table className="w-full min-w-max text-sm text-left whitespace-nowrap">
                           <thead className="bg-slate-100 text-slate-600 text-xs uppercase">
                             <tr>
                               <th className="px-4 py-3">Tarih</th>
@@ -3447,7 +3447,7 @@ export default function PortalApp() {
                     );
                   })()}
                   <div className="overflow-x-auto">
-                  <table className="w-full text-sm text-left">
+                  <table className="w-full min-w-max text-sm text-left whitespace-nowrap">
                     <thead className="bg-slate-100 text-slate-600 text-xs uppercase select-none">
                       <tr>
                         {duzenlemeYetkili && (
@@ -3822,7 +3822,7 @@ export default function PortalApp() {
 
               {adminAltSekme === "kullanicilar" && (
                 <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
-                  <table className="w-full text-sm text-left">
+                  <table className="w-full min-w-max text-sm text-left whitespace-nowrap">
                     <thead className="bg-slate-100 text-slate-600 text-xs uppercase">
                       <tr>
                         <th className="px-4 py-3">Ad Soyad</th>
