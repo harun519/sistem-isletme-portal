@@ -34,7 +34,7 @@ type AydLite = {
 };
 type HucreLite = {
   id: number;
-  sira_no?: number;
+  sira_no?: number | null;
   ilce: string;
   trafo_id: string;
   trafo_adi: string;
@@ -52,7 +52,7 @@ type GtBusiness = {
 type GtHaftaLite = {
   week_id: string;
   etiket: string;
-  tarih_araligi?: string;
+  tarih_araligi?: string | null;
   hedef_eslesme?: number;
   hedef_uygunluk?: number;
   payload?: { businesses?: GtBusiness[] };
