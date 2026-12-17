@@ -493,6 +493,86 @@ export default function PortalApp() {
     }
   }
 
+  const SABIT_SUTUN_TANIMLARI: Record<string, Array<{ kod: string; ad: string; tip: string; kategori?: string }>> = {
+    crm: [
+      { kod: "talep_no", ad: "Talep No", tip: "sabit metin" },
+      { kod: "ilce", ad: "İlçe", tip: "liste" },
+      { kod: "mahalle", ad: "Mahalle", tip: "sabit metin" },
+      { kod: "trafo_adi", ad: "Trafo / Tesis", tip: "sabit metin" },
+      { kod: "talep_tarihi", ad: "Tarih", tip: "tarih" },
+      { kod: "surec", ad: "Süreç", tip: "combobox", kategori: "CRM_SUREC" },
+      { kod: "durum", ad: "Durum", tip: "combobox", kategori: "CRM_DURUM" },
+    ],
+    aydinlatma: [
+      { kod: "is_emri_no", ad: "İş Emri No", tip: "sabit metin" },
+      { kod: "ilce", ad: "İlçe", tip: "liste" },
+      { kod: "adres", ad: "Mahalle / Köy", tip: "sabit metin" },
+      { kod: "bekleme_suresi_gun", ad: "Bekleme (Gün)", tip: "sayı" },
+      { kod: "durum", ad: "Durum", tip: "combobox", kategori: "AYDINLATMA_DURUM" },
+    ],
+    hucreler: [
+      { kod: "sira_no", ad: "Sıra No", tip: "otomatik" },
+      { kod: "ilce", ad: "İlçe", tip: "liste" },
+      { kod: "trafo_id", ad: "Trafo ID", tip: "sabit metin" },
+      { kod: "trafo_adi", ad: "Trafo Adı", tip: "sabit metin" },
+      { kod: "hucre_tipi", ad: "Hücre Tipi", tip: "combobox", kategori: "HUCRE_TIPI" },
+      { kod: "durum", ad: "Durum", tip: "combobox", kategori: "HUCRE_DURUM" },
+    ],
+  };
+
+  function siraliSabitSutunlar(modul: string) {
+    const base = SABIT_SUTUN_TANIMLARI[modul] || [];
+    const prefix = `${modul.toLocaleUpperCase("tr-TR")}:`;
+    const kayit = secenekler.find(
+      (s) => s.kategori === "SUTUN_SIRA" && s.deger.toLocaleUpperCase("tr-TR").startsWith(prefix)
+    );
+    if (!kayit) return base;
+    const kodlar = kayit.deger
+      .slice(prefix.length)
+      .split(",")
+      .map((x) => x.trim().toLowerCase())
+      .filter(Boolean);
+    const ordered: typeof base = [];
+    for (const k of kodlar) {
+      const found = base.find((b) => b.kod === k);
+      if (found) ordered.push(found);
+    }
+    for (const b of base) {
+      if (!ordered.some((o) => o.kod === b.kod)) ordered.push(b);
+    }
+    return ordered;
+  }
+
+  async function sabitSutunTasi(modul: string, kod: string, yon: -1 | 1) {
+    if (!kullanici) return;
+    const liste = siraliSabitSutunlar(modul);
+    const idx = liste.findIndex((x) => x.kod === kod);
+    const yeniIdx = idx + yon;
+    if (idx < 0 || yeniIdx < 0 || yeniIdx >= liste.length) return;
+    const kopya = [...liste];
+    const [item] = kopya.splice(idx, 1);
+    kopya.splice(yeniIdx, 0, item);
+
+    const prefix = `${modul.toLocaleUpperCase("tr-TR")}:`;
+    const eskiler = secenekler.filter(
+      (s) => s.kategori === "SUTUN_SIRA" && s.deger.toLocaleUpperCase("tr-TR").startsWith(prefix)
+    );
+    for (const e of eskiler) {
+      await fetch("/api/secenekler", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: e.id }),
+      });
+    }
+    const yeniDeger = `${prefix}${kopya.map((x) => x.kod).join(",")}`;
+    const res = await fetch("/api/secenekler", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kategori: "SUTUN_SIRA", deger: yeniDeger }),
+    });
+    if (res.ok) await verileriYukle(kullanici);
+  }
+
   function modulAlanlari(kod: string): DinamikAlan[] {
     return dinamikAlanlar.filter((a) => a.modul_kodu === kod);
   }
@@ -2005,53 +2085,41 @@ export default function PortalApp() {
                             />
                           </th>
                         )}
-                        {sutunGorunurMu("crm", "talep_no") && (
-                          <th
-                            onClick={() => setCrmSirala(crmSirala === "talep_asc" ? "talep_desc" : "talep_asc")}
-                            className="px-4 py-3 cursor-pointer hover:text-slate-900 select-none"
-                            title="Talep No'ya göre sırala"
-                          >
-                            Talep No ↕
-                          </th>
-                        )}
-                        {sutunGorunurMu("crm", "ilce") && (
-                          <th
-                            onClick={() => setCrmSirala("ilce_asc")}
-                            className="px-4 py-3 cursor-pointer hover:text-slate-900 select-none"
-                            title="İlçeye göre sırala"
-                          >
-                            İlçe ↕
-                          </th>
-                        )}
-                        {sutunGorunurMu("crm", "mahalle") && <th className="px-4 py-3">Mahalle</th>}
-                        {sutunGorunurMu("crm", "trafo_adi") && <th className="px-4 py-3">Trafo / Tesis</th>}
-                        {sutunGorunurMu("crm", "talep_tarihi") && (
-                          <th
-                            onClick={() => setCrmSirala(crmSirala === "tarih_desc" ? "tarih_asc" : "tarih_desc")}
-                            className="px-4 py-3 cursor-pointer hover:text-slate-900 select-none whitespace-nowrap"
-                            title="Tarihe göre sırala"
-                          >
-                            Tarih {crmSirala === "tarih_desc" ? "↓" : crmSirala === "tarih_asc" ? "↑" : "↕"}
-                          </th>
-                        )}
-                        {sutunGorunurMu("crm", "surec") && (
-                          <th
-                            onClick={() => setCrmSirala("surec_asc")}
-                            className="px-4 py-3 cursor-pointer hover:text-slate-900 select-none"
-                            title="Sürece göre sırala"
-                          >
-                            Süreç ↕
-                          </th>
-                        )}
-                        {sutunGorunurMu("crm", "durum") && (
-                          <th
-                            onClick={() => setCrmSirala("durum_asc")}
-                            className="px-4 py-3 cursor-pointer hover:text-slate-900 select-none"
-                            title="Duruma göre sırala"
-                          >
-                            Durum ↕
-                          </th>
-                        )}
+                        {siraliSabitSutunlar("crm")
+                          .filter((s) => sutunGorunurMu("crm", s.kod))
+                          .map((s) => {
+                            if (s.kod === "talep_no")
+                              return (
+                                <th key={s.kod} onClick={() => setCrmSirala(crmSirala === "talep_asc" ? "talep_desc" : "talep_asc")} className="px-4 py-3 cursor-pointer hover:text-slate-900 select-none" title="Talep No'ya göre sırala">
+                                  Talep No ↕
+                                </th>
+                              );
+                            if (s.kod === "ilce")
+                              return (
+                                <th key={s.kod} onClick={() => setCrmSirala("ilce_asc")} className="px-4 py-3 cursor-pointer hover:text-slate-900 select-none" title="İlçeye göre sırala">
+                                  İlçe ↕
+                                </th>
+                              );
+                            if (s.kod === "talep_tarihi")
+                              return (
+                                <th key={s.kod} onClick={() => setCrmSirala(crmSirala === "tarih_desc" ? "tarih_asc" : "tarih_desc")} className="px-4 py-3 cursor-pointer hover:text-slate-900 select-none whitespace-nowrap" title="Tarihe göre sırala">
+                                  Tarih {crmSirala === "tarih_desc" ? "↓" : crmSirala === "tarih_asc" ? "↑" : "↕"}
+                                </th>
+                              );
+                            if (s.kod === "surec")
+                              return (
+                                <th key={s.kod} onClick={() => setCrmSirala("surec_asc")} className="px-4 py-3 cursor-pointer hover:text-slate-900 select-none" title="Sürece göre sırala">
+                                  Süreç ↕
+                                </th>
+                              );
+                            if (s.kod === "durum")
+                              return (
+                                <th key={s.kod} onClick={() => setCrmSirala("durum_asc")} className="px-4 py-3 cursor-pointer hover:text-slate-900 select-none" title="Duruma göre sırala">
+                                  Durum ↕
+                                </th>
+                              );
+                            return <th key={s.kod} className="px-4 py-3">{s.ad}</th>;
+                          })}
                         {modulAlanlari("crm").map((a) => <th key={a.alan_kodu} className="px-4 py-3">{a.alan_adi}</th>)}
                         <th className="px-4 py-3 text-right">İşlem</th>
                       </tr>
@@ -2069,25 +2137,30 @@ export default function PortalApp() {
                               />
                             </td>
                           )}
-                          {sutunGorunurMu("crm", "talep_no") && <td className="px-4 py-2.5 font-semibold bg-amber-100/70 whitespace-nowrap">{r.talep_no}</td>}
-                          {sutunGorunurMu("crm", "ilce") && <td className="px-4 py-2.5 font-medium">{r.ilce}</td>}
-                          {sutunGorunurMu("crm", "mahalle") && <td className="px-4 py-2.5 text-slate-600">{r.mahalle || "-"}</td>}
-                          {sutunGorunurMu("crm", "trafo_adi") && <td className="px-4 py-2.5 text-slate-700">{r.trafo_adi || "-"}</td>}
-                          {sutunGorunurMu("crm", "talep_tarihi") && <td className="px-4 py-2.5 text-slate-500 whitespace-nowrap">{r.talep_tarihi || "-"}</td>}
-                          {sutunGorunurMu("crm", "surec") && (
-                            <td className="px-4 py-2.5 whitespace-nowrap">
-                              <span className={`inline-flex items-center text-xs font-semibold border rounded-full px-2.5 py-0.5 ${surecRenkSinifi(r.surec)}`}>
-                                {r.surec}
-                              </span>
-                            </td>
-                          )}
-                          {sutunGorunurMu("crm", "durum") && (
-                            <td className="px-4 py-2.5 whitespace-nowrap">
-                              <span className={`inline-flex items-center text-xs font-semibold border rounded-full px-2.5 py-0.5 ${durumRenkSinifi(r.durum)}`}>
-                                {r.durum}
-                              </span>
-                            </td>
-                          )}
+                          {siraliSabitSutunlar("crm")
+                            .filter((s) => sutunGorunurMu("crm", s.kod))
+                            .map((s) => {
+                              if (s.kod === "talep_no") return <td key={s.kod} className="px-4 py-2.5 font-semibold bg-amber-100/70 whitespace-nowrap">{r.talep_no}</td>;
+                              if (s.kod === "ilce") return <td key={s.kod} className="px-4 py-2.5 font-medium">{r.ilce}</td>;
+                              if (s.kod === "mahalle") return <td key={s.kod} className="px-4 py-2.5 text-slate-600">{r.mahalle || "-"}</td>;
+                              if (s.kod === "trafo_adi") return <td key={s.kod} className="px-4 py-2.5 text-slate-700">{r.trafo_adi || "-"}</td>;
+                              if (s.kod === "talep_tarihi") return <td key={s.kod} className="px-4 py-2.5 text-slate-500 whitespace-nowrap">{r.talep_tarihi || "-"}</td>;
+                              if (s.kod === "surec")
+                                return (
+                                  <td key={s.kod} className="px-4 py-2.5 whitespace-nowrap">
+                                    <span className={`inline-flex items-center text-xs font-semibold border rounded-full px-2.5 py-0.5 ${surecRenkSinifi(r.surec)}`}>
+                                      {r.surec}
+                                    </span>
+                                  </td>
+                                );
+                              return (
+                                <td key={s.kod} className="px-4 py-2.5 whitespace-nowrap">
+                                  <span className={`inline-flex items-center text-xs font-semibold border rounded-full px-2.5 py-0.5 ${durumRenkSinifi(r.durum)}`}>
+                                    {r.durum}
+                                  </span>
+                                </td>
+                              );
+                            })}
                           {modulAlanlari("crm").map((a) => (
                             <td key={a.alan_kodu} className="px-4 py-2.5">
                               <span className="text-xs text-slate-700 font-medium">{r.ek_alanlar?.[a.alan_kodu] || "-"}</span>
@@ -2253,27 +2326,35 @@ export default function PortalApp() {
                             />
                           </th>
                         )}
-                        {sutunGorunurMu("aydinlatma", "is_emri_no") && (
-                          <th onClick={() => setAydSirala(aydSirala === "is_emri_asc" ? "is_emri_desc" : "is_emri_asc")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
-                            İş Emri No {aydSirala === "is_emri_asc" ? "↑" : aydSirala === "is_emri_desc" ? "↓" : ""}
-                          </th>
-                        )}
-                        {sutunGorunurMu("aydinlatma", "ilce") && (
-                          <th onClick={() => setAydSirala("ilce_asc")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
-                            İlçe {aydSirala === "ilce_asc" ? "↑" : ""}
-                          </th>
-                        )}
-                        {sutunGorunurMu("aydinlatma", "adres") && <th className="px-4 py-3">Mahalle / Köy</th>}
-                        {sutunGorunurMu("aydinlatma", "bekleme_suresi_gun") && (
-                          <th onClick={() => setAydSirala(aydSirala === "bekleme_desc" ? "bekleme_asc" : "bekleme_desc")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
-                            Bekleme (Gün) {aydSirala === "bekleme_desc" ? "↓" : aydSirala === "bekleme_asc" ? "↑" : ""}
-                          </th>
-                        )}
-                        {sutunGorunurMu("aydinlatma", "durum") && (
-                          <th onClick={() => setAydSirala("durum_asc")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
-                            Durum {aydSirala === "durum_asc" ? "↑" : ""}
-                          </th>
-                        )}
+                        {siraliSabitSutunlar("aydinlatma")
+                          .filter((s) => sutunGorunurMu("aydinlatma", s.kod))
+                          .map((s) => {
+                            if (s.kod === "is_emri_no")
+                              return (
+                                <th key={s.kod} onClick={() => setAydSirala(aydSirala === "is_emri_asc" ? "is_emri_desc" : "is_emri_asc")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                                  İş Emri No {aydSirala === "is_emri_asc" ? "↑" : aydSirala === "is_emri_desc" ? "↓" : ""}
+                                </th>
+                              );
+                            if (s.kod === "ilce")
+                              return (
+                                <th key={s.kod} onClick={() => setAydSirala("ilce_asc")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                                  İlçe {aydSirala === "ilce_asc" ? "↑" : ""}
+                                </th>
+                              );
+                            if (s.kod === "bekleme_suresi_gun")
+                              return (
+                                <th key={s.kod} onClick={() => setAydSirala(aydSirala === "bekleme_desc" ? "bekleme_asc" : "bekleme_desc")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                                  Bekleme (Gün) {aydSirala === "bekleme_desc" ? "↓" : aydSirala === "bekleme_asc" ? "↑" : ""}
+                                </th>
+                              );
+                            if (s.kod === "durum")
+                              return (
+                                <th key={s.kod} onClick={() => setAydSirala("durum_asc")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                                  Durum {aydSirala === "durum_asc" ? "↑" : ""}
+                                </th>
+                              );
+                            return <th key={s.kod} className="px-4 py-3">{s.ad}</th>;
+                          })}
                         {modulAlanlari("aydinlatma").map((a) => <th key={a.alan_kodu} className="px-4 py-3">{a.alan_adi}</th>)}
                         <th className="px-4 py-3 text-right">İşlem</th>
                       </tr>
@@ -2291,17 +2372,21 @@ export default function PortalApp() {
                               />
                             </td>
                           )}
-                          {sutunGorunurMu("aydinlatma", "is_emri_no") && <td className="px-4 py-2.5 font-semibold">{r.is_emri_no}</td>}
-                          {sutunGorunurMu("aydinlatma", "ilce") && <td className="px-4 py-2.5 font-medium">{r.ilce}</td>}
-                          {sutunGorunurMu("aydinlatma", "adres") && <td className="px-4 py-2.5 text-slate-600">{r.adres || "-"}</td>}
-                          {sutunGorunurMu("aydinlatma", "bekleme_suresi_gun") && <td className="px-4 py-2.5 font-semibold text-amber-700">{Number(r.bekleme_suresi_gun).toLocaleString("tr-TR")}</td>}
-                          {sutunGorunurMu("aydinlatma", "durum") && (
-                            <td className="px-4 py-2.5 whitespace-nowrap">
-                              <span className={`inline-flex items-center text-xs font-semibold border rounded-full px-2.5 py-0.5 ${durumRenkSinifi(r.durum)}`}>
-                                {r.durum}
-                              </span>
-                            </td>
-                          )}
+                          {siraliSabitSutunlar("aydinlatma")
+                            .filter((s) => sutunGorunurMu("aydinlatma", s.kod))
+                            .map((s) => {
+                              if (s.kod === "is_emri_no") return <td key={s.kod} className="px-4 py-2.5 font-semibold">{r.is_emri_no}</td>;
+                              if (s.kod === "ilce") return <td key={s.kod} className="px-4 py-2.5 font-medium">{r.ilce}</td>;
+                              if (s.kod === "adres") return <td key={s.kod} className="px-4 py-2.5 text-slate-600">{r.adres || "-"}</td>;
+                              if (s.kod === "bekleme_suresi_gun") return <td key={s.kod} className="px-4 py-2.5 font-semibold text-amber-700">{Number(r.bekleme_suresi_gun).toLocaleString("tr-TR")}</td>;
+                              return (
+                                <td key={s.kod} className="px-4 py-2.5 whitespace-nowrap">
+                                  <span className={`inline-flex items-center text-xs font-semibold border rounded-full px-2.5 py-0.5 ${durumRenkSinifi(r.durum)}`}>
+                                    {r.durum}
+                                  </span>
+                                </td>
+                              );
+                            })}
                           {modulAlanlari("aydinlatma").map((a) => (
                             <td key={a.alan_kodu} className="px-4 py-2.5">
                               <span className="text-xs text-slate-700 font-medium">{r.ek_alanlar?.[a.alan_kodu] || "-"}</span>
@@ -2453,32 +2538,41 @@ export default function PortalApp() {
                             />
                           </th>
                         )}
-                        {sutunGorunurMu("hucreler", "sira_no") && (
-                          <th onClick={() => setHucreSirala(hucreSirala === "id_desc" ? "id_asc" : "id_desc")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
-                            Sıra No {hucreSirala === "id_desc" ? "↓" : hucreSirala === "id_asc" ? "↑" : ""}
-                          </th>
-                        )}
-                        {sutunGorunurMu("hucreler", "ilce") && (
-                          <th onClick={() => setHucreSirala("ilce_asc")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
-                            İlçe {hucreSirala === "ilce_asc" ? "↑" : ""}
-                          </th>
-                        )}
-                        {sutunGorunurMu("hucreler", "trafo_id") && <th className="px-4 py-3">Trafo ID</th>}
-                        {sutunGorunurMu("hucreler", "trafo_adi") && (
-                          <th onClick={() => setHucreSirala("trafo_asc")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
-                            Trafo Adı {hucreSirala === "trafo_asc" ? "↑" : ""}
-                          </th>
-                        )}
-                        {sutunGorunurMu("hucreler", "hucre_tipi") && (
-                          <th onClick={() => setHucreSirala("tip_asc")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
-                            Hücre Tipi {hucreSirala === "tip_asc" ? "↑" : ""}
-                          </th>
-                        )}
-                        {sutunGorunurMu("hucreler", "durum") && (
-                          <th onClick={() => setHucreSirala("durum_asc")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
-                            Durum {hucreSirala === "durum_asc" ? "↑" : ""}
-                          </th>
-                        )}
+                        {siraliSabitSutunlar("hucreler")
+                          .filter((s) => sutunGorunurMu("hucreler", s.kod))
+                          .map((s) => {
+                            if (s.kod === "sira_no")
+                              return (
+                                <th key={s.kod} onClick={() => setHucreSirala(hucreSirala === "id_desc" ? "id_asc" : "id_desc")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                                  Sıra No {hucreSirala === "id_desc" ? "↓" : hucreSirala === "id_asc" ? "↑" : ""}
+                                </th>
+                              );
+                            if (s.kod === "ilce")
+                              return (
+                                <th key={s.kod} onClick={() => setHucreSirala("ilce_asc")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                                  İlçe {hucreSirala === "ilce_asc" ? "↑" : ""}
+                                </th>
+                              );
+                            if (s.kod === "trafo_adi")
+                              return (
+                                <th key={s.kod} onClick={() => setHucreSirala("trafo_asc")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                                  Trafo Adı {hucreSirala === "trafo_asc" ? "↑" : ""}
+                                </th>
+                              );
+                            if (s.kod === "hucre_tipi")
+                              return (
+                                <th key={s.kod} onClick={() => setHucreSirala("tip_asc")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                                  Hücre Tipi {hucreSirala === "tip_asc" ? "↑" : ""}
+                                </th>
+                              );
+                            if (s.kod === "durum")
+                              return (
+                                <th key={s.kod} onClick={() => setHucreSirala("durum_asc")} className="px-4 py-3 cursor-pointer hover:text-slate-900">
+                                  Durum {hucreSirala === "durum_asc" ? "↑" : ""}
+                                </th>
+                              );
+                            return <th key={s.kod} className="px-4 py-3">{s.ad}</th>;
+                          })}
                         {modulAlanlari("hucreler").map((a) => <th key={a.alan_kodu} className="px-4 py-3">{a.alan_adi}</th>)}
                         <th className="px-4 py-3 text-right">İşlem</th>
                       </tr>
@@ -2496,24 +2590,29 @@ export default function PortalApp() {
                               />
                             </td>
                           )}
-                          {sutunGorunurMu("hucreler", "sira_no") && <td className="px-4 py-2.5">{r.sira_no ?? r.id}</td>}
-                          {sutunGorunurMu("hucreler", "ilce") && <td className="px-4 py-2.5 font-medium">{r.ilce}</td>}
-                          {sutunGorunurMu("hucreler", "trafo_id") && <td className="px-4 py-2.5 font-semibold">{r.trafo_id}</td>}
-                          {sutunGorunurMu("hucreler", "trafo_adi") && <td className="px-4 py-2.5">{r.trafo_adi}</td>}
-                          {sutunGorunurMu("hucreler", "hucre_tipi") && (
-                            <td className="px-4 py-2.5 whitespace-nowrap">
-                              <span className="inline-flex items-center text-xs font-medium text-slate-700 bg-slate-100 border border-slate-200 rounded-full px-2.5 py-0.5">
-                                {r.hucre_tipi}
-                              </span>
-                            </td>
-                          )}
-                          {sutunGorunurMu("hucreler", "durum") && (
-                            <td className="px-4 py-2.5 whitespace-nowrap">
-                              <span className={`inline-flex items-center text-xs font-semibold border rounded-full px-2.5 py-0.5 ${durumRenkSinifi(r.durum)}`}>
-                                {r.durum}
-                              </span>
-                            </td>
-                          )}
+                          {siraliSabitSutunlar("hucreler")
+                            .filter((s) => sutunGorunurMu("hucreler", s.kod))
+                            .map((s) => {
+                              if (s.kod === "sira_no") return <td key={s.kod} className="px-4 py-2.5">{r.sira_no ?? r.id}</td>;
+                              if (s.kod === "ilce") return <td key={s.kod} className="px-4 py-2.5 font-medium">{r.ilce}</td>;
+                              if (s.kod === "trafo_id") return <td key={s.kod} className="px-4 py-2.5 font-semibold">{r.trafo_id}</td>;
+                              if (s.kod === "trafo_adi") return <td key={s.kod} className="px-4 py-2.5">{r.trafo_adi}</td>;
+                              if (s.kod === "hucre_tipi")
+                                return (
+                                  <td key={s.kod} className="px-4 py-2.5 whitespace-nowrap">
+                                    <span className="inline-flex items-center text-xs font-medium text-slate-700 bg-slate-100 border border-slate-200 rounded-full px-2.5 py-0.5">
+                                      {r.hucre_tipi}
+                                    </span>
+                                  </td>
+                                );
+                              return (
+                                <td key={s.kod} className="px-4 py-2.5 whitespace-nowrap">
+                                  <span className={`inline-flex items-center text-xs font-semibold border rounded-full px-2.5 py-0.5 ${durumRenkSinifi(r.durum)}`}>
+                                    {r.durum}
+                                  </span>
+                                </td>
+                              );
+                            })}
                           {modulAlanlari("hucreler").map((a) => (
                             <td key={a.alan_kodu} className="px-4 py-2.5">
                               <span className="text-xs text-slate-700 font-medium">{r.ek_alanlar?.[a.alan_kodu] || "-"}</span>
@@ -3396,33 +3495,8 @@ export default function PortalApp() {
                       </button>
                     </form>
                     {["crm", "aydinlatma", "hucreler"].includes(tasarimModul) && (() => {
-                      const sabitSutunlar: Record<string, Array<{ kod: string; ad: string; tip: string; kategori?: string }>> = {
-                        crm: [
-                          { kod: "talep_no", ad: "Talep No", tip: "sabit metin" },
-                          { kod: "ilce", ad: "İlçe", tip: "liste" },
-                          { kod: "mahalle", ad: "Mahalle", tip: "sabit metin" },
-                          { kod: "trafo_adi", ad: "Trafo / Tesis", tip: "sabit metin" },
-                          { kod: "talep_tarihi", ad: "Talep Tarihi", tip: "tarih" },
-                          { kod: "surec", ad: "Süreç", tip: "combobox", kategori: "CRM_SUREC" },
-                          { kod: "durum", ad: "Durum", tip: "combobox", kategori: "CRM_DURUM" },
-                        ],
-                        aydinlatma: [
-                          { kod: "is_emri_no", ad: "İş Emri No", tip: "sabit metin" },
-                          { kod: "ilce", ad: "İlçe", tip: "liste" },
-                          { kod: "adres", ad: "Mahalle / Köy / Adres", tip: "sabit metin" },
-                          { kod: "bekleme_suresi_gun", ad: "Bekleme Süresi (Gün)", tip: "sayı" },
-                          { kod: "durum", ad: "Durum", tip: "combobox", kategori: "AYDINLATMA_DURUM" },
-                        ],
-                        hucreler: [
-                          { kod: "sira_no", ad: "Sıra No", tip: "otomatik" },
-                          { kod: "ilce", ad: "İlçe", tip: "liste" },
-                          { kod: "trafo_id", ad: "Trafo ID", tip: "sabit metin" },
-                          { kod: "trafo_adi", ad: "Trafo Adı", tip: "sabit metin" },
-                          { kod: "hucre_tipi", ad: "Hücre Tipi", tip: "combobox", kategori: "HUCRE_TIPI" },
-                          { kod: "durum", ad: "Durum", tip: "combobox", kategori: "HUCRE_DURUM" },
-                        ],
-                      };
-                      const liste = sabitSutunlar[tasarimModul] || [];
+                      const liste = siraliSabitSutunlar(tasarimModul).filter((s) => sutunGorunurMu(tasarimModul, s.kod));
+                      if (liste.length === 0) return null;
                       return (
                         <div className="bg-slate-50 border border-slate-200 rounded-xl overflow-hidden">
                           <div className="px-3.5 py-2 border-b border-slate-200 flex items-center justify-between">
@@ -3430,44 +3504,59 @@ export default function PortalApp() {
                               Mevcut Sabit Sütunlar
                             </span>
                             <span className="text-[10px] text-slate-400">
-                              İstemediğini gizle / sil (geri getirilebilir)
+                              ▲/▼ ile sırala • İstemediğini sil
                             </span>
                           </div>
                           <div className="divide-y divide-slate-200/70">
-                            {liste.map((s) => {
-                              const gorunur = sutunGorunurMu(tasarimModul, s.kod);
-                              return (
-                                <div key={s.kod} className="flex items-center justify-between px-3.5 py-1.5 text-xs gap-2">
-                                  <div className={gorunur ? "" : "opacity-50 line-through"}>
-                                    <span className="font-semibold text-slate-700">{s.ad}</span>{" "}
-                                    <span className="text-[11px] text-slate-400">({s.tip})</span>
-                                  </div>
-                                  <div className="flex items-center gap-3 shrink-0">
-                                    {s.kategori && gorunur && (
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          setSeciliKategori(s.kategori!);
-                                          setAdminAltSekme("listeler");
-                                        }}
-                                        className="text-[11px] font-semibold text-amber-700 hover:text-amber-900 hover:underline"
-                                      >
-                                        Seçenekler →
-                                      </button>
-                                    )}
+                            {liste.map((s, idx) => (
+                              <div key={s.kod} className="flex items-center justify-between px-3.5 py-1.5 text-xs gap-2">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <div className="flex items-center gap-0.5 shrink-0">
                                     <button
                                       type="button"
-                                      onClick={() => sabitSutunToggle(tasarimModul, s.kod)}
-                                      className={`text-[11px] font-semibold hover:underline ${
-                                        gorunur ? "text-rose-600" : "text-emerald-700"
-                                      }`}
+                                      disabled={idx === 0}
+                                      onClick={() => sabitSutunTasi(tasarimModul, s.kod, -1)}
+                                      className="px-1.5 py-0.5 rounded bg-white border border-slate-200 hover:bg-slate-100 disabled:opacity-30 text-[10px] leading-none"
+                                      title="Yukarı taşı"
                                     >
-                                      {gorunur ? "Sil" : "Geri Getir"}
+                                      ▲
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={idx === liste.length - 1}
+                                      onClick={() => sabitSutunTasi(tasarimModul, s.kod, 1)}
+                                      className="px-1.5 py-0.5 rounded bg-white border border-slate-200 hover:bg-slate-100 disabled:opacity-30 text-[10px] leading-none"
+                                      title="Aşağı taşı"
+                                    >
+                                      ▼
                                     </button>
                                   </div>
+                                  <span className="font-semibold text-slate-700 truncate">{s.ad}</span>
+                                  <span className="text-[11px] text-slate-400 shrink-0">({s.tip})</span>
                                 </div>
-                              );
-                            })}
+                                <div className="flex items-center gap-3 shrink-0">
+                                  {s.kategori && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setSeciliKategori(s.kategori!);
+                                        setAdminAltSekme("listeler");
+                                      }}
+                                      className="text-[11px] font-semibold text-amber-700 hover:text-amber-900 hover:underline"
+                                    >
+                                      Seçenekler →
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => sabitSutunToggle(tasarimModul, s.kod)}
+                                    className="text-[11px] font-semibold text-rose-600 hover:underline"
+                                  >
+                                    Sil
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
                           </div>
                         </div>
                       );
