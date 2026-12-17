@@ -1676,15 +1676,6 @@ export default function PortalApp() {
   const thPy = kompaktMod ? "py-2" : "py-3";
   const tdPy = kompaktMod ? "py-1.5" : "py-2.5";
   const tableTextCls = kompaktMod ? "text-xs" : "text-sm";
-  const stickyLeftOffset = duzenlemeYetkili ? "left-[36px]" : "left-0";
-  const stickyThCls = (isFirst: boolean) =>
-    isFirst ? `sticky ${stickyLeftOffset} z-20 bg-slate-800 shadow-[4px_0_8px_-4px_rgba(15,23,42,0.5)]` : "";
-  const stickyTdCls = (isFirst: boolean, selected: boolean, isOdd: boolean) =>
-    isFirst
-      ? `sticky ${stickyLeftOffset} z-10 shadow-[4px_0_8px_-4px_rgba(15,23,42,0.12)] ${
-          selected ? "bg-amber-50" : isOdd ? "bg-slate-50" : "bg-white"
-        }`
-      : "";
 
   const renderKompaktToggle = () => (
     <button
@@ -1909,6 +1900,15 @@ export default function PortalApp() {
   }
 
   const duzenlemeYetkili = true;
+  const stickyLeftOffset = duzenlemeYetkili ? "left-[36px]" : "left-0";
+  const stickyThCls = (isFirst: boolean) =>
+    isFirst ? `sticky ${stickyLeftOffset} z-20 bg-slate-800 shadow-[4px_0_8px_-4px_rgba(15,23,42,0.5)]` : "";
+  const stickyTdCls = (isFirst: boolean, selected: boolean, isOdd: boolean) =>
+    isFirst
+      ? `sticky ${stickyLeftOffset} z-10 shadow-[4px_0_8px_-4px_rgba(15,23,42,0.12)] ${
+          selected ? "bg-amber-50" : isOdd ? "bg-slate-50" : "bg-white"
+        }`
+      : "";
   const toplamAktifModul = 4 + dinamikModuller.length;
   const ozelModulObj = dinamikModuller.find((m) => m.modul_kodu === aktifGorunum);
 
