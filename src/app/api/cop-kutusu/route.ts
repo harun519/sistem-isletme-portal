@@ -36,14 +36,21 @@ function buildOzet(modulKodu: string, row: SnapshotRow): string {
 
 function normalizeDateForPg(raw: unknown): string | null {
   if (!raw) return null;
+  if (raw instanceof Date && !Number.isNaN(raw.getTime())) {
+    return raw.toISOString().slice(0, 10);
+  }
   const s = String(raw).trim();
   if (!s) return null;
   // DD.MM.YYYY -> YYYY-MM-DD
-  const tr = s.match(/^(\d{2})\.(\d{2})\.(\d{4})$/);
-  if (tr) return `${tr[3]}-${tr[2]}-${tr[1]}`;
-  // ISO timestamp -> YYYY-MM-DD
+  const tr = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+  if (tr) return `${tr[3]}-${tr[2].padStart(2, "0")}-${tr[1].padStart(2, "0")}`;
+  // YYYY-MM-DD or ISO timestamp
   const iso = s.match(/^(\d{4}-\d{2}-\d{2})/);
   if (iso) return iso[1];
+  const parsed = new Date(s);
+  if (!Number.isNaN(parsed.getTime())) {
+    return parsed.toISOString().slice(0, 10);
+  }
   return null;
 }
 
@@ -199,7 +206,7 @@ export async function POST(req: NextRequest) {
     const already = await sql`
       SELECT id FROM islem_loglari
       WHERE islem_turu = 'GERİ_YÜKLEME'
-        AND (yeni_deger->>'kaynak_log_id')::int = ${logId}
+        AND yeni_deger->>'kaynak_log_id' = ${String(logId)}
       LIMIT 1
     `;
     if (already.length > 0) {
@@ -242,8 +249,19 @@ export async function POST(req: NextRequest) {
 
     for (const s of snapshots) {
       const ilceId = Number(s.ilce_id || 0) || fallbackIlceId;
-      const ekObj =
-        s.ek_alanlar && typeof s.ek_alanlar === "object" ? s.ek_alanlar : {};
+      let ekObj: Record<string, unknown> = {};
+      if (s.ek_alanlar && typeof s.ek_alanlar === "object" && !Array.isArray(s.ek_alanlar)) {
+        ekObj = s.ek_alanlar as Record<string, unknown>;
+      } else if (typeof s.ek_alanlar === "string" && s.ek_alanlar.trim()) {
+        try {
+          const parsed = JSON.parse(s.ek_alanlar);
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            ekObj = parsed as Record<string, unknown>;
+          }
+        } catch {
+          ekObj = {};
+        }
+      }
 
       if (modulKodu === "crm_surecleri") {
         const inserted = await sql`
@@ -335,8 +353,12 @@ export async function POST(req: NextRequest) {
     `;
 
     return NextResponse.json({ ok: true, adet: restoredCount });
-  } catch (err) {
+  } catch (err: unknown) {
     console.error("cop-kutusu POST error:", err);
-    return NextResponse.json({ error: "Kayıt geri yüklenemedi." }, { status: 500 });
+    const detail = err instanceof Error ? err.message : String(err);
+    return NextResponse.json(
+      { error: `Kayıt geri yüklenemedi: ${detail}` },
+      { status: 500 }
+    );
   }
 }
