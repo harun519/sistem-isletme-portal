@@ -176,17 +176,22 @@ export async function DELETE(req: NextRequest) {
     if (targetIds.length === 0) return NextResponse.json({ error: "Kayıt ID zorunludur." }, { status: 400 });
 
     const sql = getSql();
-    const deleted = me.sorumlu_ilce_id
-      ? await sql`DELETE FROM dinamik_kayitlar WHERE id = ANY(${targetIds}::int[]) AND ilce_id = ${me.sorumlu_ilce_id} RETURNING id, modul_kodu`
-      : await sql`DELETE FROM dinamik_kayitlar WHERE id = ANY(${targetIds}::int[]) RETURNING id, modul_kodu`;
+    const snapshots = me.sorumlu_ilce_id
+      ? await sql`SELECT * FROM dinamik_kayitlar WHERE id = ANY(${targetIds}::int[]) AND ilce_id = ${me.sorumlu_ilce_id}`
+      : await sql`SELECT * FROM dinamik_kayitlar WHERE id = ANY(${targetIds}::int[])`;
 
-    if (deleted.length === 0) {
+    if (snapshots.length === 0) {
       return NextResponse.json({ error: "Kayıt bulunamadı veya yetkiniz yok." }, { status: 404 });
     }
     await sql`
       INSERT INTO islem_loglari (modul_kodu, kayit_id, kullanici_id, islem_turu, yeni_deger)
-      VALUES (${String(deleted[0].modul_kodu || "dinamik")}, ${targetIds[0]}, ${me.id}, ${deleted.length > 1 ? "TOPLU_SİLME" : "SİLME"}, ${JSON.stringify({ adet: deleted.length })}::jsonb)
+      VALUES (${String(snapshots[0].modul_kodu || "dinamik")}, ${Number(snapshots[0].id)}, ${me.id}, ${snapshots.length > 1 ? "TOPLU_SİLME" : "SİLME"}, ${JSON.stringify({ adet: snapshots.length, kayitlar: snapshots })}::jsonb)
     `;
+    if (me.sorumlu_ilce_id) {
+      await sql`DELETE FROM dinamik_kayitlar WHERE id = ANY(${targetIds}::int[]) AND ilce_id = ${me.sorumlu_ilce_id}`;
+    } else {
+      await sql`DELETE FROM dinamik_kayitlar WHERE id = ANY(${targetIds}::int[])`;
+    }
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error("dinamik kayitlar DELETE error:", err);

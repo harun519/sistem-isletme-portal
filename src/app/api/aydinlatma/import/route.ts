@@ -39,6 +39,9 @@ export async function POST(req: NextRequest) {
 
     let silinen = 0;
     if (mod === "yenile") {
+      if (me.rol !== "admin") {
+        return NextResponse.json({ error: "Mevcut kayıtları silip yenileme işlemini sadece yöneticiler yapabilir." }, { status: 403 });
+      }
       if (me.sorumlu_ilce_id) {
         const del = await sql`
           DELETE FROM bekleyen_aydinlatmalar

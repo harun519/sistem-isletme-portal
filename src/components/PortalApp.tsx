@@ -44,6 +44,7 @@ import {
 import { mapAydinlatmaRows, MappedAydinlatmaRow, parseExcelOrCsvFile } from "@/lib/excelParser";
 import { exportRowsToXlsx } from "@/lib/excelExport";
 import IslemGecmisiTab from "@/components/IslemGecmisiTab";
+import CopKutusuTab from "@/components/CopKutusuTab";
 import IlceKarnesiView from "@/components/IlceKarnesiView";
 import loginBg from "@/assets/login-bg.jpg";
 
@@ -244,7 +245,7 @@ export default function PortalApp() {
     yon: "asc" | "desc";
   }>({ alan: "nok", yon: "desc" });
 
-  const [adminAltSekme, setAdminAltSekme] = useState<"kullanicilar" | "listeler" | "tasarimci" | "loglar">("kullanicilar");
+  const [adminAltSekme, setAdminAltSekme] = useState<"kullanicilar" | "listeler" | "tasarimci" | "loglar" | "cop">("kullanicilar");
   const [seciliIds, setSeciliIds] = useState<number[]>([]);
   const [topluDurum, setTopluDurum] = useState("");
   const [topluAlanKod, setTopluAlanKod] = useState("");
@@ -3725,6 +3726,9 @@ export default function PortalApp() {
                   <button onClick={() => setAdminAltSekme("loglar")} className={`px-3.5 py-2 rounded-xl text-xs font-semibold ${adminAltSekme === "loglar" ? "bg-slate-900 text-white" : "bg-white border border-slate-200"}`}>
                     İşlem Geçmişi
                   </button>
+                  <button onClick={() => setAdminAltSekme("cop")} className={`px-3.5 py-2 rounded-xl text-xs font-semibold ${adminAltSekme === "cop" ? "bg-rose-600 text-white" : "bg-white border border-slate-200 text-rose-700"}`}>
+                    Çöp Kutusu
+                  </button>
                   {adminAltSekme === "kullanicilar" && (
                     <button onClick={() => modalAc("admin")} className="inline-flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold px-4 py-2 rounded-xl">
                       <UserPlus className="w-4 h-4" /> Yeni Kullanıcı
@@ -3734,6 +3738,7 @@ export default function PortalApp() {
               </div>
 
               {adminAltSekme === "loglar" && <IslemGecmisiTab />}
+              {adminAltSekme === "cop" && <CopKutusuTab onRestored={() => verileriYukle(kullanici)} />}
 
               {adminAltSekme === "tasarimci" && (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

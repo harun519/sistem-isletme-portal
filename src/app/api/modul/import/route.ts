@@ -193,9 +193,12 @@ export async function POST(req: NextRequest) {
     });
     const varsayilanIlceId = Number(ilceRows[0]?.id || 0);
 
-    // Eğer mod yenile ise mevcut kayıtları temizle
+    // Eğer mod yenile ise sadece admin izinli ve mevcut kayıtları temizle
     let silinen = 0;
     if (mod === "yenile") {
+      if (me.rol !== "admin") {
+        return NextResponse.json({ error: "Mevcut kayıtları silip yenileme işlemini sadece yöneticiler yapabilir." }, { status: 403 });
+      }
       if (modul === "crm") {
         const del = me.sorumlu_ilce_id
           ? await sql`DELETE FROM crm_surecleri WHERE ilce_id = ${me.sorumlu_ilce_id} RETURNING id`
