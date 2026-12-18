@@ -6,6 +6,8 @@ export const dynamic = "force-dynamic";
 
 type SnapshotRow = Record<string, unknown>;
 
+const SAKLAMA_GUN = 30;
+
 function buildOzet(modulKodu: string, row: SnapshotRow): string {
   const parts: string[] = [];
   if (modulKodu === "crm_surecleri") {
@@ -41,10 +43,8 @@ function normalizeDateForPg(raw: unknown): string | null {
   }
   const s = String(raw).trim();
   if (!s) return null;
-  // DD.MM.YYYY -> YYYY-MM-DD
   const tr = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
   if (tr) return `${tr[3]}-${tr[2].padStart(2, "0")}-${tr[1].padStart(2, "0")}`;
-  // YYYY-MM-DD or ISO timestamp
   const iso = s.match(/^(\d{4}-\d{2}-\d{2})/);
   if (iso) return iso[1];
   const parsed = new Date(s);
@@ -52,6 +52,31 @@ function normalizeDateForPg(raw: unknown): string | null {
     return parsed.toISOString().slice(0, 10);
   }
   return null;
+}
+
+function parseEkAlanlar(raw: unknown): Record<string, unknown> {
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    return raw as Record<string, unknown>;
+  }
+  if (typeof raw === "string" && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+    } catch {
+      return {};
+    }
+  }
+  return {};
+}
+
+function computeKalanGun(tarih: string | null): number {
+  if (!tarih) return SAKLAMA_GUN;
+  const d = new Date(tarih);
+  if (Number.isNaN(d.getTime())) return SAKLAMA_GUN;
+  const gecenGun = Math.floor((Date.now() - d.getTime()) / (1000 * 60 * 60 * 24));
+  return Math.max(0, SAKLAMA_GUN - gecenGun);
 }
 
 export async function GET() {
@@ -64,7 +89,16 @@ export async function GET() {
 
     const sql = getSql();
 
-    // 1. Daha önce geri yüklenmiş log ID'lerini bul (check constraint ile uyumlu: islem_turu='EKLEME', yeni_deger->>'kaynak'='GERİ_YÜKLEME')
+    // 0. 30 günü geçen silme snapshotlarını otomatik kalıcı temizle (İşlem Geçmişi satırı korunur)
+    await sql`
+      UPDATE islem_loglari
+      SET yeni_deger = (COALESCE(yeni_deger, '{}'::jsonb) - 'kayitlar') || '{"cop_temizlendi": true}'::jsonb
+      WHERE islem_turu IN ('SİLME', 'TOPLU_SİLME', 'EXCEL_YÜKLEME', 'EKLEME')
+        AND tarih < NOW() - INTERVAL '30 days'
+        AND COALESCE(yeni_deger->>'cop_temizlendi', 'false') <> 'true'
+    `;
+
+    // 1. Daha önce geri yüklenmiş log ID'lerini bul
     const restoredLogs = await sql`
       SELECT yeni_deger
       FROM islem_loglari
@@ -79,7 +113,7 @@ export async function GET() {
       if (kid > 0) restoredSet.add(kid);
     }
 
-    // 2. Silme ve potansiyel kayıp ekleme loglarını çek
+    // 2. Son 30 günün temizlenmemiş loglarını çek
     const logs = await sql`
       SELECT
         l.id,
@@ -93,11 +127,13 @@ export async function GET() {
       FROM islem_loglari l
       LEFT JOIN kullanicilar k ON k.id = l.kullanici_id
       WHERE l.islem_turu IN ('SİLME', 'TOPLU_SİLME', 'EXCEL_YÜKLEME', 'EKLEME')
+        AND l.tarih >= NOW() - INTERVAL '30 days'
+        AND COALESCE(l.yeni_deger->>'cop_temizlendi', 'false') <> 'true'
       ORDER BY l.id DESC
       LIMIT 300
     `;
 
-    // 3. Mevcut kayıt ID'lerini kontrol et (kayıp EKLEME kayıtlarını yakalamak için)
+    // 3. Mevcut kayıtları çek (geri yüklenmiş / zaten var olan kayıtları otomatik gizlemek için)
     const [crmIds, aydIds, hucIds, dinIds] = await Promise.all([
       sql`SELECT id, talep_no FROM crm_surecleri`,
       sql`SELECT id, is_emri_no FROM bekleyen_aydinlatmalar`,
@@ -117,83 +153,132 @@ export async function GET() {
     );
     const existingDinIds = new Set(dinIds.map((r) => Number(r.id)));
 
+    const silmeKeysWithSnapshot = new Set<string>();
     const items: Array<{
       log_id: number;
       modul_kodu: string;
       kayit_id: number;
       islem_turu: string;
       tarih: string | null;
+      kalan_gun: number;
       kullanici_ad: string | null;
       kullanici_eposta: string | null;
       adet: number;
       kaynak: "silme" | "kayip_ekleme";
       geri_yuklenebilir: boolean;
-      geri_yuklendi: boolean;
       ozet: string;
     }> = [];
 
+    // Önce SİLME / TOPLU_SİLME satırlarını işle
     for (const l of logs) {
+      const tur = String(l.islem_turu || "");
+      if (tur !== "SİLME" && tur !== "TOPLU_SİLME" && tur !== "EXCEL_YÜKLEME") continue;
+
       const logId = Number(l.id);
+      if (restoredSet.has(logId)) continue; // Geri yüklenen kayıt Çöp Kutusu'nda durmasın
+
       const modulKodu = String(l.modul_kodu || "");
       const kayitId = Number(l.kayit_id || 0);
-      const tur = String(l.islem_turu || "");
       const yd = (l.yeni_deger && typeof l.yeni_deger === "object"
         ? l.yeni_deger
         : null) as Record<string, unknown> | null;
-      const geriYuklendi = restoredSet.has(logId);
 
-      if (tur === "SİLME" || tur === "TOPLU_SİLME" || tur === "EXCEL_YÜKLEME") {
-        const rawList = Array.isArray(yd?.kayitlar) ? (yd?.kayitlar as SnapshotRow[]) : [];
-        const adet = rawList.length > 0 ? rawList.length : Number(yd?.adet || yd?.silinen || 0);
-        if (tur === "EXCEL_YÜKLEME" && adet === 0) continue;
-        const ozet =
-          rawList.length > 0
-            ? rawList.length === 1
-              ? buildOzet(modulKodu, rawList[0])
-              : `${buildOzet(modulKodu, rawList[0])} (+${rawList.length - 1} kayıt)`
-            : "Yedek snapshot yok (eski sürüm kaydı)";
-        items.push({
-          log_id: logId,
-          modul_kodu: modulKodu,
-          kayit_id: kayitId,
-          islem_turu: tur,
-          tarih: l.tarih ? String(l.tarih) : null,
-          kullanici_ad: l.kullanici_ad ? String(l.kullanici_ad) : null,
-          kullanici_eposta: l.kullanici_eposta ? String(l.kullanici_eposta) : null,
-          adet: adet || 1,
-          kaynak: "silme",
-          geri_yuklenebilir: rawList.length > 0 && !geriYuklendi,
-          geri_yuklendi: geriYuklendi,
-          ozet,
-        });
-      } else if (tur === "EKLEME" && kayitId > 0 && yd) {
-        if (String(yd.kaynak || "") === "GERİ_YÜKLEME") continue;
-        const existsSet = existingByModul[modulKodu] || existingDinIds;
-        const crmTalepNo = modulKodu === "crm_surecleri" ? String(yd.talep_no || "").trim() : "";
-        const aydIsEmriNo = modulKodu === "bekleyen_aydinlatmalar" ? String(yd.is_emri_no || "").trim() : "";
-        const existsByUnique =
-          (crmTalepNo !== "" && existingCrmTalepNos.has(crmTalepNo)) ||
-          (aydIsEmriNo !== "" && existingAydIsEmirNos.has(aydIsEmriNo));
-        if (!existsSet.has(kayitId) && !existsByUnique) {
-          items.push({
-            log_id: logId,
-            modul_kodu: modulKodu,
-            kayit_id: kayitId,
-            islem_turu: tur,
-            tarih: l.tarih ? String(l.tarih) : null,
-            kullanici_ad: l.kullanici_ad ? String(l.kullanici_ad) : null,
-            kullanici_eposta: l.kullanici_eposta ? String(l.kullanici_eposta) : null,
-            adet: 1,
-            kaynak: "kayip_ekleme",
-            geri_yuklenebilir: !geriYuklendi,
-            geri_yuklendi: geriYuklendi,
-            ozet: buildOzet(modulKodu, yd),
-          });
+      const rawList = Array.isArray(yd?.kayitlar) ? (yd?.kayitlar as SnapshotRow[]) : [];
+      const adet = rawList.length > 0 ? rawList.length : Number(yd?.adet || yd?.silinen || 0);
+      if (tur === "EXCEL_YÜKLEME" && adet === 0) continue;
+
+      // Eğer tekli silmede kayıt unique anahtarla ana tabloda zaten varsa (örn. geri yüklendiyse) gizle
+      if (rawList.length === 1) {
+        const s0 = rawList[0];
+        if (modulKodu === "crm_surecleri") {
+          const tn = String(s0.talep_no || "").trim();
+          if (tn && existingCrmTalepNos.has(tn)) continue;
+        } else if (modulKodu === "bekleyen_aydinlatmalar") {
+          const ie = String(s0.is_emri_no || "").trim();
+          if (ie && existingAydIsEmirNos.has(ie)) continue;
         }
       }
+
+      if (rawList.length > 0) {
+        rawList.forEach((sr) => {
+          const sid = Number(sr.id || kayitId);
+          if (sid > 0) silmeKeysWithSnapshot.add(`${modulKodu}:${sid}`);
+        });
+      }
+
+      const tarih = l.tarih ? String(l.tarih) : null;
+      const ozet =
+        rawList.length > 0
+          ? rawList.length === 1
+            ? buildOzet(modulKodu, rawList[0])
+            : `${buildOzet(modulKodu, rawList[0])} (+${rawList.length - 1} kayıt)`
+          : "Yedek snapshot yok (eski sürüm kaydı)";
+
+      items.push({
+        log_id: logId,
+        modul_kodu: modulKodu,
+        kayit_id: kayitId,
+        islem_turu: tur,
+        tarih,
+        kalan_gun: computeKalanGun(tarih),
+        kullanici_ad: l.kullanici_ad ? String(l.kullanici_ad) : null,
+        kullanici_eposta: l.kullanici_eposta ? String(l.kullanici_eposta) : null,
+        adet: adet || 1,
+        kaynak: "silme",
+        geri_yuklenebilir: rawList.length > 0,
+        ozet,
+      });
     }
 
-    return NextResponse.json({ rows: items });
+    // Sonra eski sürüm kayıp EKLEME satırlarını kontrol et (SİLME snapshot'ı yoksa ve ana tabloda yoksa göster)
+    for (const l of logs) {
+      const tur = String(l.islem_turu || "");
+      if (tur !== "EKLEME") continue;
+
+      const logId = Number(l.id);
+      if (restoredSet.has(logId)) continue;
+
+      const modulKodu = String(l.modul_kodu || "");
+      const kayitId = Number(l.kayit_id || 0);
+      if (kayitId <= 0) continue;
+
+      const yd = (l.yeni_deger && typeof l.yeni_deger === "object"
+        ? l.yeni_deger
+        : null) as Record<string, unknown> | null;
+      if (!yd || String(yd.kaynak || "") === "GERİ_YÜKLEME") continue;
+
+      if (silmeKeysWithSnapshot.has(`${modulKodu}:${kayitId}`)) continue;
+
+      const existsSet = existingByModul[modulKodu] || existingDinIds;
+      const crmTalepNo = modulKodu === "crm_surecleri" ? String(yd.talep_no || "").trim() : "";
+      const aydIsEmriNo = modulKodu === "bekleyen_aydinlatmalar" ? String(yd.is_emri_no || "").trim() : "";
+      const existsByUnique =
+        (crmTalepNo !== "" && existingCrmTalepNos.has(crmTalepNo)) ||
+        (aydIsEmriNo !== "" && existingAydIsEmirNos.has(aydIsEmriNo));
+
+      if (existsSet.has(kayitId) || existsByUnique) continue;
+
+      const tarih = l.tarih ? String(l.tarih) : null;
+      items.push({
+        log_id: logId,
+        modul_kodu: modulKodu,
+        kayit_id: kayitId,
+        islem_turu: tur,
+        tarih,
+        kalan_gun: computeKalanGun(tarih),
+        kullanici_ad: l.kullanici_ad ? String(l.kullanici_ad) : null,
+        kullanici_eposta: l.kullanici_eposta ? String(l.kullanici_eposta) : null,
+        adet: 1,
+        kaynak: "kayip_ekleme",
+        geri_yuklenebilir: true,
+        ozet: buildOzet(modulKodu, yd),
+      });
+    }
+
+    // Tarihe göre yeniden eskiye sırala
+    items.sort((a, b) => b.log_id - a.log_id);
+
+    return NextResponse.json({ rows: items, saklama_gun: SAKLAMA_GUN });
   } catch (err) {
     console.error("cop-kutusu GET error:", err);
     return NextResponse.json({ error: "Çöp kutusu verileri alınamadı." }, { status: 500 });
@@ -261,19 +346,7 @@ export async function POST(req: NextRequest) {
 
     for (const s of snapshots) {
       const ilceId = Number(s.ilce_id || 0) || fallbackIlceId;
-      let ekObj: Record<string, unknown> = {};
-      if (s.ek_alanlar && typeof s.ek_alanlar === "object" && !Array.isArray(s.ek_alanlar)) {
-        ekObj = s.ek_alanlar as Record<string, unknown>;
-      } else if (typeof s.ek_alanlar === "string" && s.ek_alanlar.trim()) {
-        try {
-          const parsed = JSON.parse(s.ek_alanlar);
-          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-            ekObj = parsed as Record<string, unknown>;
-          }
-        } catch {
-          ekObj = {};
-        }
-      }
+      const ekObj = parseEkAlanlar(s.ek_alanlar);
 
       if (modulKodu === "crm_surecleri") {
         const inserted = await sql`
@@ -333,10 +406,7 @@ export async function POST(req: NextRequest) {
         if (!firstNewId) firstNewId = Number(inserted[0].id);
         restoredCount++;
       } else {
-        const veriObj =
-          s.veri && typeof s.veri === "object"
-            ? s.veri
-            : s;
+        const veriObj = s.veri && typeof s.veri === "object" ? s.veri : s;
         const inserted = await sql`
           INSERT INTO dinamik_kayitlar (modul_kodu, ilce_id, veri, olusturan_id, guncelleyen_id)
           VALUES (
@@ -353,6 +423,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // İşlem türü check constraint ile uyumlu ('EKLEME')
     await sql`
       INSERT INTO islem_loglari (modul_kodu, kayit_id, kullanici_id, islem_turu, yeni_deger)
       VALUES (
@@ -362,6 +433,13 @@ export async function POST(req: NextRequest) {
         'EKLEME',
         ${JSON.stringify({ kaynak: "GERİ_YÜKLEME", kaynak_log_id: logId, adet: restoredCount })}::jsonb
       )
+    `;
+
+    // Orijinal çöp kutusu satırını temizlenmiş olarak işaretle ki anında kaybolsun
+    await sql`
+      UPDATE islem_loglari
+      SET yeni_deger = COALESCE(yeni_deger, '{}'::jsonb) || '{"cop_temizlendi": true}'::jsonb
+      WHERE id = ${logId}
     `;
 
     return NextResponse.json({ ok: true, adet: restoredCount });
@@ -378,5 +456,46 @@ export async function POST(req: NextRequest) {
       { error: `Kayıt geri yüklenemedi: ${detail}` },
       { status: 500 }
     );
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const me = await getSessionUser();
+    if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
+    if (me.rol !== "admin") {
+      return NextResponse.json({ error: "Çöp kutusunu temizleme yetkisi sadece yöneticilerdedir." }, { status: 403 });
+    }
+
+    const body = await req.json();
+    const sql = getSql();
+
+    if (body?.temizle === true && Array.isArray(body?.log_ids) && body.log_ids.length > 0) {
+      const ids = body.log_ids.map(Number).filter(Boolean);
+      if (ids.length === 0) {
+        return NextResponse.json({ error: "Temizlenecek kayıt yok." }, { status: 400 });
+      }
+      await sql`
+        UPDATE islem_loglari
+        SET yeni_deger = (COALESCE(yeni_deger, '{}'::jsonb) - 'kayitlar') || '{"cop_temizlendi": true}'::jsonb
+        WHERE id = ANY(${ids}::int[])
+      `;
+      return NextResponse.json({ ok: true, temizlenen: ids.length });
+    }
+
+    const logId = Number(body?.log_id || 0);
+    if (!logId) {
+      return NextResponse.json({ error: "Geçersiz log ID." }, { status: 400 });
+    }
+    await sql`
+      UPDATE islem_loglari
+      SET yeni_deger = (COALESCE(yeni_deger, '{}'::jsonb) - 'kayitlar') || '{"cop_temizlendi": true}'::jsonb
+      WHERE id = ${logId}
+    `;
+    return NextResponse.json({ ok: true, temizlenen: 1 });
+  } catch (err: unknown) {
+    console.error("cop-kutusu DELETE error:", err);
+    const detail = err instanceof Error ? err.message : String(err);
+    return NextResponse.json({ error: `Temizleme başarısız: ${detail}` }, { status: 500 });
   }
 }
