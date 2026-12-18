@@ -64,11 +64,11 @@ export async function GET() {
 
     const sql = getSql();
 
-    // 1. Daha önce geri yüklenmiş log ID'lerini bul
+    // 1. Daha önce geri yüklenmiş log ID'lerini bul (check constraint ile uyumlu: islem_turu='EKLEME', yeni_deger->>'kaynak'='GERİ_YÜKLEME')
     const restoredLogs = await sql`
       SELECT yeni_deger
       FROM islem_loglari
-      WHERE islem_turu = 'GERİ_YÜKLEME'
+      WHERE yeni_deger->>'kaynak' = 'GERİ_YÜKLEME'
       ORDER BY id DESC
       LIMIT 500
     `;
@@ -99,8 +99,8 @@ export async function GET() {
 
     // 3. Mevcut kayıt ID'lerini kontrol et (kayıp EKLEME kayıtlarını yakalamak için)
     const [crmIds, aydIds, hucIds, dinIds] = await Promise.all([
-      sql`SELECT id FROM crm_surecleri`,
-      sql`SELECT id FROM bekleyen_aydinlatmalar`,
+      sql`SELECT id, talep_no FROM crm_surecleri`,
+      sql`SELECT id, is_emri_no FROM bekleyen_aydinlatmalar`,
       sql`SELECT id FROM arizali_hucreler`,
       sql`SELECT id FROM dinamik_kayitlar`,
     ]);
@@ -109,6 +109,12 @@ export async function GET() {
       bekleyen_aydinlatmalar: new Set(aydIds.map((r) => Number(r.id))),
       arizali_hucreler: new Set(hucIds.map((r) => Number(r.id))),
     };
+    const existingCrmTalepNos = new Set(
+      crmIds.map((r) => String(r.talep_no || "").trim()).filter(Boolean)
+    );
+    const existingAydIsEmirNos = new Set(
+      aydIds.map((r) => String(r.is_emri_no || "").trim()).filter(Boolean)
+    );
     const existingDinIds = new Set(dinIds.map((r) => Number(r.id)));
 
     const items: Array<{
@@ -161,8 +167,14 @@ export async function GET() {
           ozet,
         });
       } else if (tur === "EKLEME" && kayitId > 0 && yd) {
+        if (String(yd.kaynak || "") === "GERİ_YÜKLEME") continue;
         const existsSet = existingByModul[modulKodu] || existingDinIds;
-        if (!existsSet.has(kayitId)) {
+        const crmTalepNo = modulKodu === "crm_surecleri" ? String(yd.talep_no || "").trim() : "";
+        const aydIsEmriNo = modulKodu === "bekleyen_aydinlatmalar" ? String(yd.is_emri_no || "").trim() : "";
+        const existsByUnique =
+          (crmTalepNo !== "" && existingCrmTalepNos.has(crmTalepNo)) ||
+          (aydIsEmriNo !== "" && existingAydIsEmirNos.has(aydIsEmriNo));
+        if (!existsSet.has(kayitId) && !existsByUnique) {
           items.push({
             log_id: logId,
             modul_kodu: modulKodu,
@@ -205,7 +217,7 @@ export async function POST(req: NextRequest) {
     const sql = getSql();
     const already = await sql`
       SELECT id FROM islem_loglari
-      WHERE islem_turu = 'GERİ_YÜKLEME'
+      WHERE yeni_deger->>'kaynak' = 'GERİ_YÜKLEME'
         AND yeni_deger->>'kaynak_log_id' = ${String(logId)}
       LIMIT 1
     `;
@@ -347,8 +359,8 @@ export async function POST(req: NextRequest) {
         ${modulKodu},
         ${firstNewId || Number(logRow.kayit_id || 0)},
         ${me.id},
-        'GERİ_YÜKLEME',
-        ${JSON.stringify({ kaynak_log_id: logId, adet: restoredCount })}::jsonb
+        'EKLEME',
+        ${JSON.stringify({ kaynak: "GERİ_YÜKLEME", kaynak_log_id: logId, adet: restoredCount })}::jsonb
       )
     `;
 
@@ -356,6 +368,12 @@ export async function POST(req: NextRequest) {
   } catch (err: unknown) {
     console.error("cop-kutusu POST error:", err);
     const detail = err instanceof Error ? err.message : String(err);
+    if (detail.includes("crm_surecleri_talep_no_key")) {
+      return NextResponse.json(
+        { error: "Bu Talep No zaten CRM listesinde mevcut olduğu için tekrar eklenmedi." },
+        { status: 409 }
+      );
+    }
     return NextResponse.json(
       { error: `Kayıt geri yüklenemedi: ${detail}` },
       { status: 500 }
