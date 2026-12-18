@@ -174,6 +174,27 @@ const HUCRE_TIPLERI = [
 ];
 const CRM_DURUMLAR = ["AÇIK", "İNCELEMEDE", "ONAYLANDI", "TAMAMLANDI", "İPTAL"];
 
+function formatSayiHucre(raw: unknown): string {
+  if (raw === null || raw === undefined) return "-";
+  const s = String(raw).trim();
+  if (!s) return "-";
+  // Sadece bilimsel gösterim (ör. 2.55E-2) veya 3+ ondalıklı ham Excel float sayılarını biçimlendir
+  const isSci = /^[+-]?\d+(?:[.,]\d+)?[eE][+-]?\d+$/.test(s);
+  const isLongFloat = /^[+-]?\d+[.,]\d{3,}$/.test(s);
+  if (!isSci && !isLongFloat) return s;
+  const n = Number(s.replace(",", "."));
+  if (!Number.isFinite(n)) return s;
+  const abs = Math.abs(n);
+  if (abs === 0) return "0";
+  let maxDecimals = 2;
+  if (abs < 0.001) maxDecimals = 6;
+  else if (abs < 1) maxDecimals = 4;
+  return n.toLocaleString("tr-TR", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: maxDecimals,
+  });
+}
+
 function parseTrDateNum(d: string | null | undefined): number {
   if (!d) return 0;
   const trimmed = d.trim();
@@ -2422,9 +2443,9 @@ export default function PortalApp() {
                     </div>
                   </div>
                 )}
-                <div className="overflow-x-auto">
+                <div className="overflow-auto max-h-[calc(100vh-250px)]">
                   <table className="w-full min-w-max text-sm text-left whitespace-nowrap">
-                    <thead className="bg-slate-800 text-slate-100 text-[11px] font-bold tracking-wider uppercase select-none border-b-2 border-sky-400 [&_tr]:divide-x [&_tr]:divide-slate-700/80">
+                    <thead className="sticky top-0 z-20 bg-slate-800 text-slate-100 text-[11px] font-bold tracking-wider uppercase select-none border-b-2 border-sky-400 [&_tr]:divide-x [&_tr]:divide-slate-700/80">
                       <tr>
                         {duzenlemeYetkili && (
                           <th className="px-3 py-3 w-8">
@@ -2469,7 +2490,7 @@ export default function PortalApp() {
                             </span>
                           </th>
                         ))}
-                        <th className="px-4 py-3 text-right sticky right-0 z-10 bg-slate-800 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.25)]">İşlem</th>
+                        <th className="px-4 py-3 text-right sticky right-0 z-30 bg-slate-800 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.25)]">İşlem</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200 [&_tr]:divide-x [&_tr]:divide-slate-200/60">
@@ -2514,7 +2535,7 @@ export default function PortalApp() {
                             })}
                           {modulAlanlari("crm").map((a) => (
                             <td key={a.alan_kodu} className="px-4 py-2.5">
-                              <span className="text-xs text-slate-700 font-medium">{r.ek_alanlar?.[a.alan_kodu] || "-"}</span>
+                              <span className="text-xs text-slate-700 font-medium">{formatSayiHucre(r.ek_alanlar?.[a.alan_kodu])}</span>
                             </td>
                           ))}
                           <td className="px-4 py-2.5 text-right whitespace-nowrap sticky right-0 bg-inherit shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.08)]">
@@ -2648,9 +2669,9 @@ export default function PortalApp() {
                     </div>
                   </div>
                 )}
-                <div className="overflow-x-auto">
+                <div className="overflow-auto max-h-[calc(100vh-250px)]">
                   <table className="w-full min-w-max text-sm text-left whitespace-nowrap">
-                    <thead className="bg-slate-800 text-slate-100 text-[11px] font-bold tracking-wider uppercase select-none border-b-2 border-amber-400 [&_tr]:divide-x [&_tr]:divide-slate-700/80">
+                    <thead className="sticky top-0 z-20 bg-slate-800 text-slate-100 text-[11px] font-bold tracking-wider uppercase select-none border-b-2 border-amber-400 [&_tr]:divide-x [&_tr]:divide-slate-700/80">
                       <tr>
                         {duzenlemeYetkili && (
                           <th className="px-3 py-3 w-8">
@@ -2693,7 +2714,7 @@ export default function PortalApp() {
                             </span>
                           </th>
                         ))}
-                        <th className="px-4 py-3 text-right sticky right-0 z-10 bg-slate-800 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.25)]">İşlem</th>
+                        <th className="px-4 py-3 text-right sticky right-0 z-30 bg-slate-800 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.25)]">İşlem</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200 [&_tr]:divide-x [&_tr]:divide-slate-200/60">
@@ -2729,7 +2750,7 @@ export default function PortalApp() {
                             })}
                           {modulAlanlari("aydinlatma").map((a) => (
                             <td key={a.alan_kodu} className="px-4 py-2.5">
-                              <span className="text-xs text-slate-700 font-medium">{r.ek_alanlar?.[a.alan_kodu] || "-"}</span>
+                              <span className="text-xs text-slate-700 font-medium">{formatSayiHucre(r.ek_alanlar?.[a.alan_kodu])}</span>
                             </td>
                           ))}
                           <td className="px-4 py-2.5 text-right whitespace-nowrap sticky right-0 bg-inherit shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.08)]">
@@ -2857,9 +2878,9 @@ export default function PortalApp() {
                     </div>
                   </div>
                 )}
-                <div className="overflow-x-auto">
+                <div className="overflow-auto max-h-[calc(100vh-250px)]">
                   <table className="w-full min-w-max text-sm text-left whitespace-nowrap">
-                    <thead className="bg-slate-800 text-slate-100 text-[11px] font-bold tracking-wider uppercase select-none border-b-2 border-rose-400 [&_tr]:divide-x [&_tr]:divide-slate-700/80">
+                    <thead className="sticky top-0 z-20 bg-slate-800 text-slate-100 text-[11px] font-bold tracking-wider uppercase select-none border-b-2 border-rose-400 [&_tr]:divide-x [&_tr]:divide-slate-700/80">
                       <tr>
                         {duzenlemeYetkili && (
                           <th className="px-3 py-3 w-8">
@@ -2909,7 +2930,7 @@ export default function PortalApp() {
                             </span>
                           </th>
                         ))}
-                        <th className="px-4 py-3 text-right sticky right-0 z-10 bg-slate-800 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.25)]">İşlem</th>
+                        <th className="px-4 py-3 text-right sticky right-0 z-30 bg-slate-800 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.25)]">İşlem</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200 [&_tr]:divide-x [&_tr]:divide-slate-200/60">
@@ -2953,7 +2974,7 @@ export default function PortalApp() {
                             })}
                           {modulAlanlari("hucreler").map((a) => (
                             <td key={a.alan_kodu} className="px-4 py-2.5">
-                              <span className="text-xs text-slate-700 font-medium">{r.ek_alanlar?.[a.alan_kodu] || "-"}</span>
+                              <span className="text-xs text-slate-700 font-medium">{formatSayiHucre(r.ek_alanlar?.[a.alan_kodu])}</span>
                             </td>
                           ))}
                           <td className="px-4 py-2.5 text-right whitespace-nowrap sticky right-0 bg-inherit shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.08)]">
@@ -3606,9 +3627,9 @@ export default function PortalApp() {
                       </div>
                     );
                   })()}
-                  <div className="overflow-x-auto">
+                  <div className="overflow-auto max-h-[calc(100vh-250px)]">
                   <table className="w-full min-w-max text-sm text-left whitespace-nowrap">
-                    <thead className="bg-slate-800 text-slate-100 text-[11px] font-bold tracking-wider uppercase select-none border-b-2 border-emerald-400 [&_tr]:divide-x [&_tr]:divide-slate-700/80">
+                    <thead className="sticky top-0 z-20 bg-slate-800 text-slate-100 text-[11px] font-bold tracking-wider uppercase select-none border-b-2 border-emerald-400 [&_tr]:divide-x [&_tr]:divide-slate-700/80">
                       <tr>
                         {duzenlemeYetkili && (
                           <th className="px-3 py-3 w-8">
@@ -3641,7 +3662,7 @@ export default function PortalApp() {
                             </span>
                           </th>
                         ))}
-                        <th className="px-4 py-3 text-right sticky right-0 z-10 bg-slate-800 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.25)]">İşlem</th>
+                        <th className="px-4 py-3 text-right sticky right-0 z-30 bg-slate-800 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.25)]">İşlem</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200 [&_tr]:divide-x [&_tr]:divide-slate-200/60">
@@ -3662,7 +3683,7 @@ export default function PortalApp() {
                           )}
                           {modulAlanlari(ozelModulObj.modul_kodu).map((a, aIdx) => (
                             <td key={a.alan_kodu} className="px-4 py-2.5">
-                              <span className="text-xs text-slate-700 font-medium">{r.veriler?.[a.alan_kodu] || "-"}</span>
+                              <span className="text-xs text-slate-700 font-medium tabular-nums">{formatSayiHucre(r.veriler?.[a.alan_kodu])}</span>
                             </td>
                           ))}
                           <td className="px-4 py-2.5 text-right whitespace-nowrap sticky right-0 bg-inherit shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.08)]">
@@ -4003,7 +4024,7 @@ export default function PortalApp() {
                         <th className="px-4 py-3">Rol</th>
                         <th className="px-4 py-3">Sorumlu İlçe</th>
                         <th className="px-4 py-3">Durum</th>
-                        <th className="px-4 py-3 text-right sticky right-0 z-10 bg-slate-800 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.25)]">İşlem</th>
+                        <th className="px-4 py-3 text-right sticky right-0 z-30 bg-slate-800 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.25)]">İşlem</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200 [&_tr]:divide-x [&_tr]:divide-slate-200/60">
