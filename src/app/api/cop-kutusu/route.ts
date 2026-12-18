@@ -25,9 +25,11 @@ function buildOzet(modulKodu: string, row: SnapshotRow): string {
     if (row.hucre_tipi) parts.push(String(row.hucre_tipi));
   } else {
     const veri =
-      row.veri && typeof row.veri === "object"
-        ? (row.veri as Record<string, unknown>)
-        : row;
+      row.veriler && typeof row.veriler === "object"
+        ? (row.veriler as Record<string, unknown>)
+        : row.veri && typeof row.veri === "object"
+          ? (row.veri as Record<string, unknown>)
+          : row;
     Object.entries(veri)
       .filter(([k, v]) => !["id", "ilce_id", "modul_kodu"].includes(k) && v !== null && v !== undefined && String(v).trim() !== "")
       .slice(0, 3)
@@ -406,9 +408,14 @@ export async function POST(req: NextRequest) {
         if (!firstNewId) firstNewId = Number(inserted[0].id);
         restoredCount++;
       } else {
-        const veriObj = s.veri && typeof s.veri === "object" ? s.veri : s;
+        const veriObj =
+          s.veriler && typeof s.veriler === "object"
+            ? s.veriler
+            : s.veri && typeof s.veri === "object"
+              ? s.veri
+              : s;
         const inserted = await sql`
-          INSERT INTO dinamik_kayitlar (modul_kodu, ilce_id, veri, olusturan_id, guncelleyen_id)
+          INSERT INTO dinamik_kayitlar (modul_kodu, ilce_id, veriler, olusturan_id, guncelleyen_id)
           VALUES (
             ${String(s.modul_kodu || modulKodu)},
             ${ilceId},

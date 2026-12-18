@@ -41,7 +41,7 @@ function slugify(text: string): string {
     .replace(/ç/g, "c")
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "")
-    .slice(0, 50);
+    .slice(0, 45);
 }
 
 export async function POST(req: NextRequest) {
@@ -75,11 +75,13 @@ export async function POST(req: NextRequest) {
 
     const headerToAlanKodu = new Map<string, string>();
     const alanNormMap = new Map<string, string>();
+    const usedKods = new Set<string>();
     let maxSira = 0;
 
     mevcutAlanlar.forEach((a) => {
       const kod = String(a.alan_kodu);
       const ad = String(a.alan_adi);
+      usedKods.add(kod);
       alanNormMap.set(normKey(kod), kod);
       alanNormMap.set(normKey(ad), kod);
       const s = Number(a.sira || 0);
@@ -90,6 +92,7 @@ export async function POST(req: NextRequest) {
     const tumBasliklar =
       headers.length > 0 ? headers : Array.from(new Set(rows.flatMap((r) => Object.keys(r || {}))));
 
+    const yeniAlanPayload: Array<{ alan_kodu: string; alan_adi: string; sira: number }> = [];
     for (let i = 0; i < tumBasliklar.length; i++) {
       const rawH = String(tumBasliklar[i] || "").trim();
       if (!rawH) continue;
@@ -98,19 +101,42 @@ export async function POST(req: NextRequest) {
       if (existingKod) {
         headerToAlanKodu.set(rawH, existingKod);
       } else if (otomatikSutun) {
-        const yeniKod = slugify(rawH) || `alan_${Date.now()}_${i}`;
+        const baseKod = slugify(rawH) || `alan_${i + 1}`;
+        let yeniKod = baseKod;
+        let suffix = 2;
+        while (usedKods.has(yeniKod)) {
+          yeniKod = `${baseKod.slice(0, 40)}_${suffix++}`;
+        }
+        usedKods.add(yeniKod);
         maxSira += 1;
-        await sql`
-          INSERT INTO dinamik_alanlar (modul_kodu, alan_kodu, alan_adi, alan_tipi, secenekler, sira, aktif)
-          VALUES (${modulKodu}, ${yeniKod}, ${rawH.toLocaleUpperCase("tr-TR")}, 'text', '[]'::jsonb, ${maxSira}, TRUE)
-          ON CONFLICT (modul_kodu, alan_kodu) DO UPDATE
-          SET aktif = TRUE
-        `;
+        yeniAlanPayload.push({
+          alan_kodu: yeniKod,
+          alan_adi: rawH.toLocaleUpperCase("tr-TR").slice(0, 120),
+          sira: maxSira,
+        });
         alanNormMap.set(nk, yeniKod);
         alanNormMap.set(normKey(yeniKod), yeniKod);
         headerToAlanKodu.set(rawH, yeniKod);
         eklenenSutunlar++;
       }
+    }
+
+    // Yeni sütunları tek sorguda ekle
+    if (yeniAlanPayload.length > 0) {
+      await sql`
+        INSERT INTO dinamik_alanlar (modul_kodu, alan_kodu, alan_adi, alan_tipi, secenekler, sira, aktif)
+        SELECT
+          ${modulKodu},
+          elem->>'alan_kodu',
+          elem->>'alan_adi',
+          'text',
+          '[]'::jsonb,
+          COALESCE((elem->>'sira')::int, 1),
+          TRUE
+        FROM jsonb_array_elements(${JSON.stringify(yeniAlanPayload)}::jsonb) AS elem
+        ON CONFLICT (modul_kodu, alan_kodu) DO UPDATE
+        SET aktif = TRUE, alan_adi = EXCLUDED.alan_adi
+      `;
     }
 
     // İlçeleri çek
@@ -124,7 +150,10 @@ export async function POST(req: NextRequest) {
     let silinen = 0;
     if (mod === "yenile") {
       if (me.rol !== "admin") {
-        return NextResponse.json({ error: "Mevcut kayıtları silip yenileme işlemini sadece yöneticiler yapabilir." }, { status: 403 });
+        return NextResponse.json(
+          { error: "Mevcut kayıtları silip yenileme işlemini sadece yöneticiler yapabilir." },
+          { status: 403 }
+        );
       }
       if (me.sorumlu_ilce_id) {
         const del = await sql`
@@ -166,7 +195,7 @@ export async function POST(req: NextRequest) {
       siraMaxMap[kod] = maks;
     }
 
-    let eklenen = 0;
+    const insertPayload: Array<{ ilce_id: number | null; veriler: Record<string, string> }> = [];
     let atlanan = 0;
 
     for (const rawRow of rows) {
@@ -204,11 +233,22 @@ export async function POST(req: NextRequest) {
         }
       }
 
+      insertPayload.push({ ilce_id: hedefIlce, veriler });
+    }
+
+    // Tüm satırları tek bir toplu INSERT sorgusunda ekle (zaman aşımını önler)
+    const eklenen = insertPayload.length;
+    if (eklenen > 0) {
       await sql`
         INSERT INTO dinamik_kayitlar (modul_kodu, ilce_id, veriler, olusturan_id, guncelleyen_id)
-        VALUES (${modulKodu}, ${hedefIlce}, ${JSON.stringify(veriler)}::jsonb, ${me.id}, ${me.id})
+        SELECT
+          ${modulKodu},
+          NULLIF(elem->>'ilce_id', '')::int,
+          COALESCE(elem->'veriler', '{}'::jsonb),
+          ${me.id},
+          ${me.id}
+        FROM jsonb_array_elements(${JSON.stringify(insertPayload)}::jsonb) AS elem
       `;
-      eklenen++;
     }
 
     await sql`
@@ -223,8 +263,12 @@ export async function POST(req: NextRequest) {
       atlanan,
       eklenenSutunlar,
     });
-  } catch (err) {
+  } catch (err: unknown) {
     console.error("dinamik import error:", err);
-    return NextResponse.json({ error: "Excel verileri aktarılırken hata oluştu." }, { status: 500 });
+    const detail = err instanceof Error ? err.message : String(err);
+    return NextResponse.json(
+      { error: `Excel verileri aktarılırken hata oluştu: ${detail}` },
+      { status: 500 }
+    );
   }
 }
