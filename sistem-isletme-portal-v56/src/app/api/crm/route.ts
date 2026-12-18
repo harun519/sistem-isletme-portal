@@ -1,0 +1,161 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getSql } from "@/lib/db";
+import { getSessionUser } from "@/lib/auth";
+
+export const dynamic = "force-dynamic";
+
+export async function GET() {
+  try {
+    const me = await getSessionUser();
+    if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
+
+    const sql = getSql();
+    const rows = me.sorumlu_ilce_id
+      ? await sql`
+          SELECT c.id, c.talep_no, COALESCE(i.ad, 'Tanımsız İlçe (' || c.ilce_id || ')') AS ilce, c.ilce_id, c.mahalle, c.trafo_adi,
+                 TO_CHAR(c.talep_tarihi, 'DD.MM.YYYY') AS talep_tarihi,
+                 c.surec, c.durum, c.aciklama, c.ek_alanlar, c.guncelleme_tarihi
+          FROM crm_surecleri c
+          LEFT JOIN ilceler i ON i.id = c.ilce_id
+          WHERE c.ilce_id = ${me.sorumlu_ilce_id}
+          ORDER BY c.talep_tarihi DESC NULLS LAST, c.id DESC
+        `
+      : await sql`
+          SELECT c.id, c.talep_no, COALESCE(i.ad, 'Tanımsız İlçe (' || c.ilce_id || ')') AS ilce, c.ilce_id, c.mahalle, c.trafo_adi,
+                 TO_CHAR(c.talep_tarihi, 'DD.MM.YYYY') AS talep_tarihi,
+                 c.surec, c.durum, c.aciklama, c.ek_alanlar, c.guncelleme_tarihi
+          FROM crm_surecleri c
+          LEFT JOIN ilceler i ON i.id = c.ilce_id
+          ORDER BY c.talep_tarihi DESC NULLS LAST, c.id DESC
+        `;
+    return NextResponse.json({ rows });
+  } catch (err) {
+    console.error("crm GET error:", err);
+    return NextResponse.json({ error: "CRM verileri alınamadı." }, { status: 500 });
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const me = await getSessionUser();
+    if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
+
+    const body = await req.json();
+    const { ek_alanlar: post_ek_alanlar, talep_no, ilce_id, mahalle, trafo_adi, talep_tarihi, surec, durum, aciklama } = body;
+    const hedefIlce = me.sorumlu_ilce_id || Number(ilce_id);
+    if (!talep_no || !hedefIlce || !surec) {
+      return NextResponse.json({ error: "Talep No, İlçe ve Süreç zorunludur." }, { status: 400 });
+    }
+    const sql = getSql();
+    const inserted = await sql`
+      INSERT INTO crm_surecleri (talep_no, ilce_id, mahalle, trafo_adi, talep_tarihi, surec, durum, aciklama, ek_alanlar, olusturan_id, guncelleyen_id)
+      VALUES (
+        ${String(talep_no).trim()},
+        ${hedefIlce},
+        ${mahalle || null},
+        ${trafo_adi || null},
+        ${talep_tarihi || null},
+        ${String(surec).trim()},
+        ${durum || "AÇIK"},
+        ${aciklama || null},
+        ${JSON.stringify(post_ek_alanlar || {})}::jsonb,
+        ${me.id},
+        ${me.id}
+      )
+      RETURNING id
+    `;
+    await sql`
+      INSERT INTO islem_loglari (modul_kodu, kayit_id, kullanici_id, islem_turu, yeni_deger)
+      VALUES ('crm_surecleri', ${inserted[0].id}, ${me.id}, 'EKLEME', ${JSON.stringify(body)}::jsonb)
+    `;
+    return NextResponse.json({ ok: true, id: inserted[0].id }, { status: 201 });
+  } catch (err: unknown) {
+    console.error("crm POST error:", err);
+    const msg = err instanceof Error ? err.message : "Kayıt eklenemedi.";
+    return NextResponse.json({ error: msg }, { status: 500 });
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  try {
+    const me = await getSessionUser();
+    if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
+
+    const body = await req.json();
+    const { id, ids, ilce_id, talep_no, mahalle, trafo_adi, talep_tarihi, ek_alanlar, surec, durum } = body;
+    const targetIds: number[] = Array.isArray(ids) ? ids.map(Number).filter(Boolean) : id ? [Number(id)] : [];
+    if (targetIds.length === 0) return NextResponse.json({ error: "Kayıt ID zorunludur." }, { status: 400 });
+
+    const sql = getSql();
+    const yeniIlce = !me.sorumlu_ilce_id && ilce_id ? Number(ilce_id) : null;
+    if (me.sorumlu_ilce_id) {
+      await sql`
+        UPDATE crm_surecleri
+        SET talep_no = COALESCE(${talep_no ?? null}, talep_no),
+            mahalle = COALESCE(${mahalle ?? null}, mahalle),
+            trafo_adi = COALESCE(${trafo_adi ?? null}, trafo_adi),
+            talep_tarihi = COALESCE(${talep_tarihi ?? null}, talep_tarihi),
+            surec = COALESCE(${surec ?? null}, surec),
+            durum = COALESCE(${durum ?? null}, durum),
+            ek_alanlar = COALESCE(crm_surecleri.ek_alanlar, '{}'::jsonb) || ${JSON.stringify(ek_alanlar || {})}::jsonb,
+            guncelleyen_id = ${me.id}
+        WHERE id = ANY(${targetIds}::int[]) AND ilce_id = ${me.sorumlu_ilce_id}
+      `;
+    } else {
+      await sql`
+        UPDATE crm_surecleri
+        SET ilce_id = COALESCE(${yeniIlce}, ilce_id),
+            talep_no = COALESCE(${talep_no ?? null}, talep_no),
+            mahalle = COALESCE(${mahalle ?? null}, mahalle),
+            trafo_adi = COALESCE(${trafo_adi ?? null}, trafo_adi),
+            talep_tarihi = COALESCE(${talep_tarihi ?? null}, talep_tarihi),
+            surec = COALESCE(${surec ?? null}, surec),
+            durum = COALESCE(${durum ?? null}, durum),
+            ek_alanlar = COALESCE(crm_surecleri.ek_alanlar, '{}'::jsonb) || ${JSON.stringify(ek_alanlar || {})}::jsonb,
+            guncelleyen_id = ${me.id}
+        WHERE id = ANY(${targetIds}::int[])
+      `;
+    }
+    await sql`
+      INSERT INTO islem_loglari (modul_kodu, kayit_id, kullanici_id, islem_turu, yeni_deger)
+      VALUES ('crm_surecleri', ${targetIds[0]}, ${me.id}, ${targetIds.length > 1 ? "TOPLU_GÜNCELLEME" : "GÜNCELLEME"}, ${JSON.stringify(body)}::jsonb)
+    `;
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    console.error("crm PATCH error:", err);
+    return NextResponse.json({ error: "Güncelleme başarısız." }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const me = await getSessionUser();
+    if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
+
+    const { id, ids } = await req.json();
+    const targetIds: number[] = Array.isArray(ids) ? ids.map(Number).filter(Boolean) : id ? [Number(id)] : [];
+    if (targetIds.length === 0) return NextResponse.json({ error: "Kayıt ID zorunludur." }, { status: 400 });
+
+    const sql = getSql();
+    const snapshots = me.sorumlu_ilce_id
+      ? await sql`SELECT * FROM crm_surecleri WHERE id = ANY(${targetIds}::int[]) AND ilce_id = ${me.sorumlu_ilce_id}`
+      : await sql`SELECT * FROM crm_surecleri WHERE id = ANY(${targetIds}::int[])`;
+
+    if (snapshots.length === 0) {
+      return NextResponse.json({ error: "Kayıt bulunamadı veya yetkiniz yok." }, { status: 404 });
+    }
+    await sql`
+      INSERT INTO islem_loglari (modul_kodu, kayit_id, kullanici_id, islem_turu, yeni_deger)
+      VALUES ('crm_surecleri', ${Number(snapshots[0].id)}, ${me.id}, ${snapshots.length > 1 ? "TOPLU_SİLME" : "SİLME"}, ${JSON.stringify({ adet: snapshots.length, kayitlar: snapshots })}::jsonb)
+    `;
+    if (me.sorumlu_ilce_id) {
+      await sql`DELETE FROM crm_surecleri WHERE id = ANY(${targetIds}::int[]) AND ilce_id = ${me.sorumlu_ilce_id}`;
+    } else {
+      await sql`DELETE FROM crm_surecleri WHERE id = ANY(${targetIds}::int[])`;
+    }
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    console.error("crm DELETE error:", err);
+    return NextResponse.json({ error: "Kayıt silinemedi." }, { status: 500 });
+  }
+}

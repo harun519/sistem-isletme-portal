@@ -1,0 +1,5237 @@
+"use client";
+
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  Activity,
+  AlertTriangle,
+  ArrowRight,
+  ArrowUpDown,
+  Check,
+  Copy,
+  Database,
+  Download,
+  Eye,
+  EyeOff,
+  FileSpreadsheet,
+  Filter,
+  FolderPlus,
+  GripVertical,
+  History,
+  KeyRound,
+  Layers,
+  LayoutDashboard,
+  Lightbulb,
+  Lock,
+  LogOut,
+  Mail,
+  MapPin,
+  Menu,
+  MoreVertical,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Search,
+  Shield,
+  ShieldCheck,
+  Trash2,
+  Upload,
+  UserPlus,
+  Video,
+  Users,
+  X,
+  Zap,
+} from "lucide-react";
+import { mapAydinlatmaRows, MappedAydinlatmaRow, parseExcelOrCsvFile } from "@/lib/excelParser";
+import { exportRowsToXlsx } from "@/lib/excelExport";
+import IslemGecmisiTab from "@/components/IslemGecmisiTab";
+import CopKutusuTab from "@/components/CopKutusuTab";
+import IlceKarnesiView from "@/components/IlceKarnesiView";
+import loginBg from "@/assets/login-bg.jpg";
+
+type Ilce = { id: number; ad: string };
+type SecenekRow = { id: number; kategori: string; deger: string; sira: number };
+type DinamikModul = { id: number; modul_kodu: string; ad: string; aciklama: string | null; sira: number };
+type DinamikAlan = {
+  id: number;
+  modul_kodu: string;
+  alan_kodu: string;
+  alan_adi: string;
+  alan_tipi: "text" | "number" | "date" | "select";
+  secenekler: string[];
+  sira: number;
+};
+type DinamikKayit = {
+  id: number;
+  modul_kodu: string;
+  ilce_id: number | null;
+  ilce: string | null;
+  veriler: Record<string, string>;
+};
+
+const LISTE_KATEGORILERI = [
+  { id: "CRM_SUREC", label: "CRM Süreçleri" },
+  { id: "CRM_DURUM", label: "CRM Durumları" },
+  { id: "AYDINLATMA_DURUM", label: "Aydınlatma Durumları" },
+  { id: "HUCRE_TIPI", label: "Arızalı Hücre Tipleri" },
+  { id: "HUCRE_DURUM", label: "Arızalı Hücre Durumları" },
+];
+
+const SABIT_MODULLER = [
+  { id: "crm", label: "CRM Süreçleri" },
+  { id: "aydinlatma", label: "Bekleyen Aydınlatmalar" },
+  { id: "hucreler", label: "Arızalı Hücreler" },
+];
+
+type SessionUser = {
+  id: string;
+  ad_soyad: string;
+  eposta: string;
+  rol: "admin" | "operator" | "izleyici";
+  sorumlu_ilce_id: number | null;
+  sorumlu_ilce_ad: string | null;
+  aktif: boolean;
+};
+
+type AdminUserRow = SessionUser & { olusturma_tarihi: string };
+
+type AydinlatmaRow = {
+  id: number;
+  is_emri_no: string;
+  ilce: string;
+  ilce_id: number;
+  adres: string | null;
+  bekleme_suresi_gun: number;
+  durum: string;
+  aciklama: string | null;
+  ek_alanlar?: Record<string, string>;
+};
+
+type HucreRow = {
+  id: number;
+  sira_no: number | null;
+  ilce: string;
+  ilce_id: number;
+  trafo_id: string;
+  trafo_adi: string;
+  hucre_tipi: string;
+  durum: string;
+  aciklama: string | null;
+  ek_alanlar?: Record<string, string>;
+};
+
+type CrmRow = {
+  id: number;
+  talep_no: string;
+  ilce: string;
+  ilce_id: number;
+  mahalle: string | null;
+  trafo_adi: string | null;
+  talep_tarihi: string | null;
+  surec: string;
+  durum: string;
+  aciklama: string | null;
+  ek_alanlar?: Record<string, string>;
+};
+
+type GtPerson = { ok: number; nok: number; name: string; business: string; suitable: number; unsuitable: number };
+type GtBusiness = { ok: number; nok: number; name: string; suitable: number; unsuitable: number };
+type GtDetail = { date: string; note: string; person: string; business: string; workOrder: string };
+type GtPayload = {
+  id?: string;
+  week?: number;
+  year?: number;
+  label?: string;
+  range?: string;
+  totals?: { ok: number; nok: number; total: number; suitable: number; unsuitable: number };
+  businesses?: GtBusiness[];
+  people?: GtPerson[];
+  badDetails?: GtDetail[];
+  nokDetails?: GtDetail[];
+};
+type GoruntuluTeyitHafta = {
+  id: number;
+  week_id: string;
+  yil: number;
+  hafta: number;
+  etiket: string;
+  tarih_araligi: string | null;
+  hedef_eslesme: number;
+  hedef_uygunluk: number;
+  payload: GtPayload;
+};
+
+const SUREC_SECENEKLERI = ["GÜÇ ARTIŞI", "İLAVE TRAFO", "AG KOL İLAVE", "AG KOL KAPASİTE ARTIŞI", "EMNİYET MESAFESİ"];
+const AYDINLATMA_DURUMLAR = ["BEKLEMEDE", "EKİP YÖNLENDİRİLDİ", "TAMAMLANDI", "İPTAL"];
+const HUCRE_DURUMLAR = ["ARIZALI", "PARÇA BEKLİYOR", "ONARIMDA", "GİDERİLDİ"];
+const HUCRE_TIPLERI = [
+  "GİRİŞ HÜCRESİ",
+  "ÇIKIŞ HÜCRESİ",
+  "TRAFO KORUMA HÜCRESİ",
+  "ÖLÇÜ HÜCRESİ",
+  "KUPLAJ HÜCRESİ",
+  "GERİLİM TRAFOSU HÜCRESİ",
+  "DİĞER",
+];
+const CRM_DURUMLAR = ["AÇIK", "İNCELEMEDE", "ONAYLANDI", "TAMAMLANDI", "İPTAL"];
+
+function parseTrDateNum(d: string | null | undefined): number {
+  if (!d) return 0;
+  const trimmed = d.trim();
+  if (/^\d{2}\.\d{2}\.\d{4}$/.test(trimmed)) {
+    const [gun, ay, yil] = trimmed.split(".");
+    return Number(`${yil}${ay}${gun}`);
+  }
+  if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) {
+    return Number(trimmed.slice(0, 10).replace(/-/g, ""));
+  }
+  return 0;
+}
+
+function durumRenkSinifi(durum: string): string {
+  const d = (durum || "").trim().toLocaleUpperCase("tr-TR");
+  if (d === "TAMAMLANDI" || d === "GİDERİLDİ") return "bg-emerald-100 text-emerald-800 border-emerald-300";
+  if (d === "ONAYLANDI") return "bg-teal-100 text-teal-800 border-teal-300";
+  if (d === "İNCELEMEDE" || d === "ONARIMDA" || d === "EKİP YÖNLENDİRİLDİ") return "bg-amber-100 text-amber-800 border-amber-300";
+  if (d === "BEKLEMEDE" || d === "PARÇA BEKLİYOR") return "bg-orange-100 text-orange-800 border-orange-300";
+  if (d === "AÇIK") return "bg-sky-100 text-sky-800 border-sky-300";
+  if (d === "İPTAL" || d === "ARIZALI") return "bg-rose-100 text-rose-800 border-rose-300";
+  return "bg-slate-100 text-slate-800 border-slate-300";
+}
+
+function surecRenkSinifi(surec: string): string {
+  const s = (surec || "").trim().toLocaleUpperCase("tr-TR");
+  if (s === "GÜÇ ARTIŞI") return "bg-blue-100 text-blue-800 border-blue-300";
+  if (s === "İLAVE TRAFO") return "bg-purple-100 text-purple-800 border-purple-300";
+  if (s.startsWith("AG KOL")) return "bg-cyan-100 text-cyan-800 border-cyan-300";
+  if (s === "EMNİYET MESAFESİ") return "bg-amber-100 text-amber-800 border-amber-300";
+  return "bg-indigo-50 text-indigo-800 border-indigo-200";
+}
+
+export default function PortalApp() {
+  const [oturumKontrol, setOturumKontrol] = useState(true);
+  const [kullanici, setKullanici] = useState<SessionUser | null>(null);
+
+  const [loginEposta, setLoginEposta] = useState("");
+  const [loginSifre, setLoginSifre] = useState("");
+  const [loginHata, setLoginHata] = useState<string | null>(null);
+  const [girisYapiliyor, setGirisYapiliyor] = useState(false);
+  const [sifreGoster, setSifreGoster] = useState(false);
+
+  const [aktifGorunum, setAktifGorunum] = useState<string>("genel");
+  const [mobilMenuAcik, setMobilMenuAcik] = useState(false);
+
+  const [ilceler, setIlceler] = useState<Ilce[]>([]);
+  const [aydinlatmalar, setAydinlatmalar] = useState<AydinlatmaRow[]>([]);
+  const [hucreler, setHucreler] = useState<HucreRow[]>([]);
+  const [crmler, setCrmler] = useState<CrmRow[]>([]);
+  const [adminUsers, setAdminUsers] = useState<AdminUserRow[]>([]);
+  const [secenekler, setSecenekler] = useState<SecenekRow[]>([]);
+  const [dinamikModuller, setDinamikModuller] = useState<DinamikModul[]>([]);
+  const [dinamikAlanlar, setDinamikAlanlar] = useState<DinamikAlan[]>([]);
+  const [dinamikKayitlar, setDinamikKayitlar] = useState<DinamikKayit[]>([]);
+  const [dinamikKayitSayilari, setDinamikKayitSayilari] = useState<Record<string, number>>({});
+  const [modulArama, setModulArama] = useState("");
+  const [goruntuluTeyitler, setGoruntuluTeyitler] = useState<GoruntuluTeyitHafta[]>([]);
+  const [seciliGtHafta, setSeciliGtHafta] = useState<string>("");
+  const [gtAltSekme, setGtAltSekme] = useState<"ilce" | "personel" | "detay">("ilce");
+  const [gtSyncYukleniyor, setGtSyncYukleniyor] = useState(false);
+  const [gtSyncMesaj, setGtSyncMesaj] = useState<string | null>(null);
+  const [gtIlceSirala, setGtIlceSirala] = useState<{
+    alan: "name" | "total" | "ok" | "nok" | "eslesme" | "suitable" | "unsuitable" | "uygunluk";
+    yon: "asc" | "desc";
+  }>({ alan: "uygunluk", yon: "desc" });
+  const [gtPersonelSirala, setGtPersonelSirala] = useState<{
+    alan: "name" | "business" | "ok" | "nok" | "suitable" | "unsuitable";
+    yon: "asc" | "desc";
+  }>({ alan: "nok", yon: "desc" });
+
+  const [adminAltSekme, setAdminAltSekme] = useState<"kullanicilar" | "listeler" | "tasarimci" | "loglar" | "cop">("kullanicilar");
+  const [seciliIds, setSeciliIds] = useState<number[]>([]);
+  const [topluDurum, setTopluDurum] = useState("");
+  const [topluAlanKod, setTopluAlanKod] = useState("");
+  const [topluIslemYukleniyor, setTopluIslemYukleniyor] = useState(false);
+  const [seciliKategori, setSeciliKategori] = useState("HUCRE_TIPI");
+  const [yeniSecenek, setYeniSecenek] = useState("");
+
+  // Tasarımcı state
+  const [yeniModulAd, setYeniModulAd] = useState("");
+  const [yeniModulAciklama, setYeniModulAciklama] = useState("");
+  const [tasarimModul, setTasarimModul] = useState("hucreler");
+  const [yeniAlanAd, setYeniAlanAd] = useState("");
+  const [yeniAlanTip, setYeniAlanTip] = useState<"text" | "number" | "date" | "select">("select");
+  const [yeniAlanSecenekler, setYeniAlanSecenekler] = useState("");
+  const [duzenlenenAlanId, setDuzenlenenAlanId] = useState<number | null>(null);
+  const [suruklenenSabit, setSuruklenenSabit] = useState<string | null>(null);
+  const [hedefSabit, setHedefSabit] = useState<string | null>(null);
+  const [suruklenenOzel, setSuruklenenOzel] = useState<number | null>(null);
+  const [hedefOzel, setHedefOzel] = useState<number | null>(null);
+
+  const [yukleniyor, setYukleniyor] = useState(false);
+  const [hata, setHata] = useState<string | null>(null);
+  const [arama, setArama] = useState("");
+  const [komutAcik, setKomutAcik] = useState(false);
+  const [komutArama, setKomutArama] = useState("");
+  const [detayHedef, setDetayHedef] = useState<{ modul: string; id: number } | null>(null);
+  const [detayKopyalandi, setDetayKopyalandi] = useState(false);
+  const [acikIslemMenu, setAcikIslemMenu] = useState<{
+    key: string;
+    top: number;
+    left: number;
+    modul: string;
+    id: number;
+    row: Record<string, unknown>;
+    endpoint: string;
+    etiket?: string;
+  } | null>(null);
+  const [ilceFiltre, setIlceFiltre] = useState("TÜMÜ");
+  const [surecFiltre, setSurecFiltre] = useState("TÜMÜ");
+  const [crmSirala, setCrmSirala] = useState<
+    "tarih_desc" | "tarih_asc" | "ilce_asc" | "surec_asc" | "durum_asc" | "talep_asc" | "talep_desc"
+  >("tarih_desc");
+  const [aydDurumFiltre, setAydDurumFiltre] = useState("TÜMÜ");
+  const [aydSirala, setAydSirala] = useState<
+    "bekleme_desc" | "bekleme_asc" | "is_emri_asc" | "is_emri_desc" | "ilce_asc" | "durum_asc"
+  >("bekleme_desc");
+  const [hucreDurumFiltre, setHucreDurumFiltre] = useState("TÜMÜ");
+  const [hucreSirala, setHucreSirala] = useState<
+    "id_desc" | "id_asc" | "ilce_asc" | "trafo_asc" | "tip_asc" | "durum_asc"
+  >("id_desc");
+  const [dinamikAlanFiltre, setDinamikAlanFiltre] = useState<Record<string, string>>({});
+  const [dinamikSirala, setDinamikSirala] = useState<{ alan: string; yon: "asc" | "desc" }>({
+    alan: "__id",
+    yon: "desc",
+  });
+
+  const [modalAcik, setModalAcik] = useState(false);
+  const [duzenlenenId, setDuzenlenenId] = useState<number | null>(null);
+  const [formHata, setFormHata] = useState<string | null>(null);
+  const [kaydediliyor, setKaydediliyor] = useState(false);
+  const [formData, setFormData] = useState<Record<string, string>>({});
+  const [ekFormData, setEkFormData] = useState<Record<string, string>>({});
+
+  const [sifreModalAcik, setSifreModalAcik] = useState(false);
+  const [mevcutSifre, setMevcutSifre] = useState("");
+  const [yeniSifre, setYeniSifre] = useState("");
+  const [yeniSifreTekrar, setYeniSifreTekrar] = useState("");
+  const [sifreHata, setSifreHata] = useState<string | null>(null);
+  const [sifreBasari, setSifreBasari] = useState<string | null>(null);
+  const [sifreKaydediliyor, setSifreKaydediliyor] = useState(false);
+
+  const [excelModalAcik, setExcelModalAcik] = useState(false);
+  const [excelDosyaAdi, setExcelDosyaAdi] = useState("");
+  const [excelMod, setExcelMod] = useState<"yenile" | "guncelle">("yenile");
+  const [excelSatirlar, setExcelSatirlar] = useState<MappedAydinlatmaRow[]>([]);
+  const [excelHata, setExcelHata] = useState<string | null>(null);
+  const [excelSonuc, setExcelSonuc] = useState<string | null>(null);
+  const [excelYukleniyor, setExcelYukleniyor] = useState(false);
+
+  const [dinamikExcelModalAcik, setDinamikExcelModalAcik] = useState(false);
+  const [dinamikExcelDosyaAdi, setDinamikExcelDosyaAdi] = useState("");
+  const [dinamikExcelMod, setDinamikExcelMod] = useState<"ekle" | "yenile">("ekle");
+  const [dinamikExcelOtomatikSutun, setDinamikExcelOtomatikSutun] = useState(true);
+  const [dinamikExcelBasliklar, setDinamikExcelBasliklar] = useState<string[]>([]);
+  const [dinamikExcelSatirlar, setDinamikExcelSatirlar] = useState<Record<string, string>[]>([]);
+  const [dinamikExcelHata, setDinamikExcelHata] = useState<string | null>(null);
+  const [dinamikExcelSonuc, setDinamikExcelSonuc] = useState<string | null>(null);
+  const [dinamikExcelYukleniyor, setDinamikExcelYukleniyor] = useState(false);
+  const [dinamikExcelHedef, setDinamikExcelHedef] = useState<{ modul: string; ad: string; isBuiltin: boolean } | null>(null);
+  const [ekAlanFiltre, setEkAlanFiltre] = useState<Record<string, string>>({});
+  const [sutunFiltreler, setSutunFiltreler] = useState<Record<string, string[]>>({});
+  const [acikSutunFiltre, setAcikSutunFiltre] = useState<{
+    key: string;
+    label: string;
+    top: number;
+    left: number;
+    values: { val: string; count: number }[];
+    sortAsc?: () => void;
+    sortDesc?: () => void;
+    sortAscLabel?: string;
+    sortDescLabel?: string;
+  } | null>(null);
+  const [sutunFiltreArama, setSutunFiltreArama] = useState("");
+  const [detayLoglar, setDetayLoglar] = useState<
+    { id: number; islem_turu: string; kullanici_adi: string | null; tarih: string; yeni_deger: unknown }[]
+  >([]);
+  const [detayLogYukleniyor, setDetayLogYukleniyor] = useState(false);
+
+  async function oturumuKontrolEt() {
+    setOturumKontrol(true);
+    try {
+      const res = await fetch("/api/auth/me");
+      if (res.ok) {
+        const json = await res.json();
+        setKullanici(json.user);
+      } else {
+        setKullanici(null);
+      }
+    } catch {
+      setKullanici(null);
+    } finally {
+      setOturumKontrol(false);
+    }
+  }
+
+  async function dinamikKayitlariYukle(modulKodu: string) {
+    const res = await fetch(`/api/dinamik/kayitlar?modul=${encodeURIComponent(modulKodu)}`, { cache: "no-store" });
+    if (res.ok) {
+      const json = await res.json();
+      setDinamikKayitlar(json.rows || []);
+    }
+  }
+
+  async function verileriYukle(me: SessionUser) {
+    setYukleniyor(true);
+    setHata(null);
+    try {
+      const reqs = [
+        fetch("/api/ilceler", { cache: "no-store" }),
+        fetch("/api/aydinlatma", { cache: "no-store" }),
+        fetch("/api/hucreler", { cache: "no-store" }),
+        fetch("/api/crm", { cache: "no-store" }),
+        fetch("/api/secenekler", { cache: "no-store" }),
+        fetch("/api/dinamik/yapi", { cache: "no-store" }),
+        fetch("/api/goruntulu-teyit", { cache: "no-store" }),
+      ];
+      if (me.rol === "admin") {
+        reqs.push(fetch("/api/admin/kullanicilar", { cache: "no-store" }));
+      }
+      const responses = await Promise.all(reqs);
+      if (responses.some((r) => r.status === 401)) {
+        setKullanici(null);
+        return;
+      }
+      const [ilceJson, aydJson, hucJson, crmJson, secJson, yapiJson, gtJson, adminJson] = await Promise.all(
+        responses.map((r) => r.json())
+      );
+      setIlceler(ilceJson.ilceler || []);
+      setAydinlatmalar(aydJson.rows || []);
+      setHucreler(hucJson.rows || []);
+      setCrmler(crmJson.rows || []);
+      setSecenekler(secJson?.secenekler || []);
+      setDinamikModuller(yapiJson?.moduller || []);
+      setDinamikAlanlar(yapiJson?.alanlar || []);
+      setDinamikKayitSayilari(yapiJson?.kayitSayilari || {});
+      const gtRows: GoruntuluTeyitHafta[] = gtJson?.rows || [];
+      setGoruntuluTeyitler(gtRows);
+      if (gtRows.length > 0 && !seciliGtHafta) {
+        setSeciliGtHafta(gtRows[0].week_id);
+      }
+      if (adminJson?.kullanicilar) {
+        setAdminUsers(adminJson.kullanicilar);
+      }
+      if (!["genel", "ilce_karnesi", "crm", "aydinlatma", "hucreler", "goruntulu_teyit", "admin"].includes(aktifGorunum)) {
+        await dinamikKayitlariYukle(aktifGorunum);
+      }
+    } catch {
+      setHata("Veriler alınırken bağlantı hatası oluştu.");
+    } finally {
+      setYukleniyor(false);
+    }
+  }
+
+  useEffect(() => {
+    oturumuKontrolEt();
+  }, []);
+
+  useEffect(() => {
+    if (kullanici) {
+      verileriYukle(kullanici);
+    }
+  }, [kullanici]);
+
+  useEffect(() => {
+    if (!acikSutunFiltre) return;
+    const kapat = () => setAcikSutunFiltre(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setAcikSutunFiltre(null);
+    };
+    window.addEventListener("click", kapat);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("click", kapat);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [acikSutunFiltre]);
+
+  async function girisYap(e: React.FormEvent) {
+    e.preventDefault();
+    setGirisYapiliyor(true);
+    setLoginHata(null);
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ eposta: loginEposta, sifre: loginSifre }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Giriş başarısız.");
+      await oturumuKontrolEt();
+    } catch (err: unknown) {
+      setLoginHata(err instanceof Error ? err.message : "Hata oluştu.");
+    } finally {
+      setGirisYapiliyor(false);
+    }
+  }
+
+  async function cikisYap() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    setKullanici(null);
+    setAktifGorunum("genel");
+  }
+
+  const crmSurecListesi = useMemo(() => {
+    const db = secenekler.filter((s) => s.kategori === "CRM_SUREC").map((s) => s.deger);
+    return db.length ? db : SUREC_SECENEKLERI;
+  }, [secenekler]);
+  const crmDurumListesi = useMemo(() => {
+    const db = secenekler.filter((s) => s.kategori === "CRM_DURUM").map((s) => s.deger);
+    return db.length ? db : CRM_DURUMLAR;
+  }, [secenekler]);
+  const aydDurumListesi = useMemo(() => {
+    const db = secenekler.filter((s) => s.kategori === "AYDINLATMA_DURUM").map((s) => s.deger);
+    return db.length ? db : AYDINLATMA_DURUMLAR;
+  }, [secenekler]);
+  const hucreTipListesi = useMemo(() => {
+    const db = secenekler.filter((s) => s.kategori === "HUCRE_TIPI").map((s) => s.deger);
+    return db.length ? db : HUCRE_TIPLERI;
+  }, [secenekler]);
+  const hucreDurumListesi = useMemo(() => {
+    const db = secenekler.filter((s) => s.kategori === "HUCRE_DURUM").map((s) => s.deger);
+    return db.length ? db : HUCRE_DURUMLAR;
+  }, [secenekler]);
+
+  const gizliSutunMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const s of secenekler) {
+      if (s.kategori === "GIZLI_SUTUN") {
+        map.set(s.deger.toLocaleUpperCase("tr-TR"), s.id);
+      }
+    }
+    return map;
+  }, [secenekler]);
+
+  function sutunGorunurMu(modul: string, kod: string): boolean {
+    return !gizliSutunMap.has(`${modul}:${kod}`.toLocaleUpperCase("tr-TR"));
+  }
+
+  async function sabitSutunToggle(modul: string, kod: string) {
+    if (!kullanici) return;
+    const anahtar = `${modul}:${kod}`.toLocaleUpperCase("tr-TR");
+    const mevcutId = gizliSutunMap.get(anahtar);
+    if (mevcutId !== undefined) {
+      const res = await fetch("/api/secenekler", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: mevcutId }),
+      });
+      if (res.ok) await verileriYukle(kullanici);
+    } else {
+      const res = await fetch("/api/secenekler", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kategori: "GIZLI_SUTUN", deger: anahtar }),
+      });
+      if (res.ok) await verileriYukle(kullanici);
+    }
+  }
+
+  const SABIT_SUTUN_TANIMLARI: Record<string, Array<{ kod: string; ad: string; tip: string; kategori?: string }>> = {
+    crm: [
+      { kod: "talep_no", ad: "Talep No", tip: "sabit metin" },
+      { kod: "ilce", ad: "İlçe", tip: "liste" },
+      { kod: "mahalle", ad: "Mahalle", tip: "sabit metin" },
+      { kod: "trafo_adi", ad: "Trafo / Tesis", tip: "sabit metin" },
+      { kod: "talep_tarihi", ad: "Tarih", tip: "tarih" },
+      { kod: "surec", ad: "Süreç", tip: "combobox", kategori: "CRM_SUREC" },
+      { kod: "durum", ad: "Durum", tip: "combobox", kategori: "CRM_DURUM" },
+    ],
+    aydinlatma: [
+      { kod: "is_emri_no", ad: "İş Emri No", tip: "sabit metin" },
+      { kod: "ilce", ad: "İlçe", tip: "liste" },
+      { kod: "adres", ad: "Mahalle / Köy", tip: "sabit metin" },
+      { kod: "bekleme_suresi_gun", ad: "Bekleme (Gün)", tip: "sayı" },
+      { kod: "durum", ad: "Durum", tip: "combobox", kategori: "AYDINLATMA_DURUM" },
+    ],
+    hucreler: [
+      { kod: "sira_no", ad: "Sıra No", tip: "otomatik" },
+      { kod: "ilce", ad: "İlçe", tip: "liste" },
+      { kod: "trafo_id", ad: "Trafo ID", tip: "sabit metin" },
+      { kod: "trafo_adi", ad: "Trafo Adı", tip: "sabit metin" },
+      { kod: "hucre_tipi", ad: "Hücre Tipi", tip: "combobox", kategori: "HUCRE_TIPI" },
+      { kod: "durum", ad: "Durum", tip: "combobox", kategori: "HUCRE_DURUM" },
+    ],
+  };
+
+  function siraliSabitSutunlar(modul: string) {
+    const base = SABIT_SUTUN_TANIMLARI[modul] || [];
+    const prefix = `${modul.toLocaleUpperCase("tr-TR")}:`;
+    const kayit = secenekler.find(
+      (s) => s.kategori === "SUTUN_SIRA" && s.deger.toLocaleUpperCase("tr-TR").startsWith(prefix)
+    );
+    if (!kayit) return base;
+    const kodlar = kayit.deger
+      .slice(prefix.length)
+      .split(",")
+      .map((x) => x.trim().toLowerCase())
+      .filter(Boolean);
+    const ordered: typeof base = [];
+    for (const k of kodlar) {
+      const found = base.find((b) => b.kod === k);
+      if (found) ordered.push(found);
+    }
+    for (const b of base) {
+      if (!ordered.some((o) => o.kod === b.kod)) ordered.push(b);
+    }
+    return ordered;
+  }
+
+  async function sabitSutunTasi(modul: string, kod: string, yon: -1 | 1) {
+    if (!kullanici) return;
+    const liste = siraliSabitSutunlar(modul);
+    const idx = liste.findIndex((x) => x.kod === kod);
+    const yeniIdx = idx + yon;
+    if (idx < 0 || yeniIdx < 0 || yeniIdx >= liste.length) return;
+    const kopya = [...liste];
+    const [item] = kopya.splice(idx, 1);
+    kopya.splice(yeniIdx, 0, item);
+
+    const prefix = `${modul.toLocaleUpperCase("tr-TR")}:`;
+    const eskiler = secenekler.filter(
+      (s) => s.kategori === "SUTUN_SIRA" && s.deger.toLocaleUpperCase("tr-TR").startsWith(prefix)
+    );
+    for (const e of eskiler) {
+      await fetch("/api/secenekler", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: e.id }),
+      });
+    }
+    const yeniDeger = `${prefix}${kopya.map((x) => x.kod).join(",")}`;
+    const res = await fetch("/api/secenekler", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kategori: "SUTUN_SIRA", deger: yeniDeger }),
+    });
+    if (res.ok) await verileriYukle(kullanici);
+  }
+
+  function modulAlanlari(kod: string): DinamikAlan[] {
+    const base = dinamikAlanlar.filter((a) => a.modul_kodu === kod);
+    const prefix = `${kod.toLocaleUpperCase("tr-TR")}:`;
+    const kayit = secenekler.find(
+      (s) => s.kategori === "OZEL_SUTUN_SIRA" && s.deger.toLocaleUpperCase("tr-TR").startsWith(prefix)
+    );
+    if (!kayit) return base;
+    const idler = kayit.deger
+      .slice(prefix.length)
+      .split(",")
+      .map((x) => Number(x.trim()))
+      .filter((n) => !Number.isNaN(n) && n > 0);
+    const ordered: DinamikAlan[] = [];
+    for (const id of idler) {
+      const found = base.find((b) => b.id === id);
+      if (found) ordered.push(found);
+    }
+    for (const b of base) {
+      if (!ordered.some((o) => o.id === b.id)) ordered.push(b);
+    }
+    return ordered;
+  }
+
+  async function sabitSutunBirak(modul: string, kaynakKod: string, hedefKod: string) {
+    if (!kullanici || kaynakKod === hedefKod) return;
+    const liste = siraliSabitSutunlar(modul);
+    const kIdx = liste.findIndex((x) => x.kod === kaynakKod);
+    const hIdx = liste.findIndex((x) => x.kod === hedefKod);
+    if (kIdx < 0 || hIdx < 0) return;
+    const kopya = [...liste];
+    const [item] = kopya.splice(kIdx, 1);
+    kopya.splice(hIdx, 0, item);
+
+    const prefix = `${modul.toLocaleUpperCase("tr-TR")}:`;
+    const eskiler = secenekler.filter(
+      (s) => s.kategori === "SUTUN_SIRA" && s.deger.toLocaleUpperCase("tr-TR").startsWith(prefix)
+    );
+    for (const e of eskiler) {
+      await fetch("/api/secenekler", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: e.id }),
+      });
+    }
+    const yeniDeger = `${prefix}${kopya.map((x) => x.kod).join(",")}`;
+    const res = await fetch("/api/secenekler", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kategori: "SUTUN_SIRA", deger: yeniDeger }),
+    });
+    if (res.ok) await verileriYukle(kullanici);
+  }
+
+  async function ozelSutunBirak(modul: string, kaynakId: number, hedefId: number) {
+    if (!kullanici || kaynakId === hedefId) return;
+    const liste = modulAlanlari(modul);
+    const kIdx = liste.findIndex((x) => x.id === kaynakId);
+    const hIdx = liste.findIndex((x) => x.id === hedefId);
+    if (kIdx < 0 || hIdx < 0) return;
+    const kopya = [...liste];
+    const [item] = kopya.splice(kIdx, 1);
+    kopya.splice(hIdx, 0, item);
+
+    const prefix = `${modul.toLocaleUpperCase("tr-TR")}:`;
+    const eskiler = secenekler.filter(
+      (s) => s.kategori === "OZEL_SUTUN_SIRA" && s.deger.toLocaleUpperCase("tr-TR").startsWith(prefix)
+    );
+    for (const e of eskiler) {
+      await fetch("/api/secenekler", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: e.id }),
+      });
+    }
+    const yeniDeger = `${prefix}${kopya.map((x) => x.id).join(",")}`;
+    const res = await fetch("/api/secenekler", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kategori: "OZEL_SUTUN_SIRA", deger: yeniDeger }),
+    });
+    if (res.ok) await verileriYukle(kullanici);
+  }
+
+  async function ozelSutunTasi(modul: string, id: number, yon: -1 | 1) {
+    if (!kullanici) return;
+    const liste = modulAlanlari(modul);
+    const idx = liste.findIndex((x) => x.id === id);
+    const yeniIdx = idx + yon;
+    if (idx < 0 || yeniIdx < 0 || yeniIdx >= liste.length) return;
+    const kopya = [...liste];
+    const [item] = kopya.splice(idx, 1);
+    kopya.splice(yeniIdx, 0, item);
+
+    const prefix = `${modul.toLocaleUpperCase("tr-TR")}:`;
+    const eskiler = secenekler.filter(
+      (s) => s.kategori === "OZEL_SUTUN_SIRA" && s.deger.toLocaleUpperCase("tr-TR").startsWith(prefix)
+    );
+    for (const e of eskiler) {
+      await fetch("/api/secenekler", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: e.id }),
+      });
+    }
+    const yeniDeger = `${prefix}${kopya.map((x) => x.id).join(",")}`;
+    const res = await fetch("/api/secenekler", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kategori: "OZEL_SUTUN_SIRA", deger: yeniDeger }),
+    });
+    if (res.ok) await verileriYukle(kullanici);
+  }
+
+  function isIlceAlani(a: DinamikAlan) {
+    const ad = String(a.alan_adi || "").trim().toLocaleUpperCase("tr-TR");
+    return (
+      ["ilce", "ilce_adi", "i_lce", "i_l_e"].includes(a.alan_kodu) ||
+      ["İLÇE", "İLÇE ADI", "ILCE", "ILCE ADI"].includes(ad)
+    );
+  }
+
+  function isSiraAlani(a: DinamikAlan) {
+    const ad = String(a.alan_adi || "").trim().toLocaleUpperCase("tr-TR");
+    return (
+      ["sira_no", "sira_numarasi", "sira"].includes(a.alan_kodu) ||
+      ["SIRA NO", "SIRA NUMARASI", "SIRA"].includes(ad)
+    );
+  }
+
+  async function secenekEkle(e: React.FormEvent) {
+    e.preventDefault();
+    if (!yeniSecenek.trim()) return;
+    const res = await fetch("/api/secenekler", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kategori: seciliKategori, deger: yeniSecenek }),
+    });
+    if (res.ok) {
+      setYeniSecenek("");
+      if (kullanici) await verileriYukle(kullanici);
+    }
+  }
+
+  async function secenekSil(id: number) {
+    const res = await fetch("/api/secenekler", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id }),
+    });
+    if (res.ok && kullanici) await verileriYukle(kullanici);
+  }
+
+  async function modulOlustur(e: React.FormEvent) {
+    e.preventDefault();
+    if (!yeniModulAd.trim()) return;
+    const res = await fetch("/api/dinamik/yapi", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tur: "modul", ad: yeniModulAd, aciklama: yeniModulAciklama }),
+    });
+    if (res.ok) {
+      setYeniModulAd("");
+      setYeniModulAciklama("");
+      if (kullanici) await verileriYukle(kullanici);
+    } else {
+      alert("Modül oluşturulamadı.");
+    }
+  }
+
+  async function alanOlustur(e: React.FormEvent) {
+    e.preventDefault();
+    if (!yeniAlanAd.trim()) return;
+    const secList = yeniAlanSecenekler
+      .split(",")
+      .map((s) => s.trim().toLocaleUpperCase("tr-TR"))
+      .filter(Boolean);
+    const res = duzenlenenAlanId
+      ? await fetch("/api/dinamik/yapi", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: duzenlenenAlanId,
+            alan_adi: yeniAlanAd,
+            alan_tipi: yeniAlanTip,
+            secenekler: secList,
+          }),
+        })
+      : await fetch("/api/dinamik/yapi", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            tur: "alan",
+            modul_kodu: tasarimModul,
+            alan_adi: yeniAlanAd,
+            alan_tipi: yeniAlanTip,
+            secenekler: secList,
+          }),
+        });
+    if (res.ok) {
+      setDuzenlenenAlanId(null);
+      setYeniAlanAd("");
+      setYeniAlanSecenekler("");
+      setYeniAlanTip("select");
+      if (kullanici) await verileriYukle(kullanici);
+    } else {
+      alert(duzenlenenAlanId ? "Sütun güncellenemedi." : "Sütun eklenemedi.");
+    }
+  }
+
+  async function yapiSil(tur: "alan" | "modul", idOrKod: number | string) {
+    if (!confirm("Bu öğeyi silmek istediğinize emin misiniz?")) return;
+    const payload = tur === "alan" ? { tur, id: idOrKod } : { tur, modul_kodu: idOrKod };
+    const res = await fetch("/api/dinamik/yapi", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (res.ok && kullanici) await verileriYukle(kullanici);
+  }
+
+  const crmOzet = useMemo(() => {
+    const guc = crmler.filter((r) => r.surec === "GÜÇ ARTIŞI").length;
+    const ilave = crmler.filter((r) => r.surec === "İLAVE TRAFO").length;
+    const ag = crmler.filter((r) => r.surec.startsWith("AG KOL")).length;
+    const emniyet = crmler.filter((r) => r.surec === "EMNİYET MESAFESİ").length;
+    const ilceSayilari: Record<string, number> = {};
+    crmler.forEach((r) => {
+      ilceSayilari[r.ilce] = (ilceSayilari[r.ilce] || 0) + 1;
+    });
+    const topIlceler = Object.entries(ilceSayilari).sort((a, b) => b[1] - a[1]);
+    return { guc, ilave, ag, emniyet, topIlceler };
+  }, [crmler]);
+
+  const aydOzet = useMemo(() => {
+    const bekleyen = aydinlatmalar.filter((r) => r.durum === "BEKLEMEDE");
+    const list = bekleyen.length > 0 ? bekleyen : aydinlatmalar;
+    const sureler = list.map((r) => Number(r.bekleme_suresi_gun || 0));
+    const ort = sureler.length ? sureler.reduce((a, b) => a + b, 0) / sureler.length : 0;
+    const maks = sureler.length ? Math.max(...sureler) : 0;
+    const ilceMap: Record<string, { adet: number; toplam: number; maks: number }> = {};
+    list.forEach((r) => {
+      const s = Number(r.bekleme_suresi_gun || 0);
+      if (!ilceMap[r.ilce]) ilceMap[r.ilce] = { adet: 0, toplam: 0, maks: 0 };
+      ilceMap[r.ilce].adet += 1;
+      ilceMap[r.ilce].toplam += s;
+      if (s > ilceMap[r.ilce].maks) ilceMap[r.ilce].maks = s;
+    });
+    const ilceSatirlari = Object.entries(ilceMap)
+      .map(([ilce, v]) => ({ ilce, adet: v.adet, ort: v.toplam / v.adet, maks: v.maks }))
+      .sort((a, b) => b.adet - a.adet);
+    return { toplam: aydinlatmalar.length, ort, maks, ilceSayisi: ilceSatirlari.length, ilceSatirlari };
+  }, [aydinlatmalar]);
+
+  const hucreOzet = useMemo(() => {
+    return {
+      toplam: hucreler.length,
+      arizali: hucreler.filter((r) => r.durum === "ARIZALI").length,
+      parca: hucreler.filter((r) => r.durum === "PARÇA BEKLİYOR").length,
+      onarim: hucreler.filter((r) => r.durum === "ONARIMDA").length,
+      giderildi: hucreler.filter((r) => r.durum === "GİDERİLDİ").length,
+    };
+  }, [hucreler]);
+
+  const toplamDinamikKayit = useMemo(
+    () => Object.values(dinamikKayitSayilari).reduce((acc, v) => acc + Number(v || 0), 0),
+    [dinamikKayitSayilari]
+  );
+
+  const ilceYogunluk = useMemo(() => {
+    const map: Record<string, { crm: number; ayd: number; huc: number; toplam: number }> = {};
+    const add = (ilce: string, key: "crm" | "ayd" | "huc") => {
+      if (!ilce) return;
+      if (!map[ilce]) map[ilce] = { crm: 0, ayd: 0, huc: 0, toplam: 0 };
+      map[ilce][key] += 1;
+      map[ilce].toplam += 1;
+    };
+    crmler.forEach((r) => add(r.ilce, "crm"));
+    aydinlatmalar.forEach((r) => add(r.ilce, "ayd"));
+    hucreler.forEach((r) => add(r.ilce, "huc"));
+    return Object.entries(map)
+      .map(([ilce, v]) => ({ ilce, ...v }))
+      .sort((a, b) => b.toplam - a.toplam);
+  }, [crmler, aydinlatmalar, hucreler]);
+
+  const BOS_FILTRE = "(Boş)";
+  const sutunFiltreUygun = (rawVal: unknown, secilen?: string[]) => {
+    if (!secilen || secilen.length === 0) return true;
+    const s = String(rawVal ?? "").trim();
+    return secilen.includes(s === "" ? BOS_FILTRE : s);
+  };
+
+  const filtreliCrm = useMemo(() => {
+    const q = arama.trim().toLowerCase();
+    const aktifEkFiltreler = Object.entries(ekAlanFiltre).filter(([, v]) => v && v !== "TÜMÜ");
+    const aktifSutunlar = Object.entries(sutunFiltreler).filter(([, arr]) => arr.length > 0);
+    const list = crmler.filter((r) => {
+      if (ilceFiltre !== "TÜMÜ" && r.ilce !== ilceFiltre) return false;
+      if (surecFiltre !== "TÜMÜ" && r.surec !== surecFiltre) return false;
+      for (const [k, v] of aktifEkFiltreler) {
+        if ((r.ek_alanlar?.[k] || "") !== v) return false;
+      }
+      for (const [fk, fArr] of aktifSutunlar) {
+        const val = fk.startsWith("ek:")
+          ? r.ek_alanlar?.[fk.slice(3)]
+          : (r as Record<string, unknown>)[fk];
+        if (!sutunFiltreUygun(val, fArr)) return false;
+      }
+      if (!q) return true;
+      return (
+        r.talep_no.toLowerCase().includes(q) ||
+        r.ilce.toLowerCase().includes(q) ||
+        (r.mahalle || "").toLowerCase().includes(q) ||
+        (r.trafo_adi || "").toLowerCase().includes(q)
+      );
+    });
+    return [...list].sort((a, b) => {
+      if (crmSirala === "tarih_desc") return parseTrDateNum(b.talep_tarihi) - parseTrDateNum(a.talep_tarihi) || b.id - a.id;
+      if (crmSirala === "tarih_asc") return parseTrDateNum(a.talep_tarihi) - parseTrDateNum(b.talep_tarihi) || a.id - b.id;
+      if (crmSirala === "ilce_asc") return a.ilce.localeCompare(b.ilce, "tr-TR");
+      if (crmSirala === "surec_asc") return a.surec.localeCompare(b.surec, "tr-TR");
+      if (crmSirala === "durum_asc") return a.durum.localeCompare(b.durum, "tr-TR");
+      if (crmSirala === "talep_asc") return a.talep_no.localeCompare(b.talep_no, "tr-TR", { numeric: true });
+      if (crmSirala === "talep_desc") return b.talep_no.localeCompare(a.talep_no, "tr-TR", { numeric: true });
+      return 0;
+    });
+  }, [crmler, arama, ilceFiltre, surecFiltre, crmSirala, ekAlanFiltre, sutunFiltreler]);
+
+  const filtreliAydinlatma = useMemo(() => {
+    const q = arama.trim().toLowerCase();
+    const aktifEkFiltreler = Object.entries(ekAlanFiltre).filter(([, v]) => v && v !== "TÜMÜ");
+    const aktifSutunlar = Object.entries(sutunFiltreler).filter(([, arr]) => arr.length > 0);
+    const list = aydinlatmalar.filter((r) => {
+      if (ilceFiltre !== "TÜMÜ" && r.ilce !== ilceFiltre) return false;
+      if (aydDurumFiltre !== "TÜMÜ" && r.durum !== aydDurumFiltre) return false;
+      for (const [k, v] of aktifEkFiltreler) {
+        if ((r.ek_alanlar?.[k] || "") !== v) return false;
+      }
+      for (const [fk, fArr] of aktifSutunlar) {
+        const val = fk.startsWith("ek:")
+          ? r.ek_alanlar?.[fk.slice(3)]
+          : (r as Record<string, unknown>)[fk];
+        if (!sutunFiltreUygun(val, fArr)) return false;
+      }
+      if (!q) return true;
+      return (
+        r.is_emri_no.toLowerCase().includes(q) ||
+        r.ilce.toLowerCase().includes(q) ||
+        (r.adres || "").toLowerCase().includes(q)
+      );
+    });
+    return [...list].sort((a, b) => {
+      if (aydSirala === "bekleme_desc") return Number(b.bekleme_suresi_gun) - Number(a.bekleme_suresi_gun) || b.id - a.id;
+      if (aydSirala === "bekleme_asc") return Number(a.bekleme_suresi_gun) - Number(b.bekleme_suresi_gun) || a.id - b.id;
+      if (aydSirala === "is_emri_asc") return a.is_emri_no.localeCompare(b.is_emri_no, "tr-TR", { numeric: true });
+      if (aydSirala === "is_emri_desc") return b.is_emri_no.localeCompare(a.is_emri_no, "tr-TR", { numeric: true });
+      if (aydSirala === "ilce_asc") return a.ilce.localeCompare(b.ilce, "tr-TR");
+      if (aydSirala === "durum_asc") return a.durum.localeCompare(b.durum, "tr-TR");
+      return 0;
+    });
+  }, [aydinlatmalar, arama, ilceFiltre, aydDurumFiltre, aydSirala, ekAlanFiltre, sutunFiltreler]);
+
+  const filtreliHucreler = useMemo(() => {
+    const q = arama.trim().toLowerCase();
+    const aktifEkFiltreler = Object.entries(ekAlanFiltre).filter(([, v]) => v && v !== "TÜMÜ");
+    const aktifSutunlar = Object.entries(sutunFiltreler).filter(([, arr]) => arr.length > 0);
+    const list = hucreler.filter((r) => {
+      if (ilceFiltre !== "TÜMÜ" && r.ilce !== ilceFiltre) return false;
+      if (hucreDurumFiltre !== "TÜMÜ" && r.durum !== hucreDurumFiltre) return false;
+      for (const [k, v] of aktifEkFiltreler) {
+        if ((r.ek_alanlar?.[k] || "") !== v) return false;
+      }
+      for (const [fk, fArr] of aktifSutunlar) {
+        const val = fk.startsWith("ek:")
+          ? r.ek_alanlar?.[fk.slice(3)]
+          : (r as Record<string, unknown>)[fk];
+        if (!sutunFiltreUygun(val, fArr)) return false;
+      }
+      if (!q) return true;
+      return (
+        r.trafo_id.toLowerCase().includes(q) ||
+        r.trafo_adi.toLowerCase().includes(q) ||
+        r.hucre_tipi.toLowerCase().includes(q) ||
+        r.ilce.toLowerCase().includes(q)
+      );
+    });
+    return [...list].sort((a, b) => {
+      if (hucreSirala === "id_desc") return b.id - a.id;
+      if (hucreSirala === "id_asc") return a.id - b.id;
+      if (hucreSirala === "ilce_asc") return a.ilce.localeCompare(b.ilce, "tr-TR");
+      if (hucreSirala === "trafo_asc") return a.trafo_adi.localeCompare(b.trafo_adi, "tr-TR", { numeric: true });
+      if (hucreSirala === "tip_asc") return a.hucre_tipi.localeCompare(b.hucre_tipi, "tr-TR");
+      if (hucreSirala === "durum_asc") return a.durum.localeCompare(b.durum, "tr-TR");
+      return 0;
+    });
+  }, [hucreler, arama, ilceFiltre, hucreDurumFiltre, hucreSirala, ekAlanFiltre, sutunFiltreler]);
+
+  const filtreliDinamik = useMemo(() => {
+    const q = arama.trim().toLowerCase();
+    const alanlar = dinamikAlanlar.filter((a) => a.modul_kodu === aktifGorunum);
+    const ilceAlanKodlari = alanlar.filter((a) => isIlceAlani(a)).map((a) => a.alan_kodu);
+
+    const list = dinamikKayitlar.filter((r) => {
+      if (ilceFiltre !== "TÜMÜ") {
+        const satirIlce =
+          r.ilce ||
+          ilceAlanKodlari.map((k) => r.veriler?.[k]).find((v) => v && String(v).trim() !== "") ||
+          "";
+        if (String(satirIlce).trim().toLocaleUpperCase("tr-TR") !== ilceFiltre.trim().toLocaleUpperCase("tr-TR")) {
+          return false;
+        }
+      }
+      for (const [kod, fVal] of Object.entries(dinamikAlanFiltre)) {
+        if (fVal && fVal !== "TÜMÜ") {
+          if (String(r.veriler?.[kod] || "") !== fVal) return false;
+        }
+      }
+      for (const [fk, fArr] of Object.entries(sutunFiltreler)) {
+        if (fArr.length > 0 && fk.startsWith("dyn:")) {
+          const val = r.veriler?.[fk.slice(4)];
+          if (!sutunFiltreUygun(val, fArr)) return false;
+        }
+      }
+      if (!q) return true;
+      return (
+        (r.ilce || "").toLowerCase().includes(q) ||
+        Object.values(r.veriler || {}).some((v) => String(v).toLowerCase().includes(q))
+      );
+    });
+
+    const seciliAlan = alanlar.find((a) => a.alan_kodu === dinamikSirala.alan);
+    const dir = dinamikSirala.yon === "asc" ? 1 : -1;
+
+    return [...list].sort((a, b) => {
+      if (dinamikSirala.alan === "__id") {
+        return dir * (a.id - b.id);
+      }
+      const valA = String(a.veriler?.[dinamikSirala.alan] || "").trim();
+      const valB = String(b.veriler?.[dinamikSirala.alan] || "").trim();
+      if (!valA && !valB) return 0;
+      if (!valA) return 1;
+      if (!valB) return -1;
+
+      if (seciliAlan?.alan_tipi === "date") {
+        return dir * (parseTrDateNum(valA) - parseTrDateNum(valB));
+      }
+      const numA = Number(valA.replace(/\./g, "").replace(",", "."));
+      const numB = Number(valB.replace(/\./g, "").replace(",", "."));
+      if (
+        (seciliAlan?.alan_tipi === "number" || isSiraAlani(seciliAlan || ({} as DinamikAlan))) &&
+        Number.isFinite(numA) &&
+        Number.isFinite(numB)
+      ) {
+        return dir * (numA - numB);
+      }
+      return dir * valA.localeCompare(valB, "tr-TR", { numeric: true });
+    });
+  }, [dinamikKayitlar, dinamikAlanlar, aktifGorunum, arama, ilceFiltre, dinamikAlanFiltre, dinamikSirala, sutunFiltreler]);
+
+  async function guncelle(endpoint: string, payload: Record<string, unknown>) {
+    try {
+      const res = await fetch(endpoint, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Güncelleme başarısız");
+      if (kullanici) await verileriYukle(kullanici);
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Güncelleme sırasında hata oluştu.");
+    }
+  }
+
+  async function gtSenkronizeEt() {
+    setGtSyncYukleniyor(true);
+    setGtSyncMesaj(null);
+    try {
+      const res = await fetch("/api/goruntulu-teyit/sync", { method: "POST" });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Senkronizasyon başarısız.");
+      setGtSyncMesaj(
+        `Supabase senkronizasyonu tamamlandı: ${json.toplamSupabase} hafta tarandı (${json.eklenen} yeni, ${json.guncellenen} güncellendi).`
+      );
+      if (kullanici) await verileriYukle(kullanici);
+    } catch (err: unknown) {
+      setGtSyncMesaj(err instanceof Error ? err.message : "Senkronizasyon hatası.");
+    } finally {
+      setGtSyncYukleniyor(false);
+    }
+  }
+
+  async function kayitSil(endpoint: string, id: number, etiket?: string) {
+    if (!confirm(`${etiket ? `"${etiket}" kaydını` : "Bu kaydı"} silmek istediğinize emin misiniz?`)) return;
+    try {
+      const res = await fetch(endpoint, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Kayıt silinemedi.");
+      if (kullanici) await verileriYukle(kullanici);
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Silme sırasında hata oluştu.");
+    }
+  }
+
+  function toggleSecili(id: number) {
+    setSeciliIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  }
+
+  function toggleTumunuSec(gorunenIds: number[]) {
+    const hepsiSecili = gorunenIds.length > 0 && gorunenIds.every((id) => seciliIds.includes(id));
+    setSeciliIds(hepsiSecili ? [] : gorunenIds);
+  }
+
+  async function topluSil(endpoint: string) {
+    if (seciliIds.length === 0) return;
+    if (!confirm(`Seçili ${seciliIds.length} kaydı silmek istediğinize emin misiniz?`)) return;
+    setTopluIslemYukleniyor(true);
+    try {
+      const res = await fetch(endpoint, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: seciliIds }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Toplu silme başarısız.");
+      setSeciliIds([]);
+      if (kullanici) await verileriYukle(kullanici);
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Toplu silme sırasında hata oluştu.");
+    } finally {
+      setTopluIslemYukleniyor(false);
+    }
+  }
+
+  async function topluGuncelle(endpoint: string, payload: Record<string, unknown>) {
+    if (seciliIds.length === 0) return;
+    setTopluIslemYukleniyor(true);
+    try {
+      const res = await fetch(endpoint, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: seciliIds, ...payload }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Toplu güncelleme başarısız.");
+      setSeciliIds([]);
+      setTopluDurum("");
+      if (kullanici) await verileriYukle(kullanici);
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Toplu güncelleme sırasında hata oluştu.");
+    } finally {
+      setTopluIslemYukleniyor(false);
+    }
+  }
+
+  function excelDisaAktar(modul: string, sadeceSecili = false) {
+    const tarihDamga = new Date().toISOString().slice(0, 10);
+    const seciliSet = new Set(seciliIds);
+    const seciliMod = sadeceSecili && seciliSet.size > 0;
+    const dosyaEk = seciliMod ? "_Secili" : "";
+    const kapsamEtiket = seciliMod ? `Seçili Kayıtlar` : `İlçe Filtresi: ${ilceFiltre}`;
+    if (modul === "crm") {
+      const kaynak = seciliMod ? filtreliCrm.filter((r) => seciliSet.has(r.id)) : filtreliCrm;
+      const ekAlanlar = modulAlanlari("crm");
+      const headers = ["Talep No", "İlçe", "Mahalle", "Trafo / Tesis", "Tarih", "Süreç", "Durum", ...ekAlanlar.map((a) => a.alan_adi)];
+      const rows = kaynak.map((r) => [
+        r.talep_no,
+        r.ilce,
+        r.mahalle || "",
+        r.trafo_adi || "",
+        r.talep_tarihi || "",
+        r.surec,
+        r.durum,
+        ...ekAlanlar.map((a) => r.ek_alanlar?.[a.alan_kodu] || ""),
+      ]);
+      exportRowsToXlsx(`CRM_Surecleri${dosyaEk}_${tarihDamga}.xlsx`, headers, rows, {
+        title: "SİSTEM İŞLETME PORTALI — CRM SÜREÇLERİ",
+        subtitle: `Tarih: ${tarihDamga} • Kayıt Sayısı: ${rows.length} • ${kapsamEtiket}`,
+        theme: "sky",
+        sheetName: "CRM Süreçleri",
+        summaryRow: ["TOPLAM", `${rows.length} Talep`, "", "", "", "", ""],
+      });
+    } else if (modul === "aydinlatma") {
+      const kaynak = seciliMod ? filtreliAydinlatma.filter((r) => seciliSet.has(r.id)) : filtreliAydinlatma;
+      const ekAlanlar = modulAlanlari("aydinlatma");
+      const headers = ["İş Emri No", "İlçe", "Mahalle / Köy", "Bekleme (Gün)", "Durum", ...ekAlanlar.map((a) => a.alan_adi)];
+      const rows = kaynak.map((r) => [
+        r.is_emri_no,
+        r.ilce,
+        r.adres || "",
+        Number(r.bekleme_suresi_gun || 0),
+        r.durum,
+        ...ekAlanlar.map((a) => r.ek_alanlar?.[a.alan_kodu] || ""),
+      ]);
+      const toplamBekleme = rows.reduce((s, r) => s + (typeof r[3] === "number" ? r[3] : 0), 0);
+      const ortBekleme = rows.length > 0 ? Math.round((toplamBekleme / rows.length) * 100) / 100 : 0;
+      exportRowsToXlsx(`Bekleyen_Aydinlatmalar${dosyaEk}_${tarihDamga}.xlsx`, headers, rows, {
+        title: "SİSTEM İŞLETME PORTALI — BEKLEYEN AYDINLATMALAR",
+        subtitle: `Tarih: ${tarihDamga} • Toplam İş Emri: ${rows.length} • ${kapsamEtiket}`,
+        theme: "amber",
+        sheetName: "Aydınlatmalar",
+        summaryRow: ["TOPLAM", `${rows.length} İş Emri`, "", `Ort: ${ortBekleme} gün`, ""],
+      });
+    } else if (modul === "hucreler") {
+      const kaynak = seciliMod ? filtreliHucreler.filter((r) => seciliSet.has(r.id)) : filtreliHucreler;
+      const ekAlanlar = modulAlanlari("hucreler");
+      const headers = ["Sıra No", "İlçe", "Trafo ID", "Trafo Adı", "Hücre Tipi", "Durum", ...ekAlanlar.map((a) => a.alan_adi)];
+      const rows = kaynak.map((r, idx) => [
+        idx + 1,
+        r.ilce,
+        r.trafo_id,
+        r.trafo_adi,
+        r.hucre_tipi,
+        r.durum,
+        ...ekAlanlar.map((a) => r.ek_alanlar?.[a.alan_kodu] || ""),
+      ]);
+      exportRowsToXlsx(`Arizali_Hucreler${dosyaEk}_${tarihDamga}.xlsx`, headers, rows, {
+        title: "SİSTEM İŞLETME PORTALI — ARIZALI HÜCRELER",
+        subtitle: `Tarih: ${tarihDamga} • Kayıt Sayısı: ${rows.length} • ${kapsamEtiket}`,
+        theme: "rose",
+        sheetName: "Arızalı Hücreler",
+        summaryRow: ["TOPLAM", `${rows.length} Arıza`, "", "", "", ""],
+      });
+    } else {
+      const modObj = dinamikModuller.find((m) => m.modul_kodu === modul);
+      const alanlar = modulAlanlari(modul);
+      const headers = alanlar.map((a) => a.alan_adi);
+      const kaynak = seciliMod ? filtreliDinamik.filter((r) => seciliSet.has(r.id)) : filtreliDinamik;
+      const rows = kaynak.map((r) => alanlar.map((a) => r.veriler?.[a.alan_kodu] || ""));
+      exportRowsToXlsx(`${(modObj?.ad || modul).replace(/\s+/g, "_")}${dosyaEk}_${tarihDamga}.xlsx`, headers, rows, {
+        title: `SİSTEM İŞLETME PORTALI — ${(modObj?.ad || modul).toLocaleUpperCase("tr-TR")}`,
+        subtitle: `Tarih: ${tarihDamga} • Kayıt Sayısı: ${rows.length} • ${kapsamEtiket}`,
+        theme: "emerald",
+        sheetName: (modObj?.ad || modul).slice(0, 31),
+      });
+    }
+  }
+
+  async function excelDosyaSec(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    setExcelHata(null);
+    setExcelSonuc(null);
+    if (!file) return;
+    setExcelDosyaAdi(file.name);
+    try {
+      const parsed = await parseExcelOrCsvFile(file);
+      const mapped = mapAydinlatmaRows(parsed.rows);
+      if (mapped.length === 0) {
+        setExcelSatirlar([]);
+        setExcelHata("Dosyada geçerli satır bulunamadı. 'İŞ EMRİ NO' ve 'İLÇE' sütunlarının olduğundan emin olun.");
+        return;
+      }
+      setExcelSatirlar(mapped);
+    } catch (err: unknown) {
+      setExcelSatirlar([]);
+      setExcelHata(err instanceof Error ? err.message : "Excel dosyası okunamadı.");
+    }
+  }
+
+  async function excelVeritabaninaAktar() {
+    if (excelSatirlar.length === 0) return;
+    setExcelYukleniyor(true);
+    setExcelHata(null);
+    setExcelSonuc(null);
+    try {
+      const res = await fetch("/api/aydinlatma/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rows: excelSatirlar, mod: excelMod }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Aktarım başarısız.");
+      const uyari = json.hataliIlceler?.length
+        ? ` (Eşleşmeyen ilçeler: ${json.hataliIlceler.join(", ")})`
+        : "";
+      setExcelSonuc(
+        `Aktarım tamamlandı: ${json.eklenen} eklendi, ${json.guncellenen} güncellendi, ${json.silinen} eski kayıt temizlendi, ${json.atlanan} atlandı.${uyari}`
+      );
+      if (kullanici) await verileriYukle(kullanici);
+    } catch (err: unknown) {
+      setExcelHata(err instanceof Error ? err.message : "Aktarım sırasında hata oluştu.");
+    } finally {
+      setExcelYukleniyor(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!detayHedef) {
+      setDetayLoglar([]);
+      return;
+    }
+    let iptal = false;
+    setDetayLogYukleniyor(true);
+    fetch(`/api/kayit-log?modul=${encodeURIComponent(detayHedef.modul)}&id=${encodeURIComponent(String(detayHedef.id))}`)
+      .then((r) => (r.ok ? r.json() : { rows: [] }))
+      .then((d) => {
+        if (!iptal) setDetayLoglar(Array.isArray(d?.rows) ? d.rows : []);
+      })
+      .catch(() => {
+        if (!iptal) setDetayLoglar([]);
+      })
+      .finally(() => {
+        if (!iptal) setDetayLogYukleniyor(false);
+      });
+    return () => {
+      iptal = true;
+    };
+  }, [detayHedef]);
+
+  function evrenselExcelAc(modul: string, ad: string, isBuiltin: boolean) {
+    setDinamikExcelHedef({ modul, ad, isBuiltin });
+    setDinamikExcelDosyaAdi("");
+    setDinamikExcelBasliklar([]);
+    setDinamikExcelSatirlar([]);
+    setDinamikExcelHata(null);
+    setDinamikExcelSonuc(null);
+    setDinamikExcelMod("ekle");
+    setDinamikExcelOtomatikSutun(true);
+    setDinamikExcelModalAcik(true);
+  }
+
+  async function dinamikExcelDosyaSec(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    setDinamikExcelHata(null);
+    setDinamikExcelSonuc(null);
+    if (!file) return;
+    setDinamikExcelDosyaAdi(file.name);
+    try {
+      const parsed = await parseExcelOrCsvFile(file);
+      if (parsed.rows.length === 0) {
+        setDinamikExcelBasliklar([]);
+        setDinamikExcelSatirlar([]);
+        setDinamikExcelHata("Dosyada geçerli satır bulunamadı.");
+        return;
+      }
+      setDinamikExcelBasliklar(parsed.headers);
+      setDinamikExcelSatirlar(parsed.rows);
+    } catch (err: unknown) {
+      setDinamikExcelBasliklar([]);
+      setDinamikExcelSatirlar([]);
+      setDinamikExcelHata(err instanceof Error ? err.message : "Excel dosyası okunamadı.");
+    }
+  }
+
+  async function dinamikExcelVeritabaninaAktar(modulKodu: string, isBuiltin = false) {
+    if (dinamikExcelSatirlar.length === 0) return;
+    setDinamikExcelYukleniyor(true);
+    setDinamikExcelHata(null);
+    setDinamikExcelSonuc(null);
+    try {
+      const endpoint = isBuiltin ? "/api/modul/import" : "/api/dinamik/import";
+      const payload = isBuiltin
+        ? {
+            modul: modulKodu,
+            headers: dinamikExcelBasliklar,
+            rows: dinamikExcelSatirlar,
+            mod: dinamikExcelMod,
+            otomatikSutun: dinamikExcelOtomatikSutun,
+          }
+        : {
+            modul_kodu: modulKodu,
+            headers: dinamikExcelBasliklar,
+            rows: dinamikExcelSatirlar,
+            mod: dinamikExcelMod,
+            otomatikSutun: dinamikExcelOtomatikSutun,
+          };
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Aktarım başarısız.");
+      const sutunBilgi = json.eklenenSutunlar > 0 ? `, ${json.eklenenSutunlar} yeni sütun oluşturuldu` : "";
+      const silBilgi = json.silinen > 0 ? `, ${json.silinen} eski kayıt temizlendi` : "";
+      setDinamikExcelSonuc(
+        `Aktarım tamamlandı: ${json.eklenen} kayıt eklendi${silBilgi}${sutunBilgi}, ${json.atlanan} satır atlandı.`
+      );
+      if (kullanici) await verileriYukle(kullanici);
+      if (!isBuiltin) await dinamikKayitlariYukle(modulKodu);
+    } catch (err: unknown) {
+      setDinamikExcelHata(err instanceof Error ? err.message : "Aktarım sırasında hata oluştu.");
+    } finally {
+      setDinamikExcelYukleniyor(false);
+    }
+  }
+
+  async function yeniKayitGonder(e: React.FormEvent) {
+    e.preventDefault();
+    setKaydediliyor(true);
+    setFormHata(null);
+    const isOzelModul = !["genel", "ilce_karnesi", "crm", "aydinlatma", "hucreler", "goruntulu_teyit", "admin"].includes(aktifGorunum);
+    const endpoint =
+      aktifGorunum === "crm"
+        ? "/api/crm"
+        : aktifGorunum === "aydinlatma"
+        ? "/api/aydinlatma"
+        : aktifGorunum === "hucreler"
+        ? "/api/hucreler"
+        : aktifGorunum === "admin"
+        ? "/api/admin/kullanicilar"
+        : "/api/dinamik/kayitlar";
+
+    const isEdit = duzenlenenId !== null && aktifGorunum !== "admin";
+    const bodyPayload = isOzelModul
+      ? isEdit
+        ? { id: duzenlenenId, veriler: ekFormData }
+        : { modul_kodu: aktifGorunum, ilce_id: null, veriler: ekFormData }
+      : aktifGorunum === "admin"
+      ? formData
+      : isEdit
+      ? { id: duzenlenenId, ...formData, ek_alanlar: ekFormData }
+      : { ...formData, ek_alanlar: ekFormData };
+
+    try {
+      const res = await fetch(endpoint, {
+        method: isEdit ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(bodyPayload),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || (isEdit ? "Kayıt güncellenemedi." : "Kayıt eklenemedi."));
+      setModalAcik(false);
+      setDuzenlenenId(null);
+      setFormData({});
+      setEkFormData({});
+      if (kullanici) await verileriYukle(kullanici);
+    } catch (err: unknown) {
+      setFormHata(err instanceof Error ? err.message : "Hata oluştu.");
+    } finally {
+      setKaydediliyor(false);
+    }
+  }
+
+  async function sifreDegistir(e: React.FormEvent) {
+    e.preventDefault();
+    setSifreHata(null);
+    setSifreBasari(null);
+    if (yeniSifre !== yeniSifreTekrar) {
+      setSifreHata("Yeni şifreler birbiriyle eşleşmiyor.");
+      return;
+    }
+    setSifreKaydediliyor(true);
+    try {
+      const res = await fetch("/api/auth/password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mevcut_sifre: mevcutSifre, yeni_sifre: yeniSifre }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Şifre değiştirilemedi.");
+      setSifreBasari("Şifreniz başarıyla güncellendi.");
+      setMevcutSifre("");
+      setYeniSifre("");
+      setYeniSifreTekrar("");
+      setTimeout(() => {
+        setSifreModalAcik(false);
+        setSifreBasari(null);
+      }, 1200);
+    } catch (err: unknown) {
+      setSifreHata(err instanceof Error ? err.message : "Hata oluştu.");
+    } finally {
+      setSifreKaydediliyor(false);
+    }
+  }
+
+  async function kullaniciSil(u: AdminUserRow) {
+    if (!confirm(`${u.ad_soyad} (${u.eposta}) kullanıcısını silmek istediğinize emin misiniz?`)) return;
+    try {
+      const res = await fetch("/api/admin/kullanicilar", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: u.id }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Kullanıcı silinemedi.");
+      if (kullanici) await verileriYukle(kullanici);
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Silme sırasında hata oluştu.");
+    }
+  }
+
+  function modalAc(hedef: string) {
+    setDuzenlenenId(null);
+    setAktifGorunum(hedef);
+    setFormData({
+      ilce_id: kullanici?.sorumlu_ilce_id
+        ? String(kullanici.sorumlu_ilce_id)
+        : ilceler[0]?.id
+        ? String(ilceler[0].id)
+        : "",
+      surec: crmSurecListesi[0],
+      hucre_tipi: hucreTipListesi[0],
+      rol: "operator",
+      sorumlu_ilce_id: "",
+    });
+    setEkFormData({});
+    setFormHata(null);
+    setModalAcik(true);
+  }
+
+  function duzenleAc(hedef: string, row: Record<string, unknown>) {
+    setDuzenlenenId(Number(row.id));
+    setAktifGorunum(hedef);
+    const ilceObj = ilceler.find(
+      (i) => i.ad.toLocaleUpperCase("tr-TR") === String(row.ilce || "").toLocaleUpperCase("tr-TR")
+    );
+    if (hedef === "crm") {
+      setFormData({
+        ilce_id: ilceObj ? String(ilceObj.id) : "",
+        talep_no: String(row.talep_no || ""),
+        mahalle: String(row.mahalle || ""),
+        trafo_adi: String(row.trafo_adi || ""),
+        talep_tarihi: String(row.talep_tarihi || ""),
+        surec: String(row.surec || crmSurecListesi[0] || ""),
+        durum: String(row.durum || crmDurumListesi[0] || ""),
+      });
+      setEkFormData({ ...((row.ek_alanlar as Record<string, string>) || {}) });
+    } else if (hedef === "aydinlatma") {
+      setFormData({
+        ilce_id: ilceObj ? String(ilceObj.id) : "",
+        is_emri_no: String(row.is_emri_no || ""),
+        adres: String(row.adres || ""),
+        bekleme_suresi_gun: String(row.bekleme_suresi_gun ?? ""),
+        durum: String(row.durum || aydDurumListesi[0] || ""),
+      });
+      setEkFormData({ ...((row.ek_alanlar as Record<string, string>) || {}) });
+    } else if (hedef === "hucreler") {
+      setFormData({
+        ilce_id: ilceObj ? String(ilceObj.id) : "",
+        trafo_id: String(row.trafo_id || ""),
+        trafo_adi: String(row.trafo_adi || ""),
+        hucre_tipi: String(row.hucre_tipi || hucreTipListesi[0] || ""),
+        durum: String(row.durum || hucreDurumListesi[0] || ""),
+      });
+      setEkFormData({ ...((row.ek_alanlar as Record<string, string>) || {}) });
+    } else {
+      setFormData({});
+      setEkFormData({ ...((row.veriler as Record<string, string>) || {}) });
+    }
+    setFormHata(null);
+    setModalAcik(true);
+  }
+
+  useEffect(() => {
+    function tusDinle(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setKomutArama("");
+        setKomutAcik((prev) => !prev);
+      } else if (e.key === "Escape") {
+        setKomutAcik(false);
+        setDetayHedef(null);
+        setAcikIslemMenu(null);
+      }
+    }
+    function disariTikla() {
+      setAcikIslemMenu(null);
+    }
+    window.addEventListener("keydown", tusDinle);
+    window.addEventListener("click", disariTikla);
+    window.addEventListener("scroll", disariTikla, true);
+    return () => {
+      window.removeEventListener("keydown", tusDinle);
+      window.removeEventListener("click", disariTikla);
+      window.removeEventListener("scroll", disariTikla, true);
+    };
+  }, []);
+
+  function islemMenuAc(
+    e: React.MouseEvent<HTMLButtonElement>,
+    key: string,
+    modul: string,
+    id: number,
+    row: Record<string, unknown>,
+    endpoint: string,
+    etiket?: string
+  ) {
+    e.stopPropagation();
+    if (acikIslemMenu?.key === key) {
+      setAcikIslemMenu(null);
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const menuWidth = 148;
+    const menuHeight = duzenlemeYetkili ? 124 : 88;
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const top = spaceBelow < menuHeight + 12 ? Math.max(8, rect.top - menuHeight - 6) : rect.bottom + 6;
+    const left = Math.max(8, Math.min(window.innerWidth - menuWidth - 8, rect.right - menuWidth));
+    setAcikIslemMenu({ key, top, left, modul, id, row, endpoint, etiket });
+  }
+
+  function sutunFiltreAc(
+    e: React.MouseEvent,
+    key: string,
+    label: string,
+    rawValues: unknown[],
+    sortOpts?: { asc?: () => void; desc?: () => void; ascLabel?: string; descLabel?: string }
+  ) {
+    e.stopPropagation();
+    const map = new Map<string, number>();
+    rawValues.forEach((rv) => {
+      const s = String(rv ?? "").trim();
+      const v = s === "" ? BOS_FILTRE : s;
+      map.set(v, (map.get(v) || 0) + 1);
+    });
+    const values = Array.from(map.entries())
+      .map(([val, count]) => ({ val, count }))
+      .sort((a, b) => {
+        if (a.val === BOS_FILTRE) return 1;
+        if (b.val === BOS_FILTRE) return -1;
+        return a.val.localeCompare(b.val, "tr-TR", { numeric: true });
+      });
+
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const popoverWidth = 264;
+    const top = Math.min(window.innerHeight - 360, rect.bottom + 6);
+    const left = Math.max(8, Math.min(window.innerWidth - popoverWidth - 8, rect.left - 12));
+    setSutunFiltreArama("");
+    setAcikSutunFiltre((prev) =>
+      prev?.key === key
+        ? null
+        : {
+            key,
+            label,
+            top: Math.max(8, top),
+            left,
+            values,
+            sortAsc: sortOpts?.asc,
+            sortDesc: sortOpts?.desc,
+            sortAscLabel: sortOpts?.ascLabel,
+            sortDescLabel: sortOpts?.descLabel,
+          }
+    );
+  }
+
+  const renderFiltreButon = (
+    key: string,
+    label: string,
+    rawValues: unknown[],
+    sortOpts?: { asc?: () => void; desc?: () => void; ascLabel?: string; descLabel?: string }
+  ) => {
+    const aktifSayi = (sutunFiltreler[key] || []).length;
+    return (
+      <button
+        type="button"
+        onClick={(e) => sutunFiltreAc(e, key, label, rawValues, sortOpts)}
+        className={`ml-1.5 inline-flex items-center justify-center p-1 rounded transition ${
+          aktifSayi > 0
+            ? "bg-amber-400/25 text-amber-300 hover:bg-amber-400/35"
+            : "text-slate-400 hover:text-amber-300 hover:bg-slate-700"
+        }`}
+        title={aktifSayi > 0 ? `${label} (${aktifSayi} filtre aktif)` : `${label} filtrele / sırala`}
+      >
+        <Filter className="w-3 h-3" />
+      </button>
+    );
+  };
+
+  function renderAktifFiltreRozetleri(labelResolver: (key: string) => string) {
+    const aktif = Object.entries(sutunFiltreler).filter(([, arr]) => arr.length > 0);
+    if (aktif.length === 0) return null;
+    return (
+      <div className="flex flex-wrap items-center gap-1.5">
+        {aktif.map(([k, arr]) => (
+          <button
+            key={k}
+            type="button"
+            onClick={() =>
+              setSutunFiltreler((p) => {
+                const n = { ...p };
+                delete n[k];
+                return n;
+              })
+            }
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-300 hover:bg-amber-100 transition"
+            title="Bu sütun filtresini kaldır"
+          >
+            <span>{labelResolver(k)}:</span>
+            <span className="max-w-[140px] truncate">{arr.join(", ")}</span>
+            <X className="w-3 h-3 shrink-0" />
+          </button>
+        ))}
+        <button
+          type="button"
+          onClick={() => setSutunFiltreler({})}
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 bg-white border border-slate-300 hover:bg-slate-100 transition"
+        >
+          Filtreleri Temizle
+        </button>
+      </div>
+    );
+  }
+
+  async function sekmeSec(view: string) {
+    setAktifGorunum(view);
+    setArama("");
+    setSurecFiltre("TÜMÜ");
+    setAydDurumFiltre("TÜMÜ");
+    setHucreDurumFiltre("TÜMÜ");
+    setDinamikAlanFiltre({});
+    setEkAlanFiltre({});
+    setSutunFiltreler({});
+    setAcikSutunFiltre(null);
+    setDinamikSirala({ alan: "__id", yon: "desc" });
+    setSeciliIds([]);
+    setTopluDurum("");
+    setTopluAlanKod("");
+    setDetayHedef(null);
+    setAcikIslemMenu(null);
+    setMobilMenuAcik(false);
+    if (!["genel", "ilce_karnesi", "crm", "aydinlatma", "hucreler", "goruntulu_teyit", "admin"].includes(view)) {
+      await dinamikKayitlariYukle(view);
+    }
+  }
+
+  if (oturumKontrol) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-500 text-sm">
+        Oturum kontrol ediliyor...
+      </div>
+    );
+  }
+
+  if (!kullanici) {
+    return (
+      <div className="min-h-screen relative flex items-center justify-center bg-slate-950 px-4 py-10 overflow-hidden">
+        {/* Arka plan trafo merkezi görseli ve koyu degrade katman */}
+        <div
+          className="pointer-events-none absolute inset-0 bg-cover bg-center scale-105"
+          style={{ backgroundImage: `url(${loginBg.src})` }}
+        />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-slate-950/80 via-slate-900/70 to-slate-950/85 backdrop-blur-[2px]" />
+
+        <div className="relative z-10 w-full max-w-4xl grid grid-cols-1 md:grid-cols-12 rounded-3xl overflow-hidden shadow-2xl border border-slate-800/80 bg-slate-900/90 backdrop-blur">
+          {/* Sol Tanıtım / Marka Paneli */}
+          <div className="md:col-span-5 p-8 flex flex-col justify-between bg-gradient-to-br from-slate-900 via-slate-900 to-slate-800 text-white border-b md:border-b-0 md:border-r border-slate-800">
+            <div className="space-y-6">
+              <div className="flex items-center gap-3.5">
+                <div className="p-3 bg-gradient-to-br from-amber-400 to-amber-600 text-slate-950 rounded-2xl shadow-lg shadow-amber-500/20">
+                  <Zap className="w-7 h-7" />
+                </div>
+                <div>
+                  <h1 className="text-lg font-extrabold tracking-tight leading-tight">SİSTEM İŞLETME PORTALI</h1>
+                  <p className="text-xs text-amber-400 font-medium mt-0.5">Dijital Operasyon &amp; Yönetim Platformu</p>
+                </div>
+              </div>
+
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Tüm saha operasyonlarını, süreç takiplerini ve birim verilerini tek bir merkezi platform üzerinden gerçek zamanlı olarak yönetin.
+              </p>
+
+              <div className="space-y-2.5 pt-1">
+                <div className="flex items-center gap-3 bg-slate-800/60 border border-slate-700/60 rounded-xl px-3.5 py-2.5">
+                  <Activity className="w-4 h-4 text-sky-400 shrink-0" />
+                  <span className="text-xs text-slate-200 font-medium">Canlı Veri &amp; Anlık Senkronizasyon</span>
+                </div>
+                <div className="flex items-center gap-3 bg-slate-800/60 border border-slate-700/60 rounded-xl px-3.5 py-2.5">
+                  <Shield className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span className="text-xs text-slate-200 font-medium">Birim &amp; Rol Bazlı Yetkilendirme</span>
+                </div>
+                <div className="flex items-center gap-3 bg-slate-800/60 border border-slate-700/60 rounded-xl px-3.5 py-2.5">
+                  <Layers className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span className="text-xs text-slate-200 font-medium">Esnek &amp; Genişletilebilir Modül Yapısı</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-6 mt-6 border-t border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
+              <span className="inline-flex items-center gap-1.5 text-emerald-400 font-medium">
+                <ShieldCheck className="w-3.5 h-3.5" /> Güvenli Oturum
+              </span>
+              <span>Balıkesir Sistem İşletme</span>
+            </div>
+          </div>
+
+          {/* Sağ Giriş Formu */}
+          <div className="md:col-span-7 bg-white p-8 sm:p-10 flex flex-col justify-center">
+            <div className="mb-6">
+              <h2 className="text-2xl font-bold text-slate-900">Hoş Geldiniz</h2>
+              <p className="text-xs text-slate-500 mt-1">Devam etmek için kurumsal hesabınızla giriş yapın.</p>
+            </div>
+
+            {loginHata && (
+              <div className="mb-4 bg-red-50 border border-red-200 text-red-700 text-xs px-3.5 py-2.5 rounded-xl">
+                {loginHata}
+              </div>
+            )}
+
+            <form onSubmit={girisYap} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">E-posta Adresi</label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                  <input
+                    type="email"
+                    required
+                    value={loginEposta}
+                    onChange={(e) => setLoginEposta(e.target.value)}
+                    placeholder="ad.soyad@sistemisletme.tr"
+                    className="w-full border border-slate-300 rounded-xl pl-10 pr-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500 transition"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Şifre</label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                  <input
+                    type={sifreGoster ? "text" : "password"}
+                    required
+                    value={loginSifre}
+                    onChange={(e) => setLoginSifre(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full border border-slate-300 rounded-xl pl-10 pr-10 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500 transition"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setSifreGoster(!sifreGoster)}
+                    className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 p-0.5"
+                    aria-label={sifreGoster ? "Şifreyi Gizle" : "Şifreyi Göster"}
+                  >
+                    {sifreGoster ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={girisYapiliyor}
+                className="w-full mt-2 flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold py-3 rounded-xl shadow-md shadow-slate-900/15 transition disabled:opacity-50"
+              >
+                <Lock className="w-4 h-4 text-amber-400" />
+                {girisYapiliyor ? "Giriş yapılıyor..." : "Portala Giriş Yap"}
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const duzenlemeYetkili = true;
+  const toplamAktifModul = 4 + dinamikModuller.length;
+  const ozelModulObj = dinamikModuller.find((m) => m.modul_kodu === aktifGorunum);
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
+      <header className="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30">
+        <div className="px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => setMobilMenuAcik(!mobilMenuAcik)}
+              className="lg:hidden p-2 rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700"
+              aria-label="Menü"
+            >
+              {mobilMenuAcik ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+            </button>
+            <div className="p-2 bg-amber-500 text-slate-950 rounded-lg">
+              <Zap className="w-5 h-5" />
+            </div>
+            <div>
+              <h1 className="text-base sm:text-lg font-bold tracking-tight">SİSTEM İŞLETME PORTALI</h1>
+              <p className="text-xs text-slate-400">
+                {kullanici.ad_soyad} •{" "}
+                <span className="uppercase text-amber-300 font-semibold">{kullanici.rol}</span>
+                {kullanici.sorumlu_ilce_ad ? ` (${kullanici.sorumlu_ilce_ad})` : " (Tüm İlçeler)"}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <div
+              className={`hidden sm:inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg border transition ${
+                ilceFiltre !== "TÜMÜ"
+                  ? "bg-amber-500/20 border-amber-400/60 text-amber-200"
+                  : "bg-slate-800 border-slate-700 text-slate-300"
+              }`}
+              title="Tüm modüller için global ilçe odağı"
+            >
+              <MapPin className={`w-3.5 h-3.5 shrink-0 ${ilceFiltre !== "TÜMÜ" ? "text-amber-300" : "text-slate-400"}`} />
+              <select
+                value={ilceFiltre}
+                onChange={(e) => setIlceFiltre(e.target.value)}
+                className="bg-transparent outline-none font-medium text-xs cursor-pointer pr-1 max-w-[140px]"
+              >
+                <option value="TÜMÜ" className="bg-slate-900 text-slate-100">Tüm İlçeler</option>
+                {ilceler.map((i) => (
+                  <option key={i.id} value={i.ad} className="bg-slate-900 text-slate-100">
+                    {i.ad}
+                  </option>
+                ))}
+              </select>
+              {ilceFiltre !== "TÜMÜ" && (
+                <button
+                  onClick={() => setIlceFiltre("TÜMÜ")}
+                  className="hover:text-white p-0.5 rounded transition"
+                  title="İlçe filtresini temizle"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+
+            <button
+              onClick={() => {
+                setKomutArama("");
+                setKomutAcik(true);
+              }}
+              className="inline-flex items-center gap-2 text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg border border-slate-700 transition"
+              title="Hızlı geçiş ve arama (Ctrl+K)"
+            >
+              <Search className="w-3.5 h-3.5 text-amber-400" />
+              <span className="hidden sm:inline">Hızlı Ara</span>
+              <kbd className="hidden md:inline text-[10px] px-1.5 py-0.5 rounded bg-slate-900 border border-slate-600 text-slate-400">
+                Ctrl+K
+              </kbd>
+            </button>
+
+            <span className="hidden md:inline-flex items-center gap-1.5 text-xs bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 px-2.5 py-1.5 rounded-full">
+              <Database className="w-3.5 h-3.5" /> Neon Canlı
+            </span>
+
+            {kullanici.rol === "admin" && (
+              <button
+                onClick={() => sekmeSec("admin")}
+                className={`inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border transition ${
+                  aktifGorunum === "admin"
+                    ? "bg-amber-500 text-slate-950 border-amber-400 font-semibold"
+                    : "bg-slate-800 hover:bg-slate-700 text-amber-300 border-slate-700"
+                }`}
+              >
+                <Shield className="w-3.5 h-3.5" />
+                <span>Yönetim Paneli</span>
+              </button>
+            )}
+
+            <button
+              onClick={() => {
+                setSifreHata(null);
+                setSifreBasari(null);
+                setMevcutSifre("");
+                setYeniSifre("");
+                setYeniSifreTekrar("");
+                setSifreModalAcik(true);
+              }}
+              className="inline-flex items-center gap-1.5 text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg border border-slate-700 transition"
+            >
+              <KeyRound className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Şifre Değiştir</span>
+            </button>
+
+            <button
+              onClick={() => verileriYukle(kullanici)}
+              className="inline-flex items-center gap-1.5 text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg border border-slate-700 transition"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${yukleniyor ? "animate-spin" : ""}`} />
+              <span className="hidden sm:inline">Yenile</span>
+            </button>
+
+            <button
+              onClick={cikisYap}
+              className="inline-flex items-center gap-1.5 text-xs bg-rose-600/20 hover:bg-rose-600/30 text-rose-200 px-3 py-1.5 rounded-lg border border-rose-500/30 transition"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Çıkış</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <div className="flex-1 flex relative">
+        <aside
+          className={`${
+            mobilMenuAcik ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
+          } fixed lg:static inset-y-0 left-0 z-20 w-72 shrink-0 bg-white border-r border-slate-200 flex flex-col justify-between transition-transform duration-200 pt-16 lg:pt-4`}
+        >
+          <div className="p-3 space-y-4 overflow-y-auto">
+            {/* ÖZET & ANALİZ (ÜST GRUP) */}
+            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-2 space-y-1">
+              <p className="px-2.5 pt-1 pb-1 text-[10px] font-bold uppercase tracking-wider text-amber-700">
+                Özet &amp; Analiz
+              </p>
+              {[
+                { id: "genel", label: "GENEL BAKIŞ", icon: <LayoutDashboard className="w-4 h-4 shrink-0" /> },
+                { id: "ilce_karnesi", label: "İLÇE KARNESİ", icon: <MapPin className="w-4 h-4 shrink-0" /> },
+              ].map((item) => {
+                const aktif = aktifGorunum === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => sekmeSec(item.id)}
+                    className={`w-full text-left flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[13px] font-bold transition ${
+                      aktif
+                        ? "bg-amber-500 text-slate-950 shadow-sm"
+                        : "text-slate-700 hover:bg-white hover:text-slate-950 hover:shadow-sm"
+                    }`}
+                  >
+                    {item.icon}
+                    <span className="truncate">{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="border-t border-slate-200" />
+
+            {/* MODÜLLER (ALT GRUP) */}
+            <div className="space-y-1">
+              <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Modüller
+              </p>
+              {(
+                [
+                  {
+                    id: "crm",
+                    label: "CRM SÜREÇLERİ",
+                    icon: <Activity className="w-4 h-4 shrink-0" />,
+                    badge: crmler.filter((r) => (ilceFiltre === "TÜMÜ" || r.ilce === ilceFiltre) && !["TAMAMLANDI", "İPTAL"].includes(r.durum)).length,
+                    toplam: crmler.filter((r) => ilceFiltre === "TÜMÜ" || r.ilce === ilceFiltre).length,
+                    renk: "bg-sky-100 text-sky-800",
+                  },
+                  {
+                    id: "aydinlatma",
+                    label: "BEKLEYEN AYDINLATMALAR",
+                    icon: <Lightbulb className="w-4 h-4 shrink-0" />,
+                    badge: aydinlatmalar.filter((r) => (ilceFiltre === "TÜMÜ" || r.ilce === ilceFiltre) && !["TAMAMLANDI", "İPTAL"].includes(r.durum)).length,
+                    toplam: aydinlatmalar.filter((r) => ilceFiltre === "TÜMÜ" || r.ilce === ilceFiltre).length,
+                    renk: "bg-amber-100 text-amber-800",
+                  },
+                  {
+                    id: "hucreler",
+                    label: "ARIZALI HÜCRELER",
+                    icon: <AlertTriangle className="w-4 h-4 shrink-0" />,
+                    badge: hucreler.filter((r) => (ilceFiltre === "TÜMÜ" || r.ilce === ilceFiltre) && r.durum !== "GİDERİLDİ").length,
+                    toplam: hucreler.filter((r) => ilceFiltre === "TÜMÜ" || r.ilce === ilceFiltre).length,
+                    renk: "bg-rose-100 text-rose-800",
+                  },
+                  {
+                    id: "goruntulu_teyit",
+                    label: "GÖRÜNTÜLÜ TEYİT",
+                    icon: <Video className="w-4 h-4 shrink-0" />,
+                    badge: goruntuluTeyitler.length,
+                    toplam: goruntuluTeyitler.length,
+                    renk: "bg-violet-100 text-violet-800",
+                  },
+                  ...dinamikModuller.map((m) => ({
+                    id: m.modul_kodu,
+                    label: m.ad.toLocaleUpperCase("tr-TR"),
+                    icon: <Layers className="w-4 h-4 shrink-0" />,
+                    badge: dinamikKayitSayilari[m.modul_kodu] ?? 0,
+                    toplam: dinamikKayitSayilari[m.modul_kodu] ?? 0,
+                    renk: "bg-emerald-100 text-emerald-800",
+                  })),
+                ] as Array<{ id: string; label: string; icon: React.ReactNode; badge?: number; toplam?: number; renk?: string }>
+              ).map((item) => {
+                const aktif = aktifGorunum === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => sekmeSec(item.id)}
+                    className={`w-full text-left flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-[13px] font-medium transition ${
+                      aktif ? "bg-slate-900 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      {item.icon}
+                      <span className="truncate">{item.label}</span>
+                    </span>
+                    {item.badge !== undefined && (
+                      <span
+                        title={
+                          item.toplam !== undefined && item.toplam !== item.badge
+                            ? `${item.badge} açık / ${item.toplam} toplam kayıt`
+                            : `${item.badge} kayıt`
+                        }
+                        className={`shrink-0 text-[11px] px-2 py-0.5 rounded-full font-bold ${
+                          aktif
+                            ? "bg-amber-500 text-slate-950"
+                            : item.badge > 0
+                              ? item.renk || "bg-slate-100 text-slate-700"
+                              : "bg-slate-100 text-slate-400"
+                        }`}
+                      >
+                        {item.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="p-4 border-t border-slate-100">
+            <div className="bg-slate-50 rounded-xl p-3 border border-slate-200/70">
+              <p className="text-xs font-semibold text-slate-700">Modül Kapasitesi</p>
+              <p className="text-[11px] text-slate-500 mt-0.5">{toplamAktifModul} / 20 modül aktif</p>
+              <div className="w-full h-1.5 bg-slate-200 rounded-full mt-2 overflow-hidden">
+                <div className="h-full bg-amber-500 rounded-full" style={{ width: `${Math.min(100, (toplamAktifModul / 20) * 100)}%` }} />
+              </div>
+            </div>
+          </div>
+        </aside>
+
+        <main className="flex-1 p-3 sm:px-5 sm:py-5 w-full space-y-5 overflow-x-hidden">
+          {hata && <div className="bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-xl text-sm">{hata}</div>}
+
+          {aktifGorunum === "genel" && (
+            <div className="space-y-6">
+              {/* Üst Özet Şeridi */}
+              <div className="bg-gradient-to-r from-slate-900 via-slate-900 to-slate-800 text-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-800">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <h2 className="text-xl font-bold tracking-tight">Genel Operasyon Özeti</h2>
+                    <p className="text-xs sm:text-sm text-slate-300 mt-1">
+                      Tüm aktif modüllerin canlı durumu — hızlı erişim için modül kartlarına tıklayın.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 text-xs">
+                    <span className={`px-3 py-1.5 rounded-xl border font-medium ${
+                      ilceFiltre !== "TÜMÜ"
+                        ? "bg-amber-500/20 border-amber-400/50 text-amber-200"
+                        : "bg-slate-800 border-slate-700 text-slate-200"
+                    }`}>
+                      Kapsam: {ilceFiltre !== "TÜMÜ" ? `${ilceFiltre} (Odaklı)` : kullanici.sorumlu_ilce_ad || "Tüm İlçeler"}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-5">
+                  <div className="bg-slate-800/70 border border-slate-700/70 rounded-xl p-3.5">
+                    <p className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Aktif Modül</p>
+                    <p className="text-2xl font-bold text-white mt-1">
+                      {toplamAktifModul} <span className="text-xs font-normal text-slate-400">/ 20</span>
+                    </p>
+                    <div className="w-full h-1.5 bg-slate-700 rounded-full mt-2 overflow-hidden">
+                      <div className="h-full bg-amber-400 rounded-full" style={{ width: `${Math.min(100, (toplamAktifModul / 20) * 100)}%` }} />
+                    </div>
+                  </div>
+                  <div className="bg-slate-800/70 border border-slate-700/70 rounded-xl p-3.5">
+                    <p className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Toplam Kayıt</p>
+                    <p className="text-2xl font-bold text-white mt-1">
+                      {(ilceFiltre === "TÜMÜ"
+                        ? crmler.length + aydinlatmalar.length + hucreler.length + toplamDinamikKayit
+                        : crmler.filter((r) => r.ilce === ilceFiltre).length +
+                          aydinlatmalar.filter((r) => r.ilce === ilceFiltre).length +
+                          hucreler.filter((r) => r.ilce === ilceFiltre).length)}
+                    </p>
+                    <p className="text-[11px] text-slate-400 mt-1">Tüm modüller toplamı</p>
+                  </div>
+                  {(() => {
+                    const fAyd = ilceFiltre === "TÜMÜ" ? aydinlatmalar : aydinlatmalar.filter((r) => r.ilce === ilceFiltre);
+                    const fBek = fAyd.filter((r) => !["TAMAMLANDI", "İPTAL"].includes(r.durum));
+                    const fMaks = fBek.length ? Math.max(...fBek.map((r) => Number(r.bekleme_suresi_gun || 0))) : 0;
+                    const fOrt = fBek.length ? fBek.reduce((s, r) => s + Number(r.bekleme_suresi_gun || 0), 0) / fBek.length : 0;
+                    const fHuc = ilceFiltre === "TÜMÜ" ? hucreler : hucreler.filter((r) => r.ilce === ilceFiltre);
+                    const fArz = fHuc.filter((r) => r.durum === "ARIZALI").length;
+                    const fOnr = fHuc.filter((r) => r.durum === "ONARIMDA").length;
+                    const fPrc = fHuc.filter((r) => r.durum === "PARÇA BEKLİYOR").length;
+                    return (
+                      <>
+                        <div className="bg-slate-800/70 border border-slate-700/70 rounded-xl p-3.5">
+                          <p className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Maks. Aydınlatma Bekleme</p>
+                          <p className="text-2xl font-bold text-amber-400 mt-1">
+                            {fMaks.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} <span className="text-xs font-normal text-slate-300">gün</span>
+                          </p>
+                          <p className="text-[11px] text-slate-400 mt-1">Ort: {fOrt.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} gün ({fBek.length} açık)</p>
+                        </div>
+                        <div className="bg-slate-800/70 border border-slate-700/70 rounded-xl p-3.5">
+                          <p className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Arızalı Hücre</p>
+                          <p className="text-2xl font-bold text-rose-400 mt-1">{fArz}</p>
+                          <p className="text-[11px] text-slate-400 mt-1">Onarımda: {fOnr} • Parça: {fPrc}</p>
+                        </div>
+                      </>
+                    );
+                  })()}
+                </div>
+              </div>
+
+              {/* Modül Kartları Izgarası (20+ modüle ölçeklenebilir) */}
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h3 className="text-sm font-bold uppercase tracking-wider text-slate-700">
+                    Tüm Modüller ({toplamAktifModul})
+                  </h3>
+                  <div className="relative w-full sm:w-64">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                    <input
+                      type="text"
+                      value={modulArama}
+                      onChange={(e) => setModulArama(e.target.value)}
+                      placeholder="Modül ara..."
+                      className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-900"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                  {(
+                    [
+                      {
+                        id: "crm",
+                        ad: "CRM SÜREÇLERİ",
+                        adet: crmler.length,
+                        ozet: `Güç Artışı: ${crmOzet.guc} • İlave Trafo: ${crmOzet.ilave}`,
+                        renk: "border-t-blue-500 hover:border-blue-400",
+                        ikonBg: "bg-blue-50 text-blue-600",
+                        ikon: <Activity className="w-4 h-4" />,
+                      },
+                      {
+                        id: "aydinlatma",
+                        ad: "BEKLEYEN AYDINLATMALAR",
+                        adet: aydinlatmalar.length,
+                        ozet: `Ort: ${aydOzet.ort.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} gün • Maks: ${aydOzet.maks.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} gün`,
+                        renk: "border-t-amber-500 hover:border-amber-400",
+                        ikonBg: "bg-amber-50 text-amber-600",
+                        ikon: <Lightbulb className="w-4 h-4" />,
+                      },
+                      {
+                        id: "hucreler",
+                        ad: "ARIZALI HÜCRELER",
+                        adet: hucreler.length,
+                        ozet: `Arızalı: ${hucreOzet.arizali} • Onarımda: ${hucreOzet.onarim}`,
+                        renk: "border-t-rose-500 hover:border-rose-400",
+                        ikonBg: "bg-rose-50 text-rose-600",
+                        ikon: <AlertTriangle className="w-4 h-4" />,
+                      },
+                      {
+                        id: "goruntulu_teyit",
+                        ad: "GÖRÜNTÜLÜ TEYİT",
+                        adet: goruntuluTeyitler.length,
+                        ozet: goruntuluTeyitler[0]
+                          ? `Son: ${goruntuluTeyitler[0].etiket}`
+                          : "Supabase haftalık raporları",
+                        renk: "border-t-violet-500 hover:border-violet-400",
+                        ikonBg: "bg-violet-50 text-violet-600",
+                        ikon: <Video className="w-4 h-4" />,
+                      },
+                      ...dinamikModuller.map((m) => ({
+                        id: m.modul_kodu,
+                        ad: m.ad.toLocaleUpperCase("tr-TR"),
+                        adet: dinamikKayitSayilari[m.modul_kodu] ?? 0,
+                        ozet: m.aciklama || `${modulAlanlari(m.modul_kodu).length} özel sütun`,
+                        renk: "border-t-emerald-500 hover:border-emerald-400",
+                        ikonBg: "bg-emerald-50 text-emerald-600",
+                        ikon: <Layers className="w-4 h-4" />,
+                      })),
+                    ] as Array<{
+                      id: string;
+                      ad: string;
+                      adet: number;
+                      ozet: string;
+                      renk: string;
+                      ikonBg: string;
+                      ikon: React.ReactNode;
+                    }>
+                  )
+                    .filter((m) => !modulArama.trim() || m.ad.toLocaleLowerCase("tr-TR").includes(modulArama.trim().toLocaleLowerCase("tr-TR")))
+                    .map((m) => (
+                      <button
+                        key={m.id}
+                        onClick={() => sekmeSec(m.id)}
+                        className={`group text-left bg-white border border-slate-200 border-t-4 ${m.renk} rounded-2xl p-4 shadow-sm hover:shadow-md transition flex flex-col justify-between`}
+                      >
+                        <div>
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="text-xs font-bold text-slate-700 leading-snug line-clamp-2">{m.ad}</span>
+                            <div className={`p-2 rounded-xl shrink-0 ${m.ikonBg}`}>{m.ikon}</div>
+                          </div>
+                          <p className="text-3xl font-extrabold text-slate-900 mt-3">{m.adet}</p>
+                        </div>
+                        <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                          <span className="text-[11px] text-slate-500 truncate">{m.ozet}</span>
+                          <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-900 group-hover:translate-x-0.5 transition shrink-0" />
+                        </div>
+                      </button>
+                    ))}
+
+                </div>
+              </div>
+            </div>
+          )}
+
+          {aktifGorunum === "ilce_karnesi" && (
+            <IlceKarnesiView
+              ilceler={ilceler}
+              sorumluIlceAd={kullanici.sorumlu_ilce_ad}
+              crmler={crmler}
+              aydinlatmalar={aydinlatmalar}
+              hucreler={hucreler}
+              dinamikModuller={dinamikModuller}
+              goruntuluTeyitler={goruntuluTeyitler}
+              focusedIlce={ilceFiltre !== "TÜMÜ" ? ilceFiltre : undefined}
+              onModuleOpen={async (view, ilceAd) => {
+                setAktifGorunum(view);
+                setArama("");
+                setIlceFiltre(ilceAd || "TÜMÜ");
+                setSurecFiltre("TÜMÜ");
+                setAydDurumFiltre("TÜMÜ");
+                setHucreDurumFiltre("TÜMÜ");
+                setDinamikAlanFiltre({});
+                setSeciliIds([]);
+                setMobilMenuAcik(false);
+                if (!["genel", "ilce_karnesi", "crm", "aydinlatma", "hucreler", "goruntulu_teyit", "admin"].includes(view)) {
+                  await dinamikKayitlariYukle(view);
+                }
+              }}
+            />
+          )}
+
+          {aktifGorunum === "crm" && (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-xl font-bold text-slate-900">CRM Süreçleri Dashboard</h2>
+                  <p className="text-sm text-slate-500">İlave trafo, güç artışı, AG kol ve emniyet mesafesi takibi</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button onClick={() => excelDisaAktar("crm")} className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-medium px-3.5 py-2.5 rounded-xl">
+                    <Download className="w-4 h-4" /> Excel&apos;e İndir
+                  </button>
+                  {duzenlemeYetkili && (
+                    <>
+                      <button
+                        onClick={() => evrenselExcelAc("crm", "CRM Süreçleri", true)}
+                        className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium px-4 py-2.5 rounded-xl"
+                      >
+                        <FileSpreadsheet className="w-4 h-4" /> Excel Yükle (.xlsx / .csv)
+                      </button>
+                      <button onClick={() => modalAc("crm")} className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium px-4 py-2.5 rounded-xl">
+                        <Plus className="w-4 h-4" /> Yeni CRM Kaydı
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+              <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+                <div className="p-3.5 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center gap-2.5">
+                  <div className="relative flex-1 min-w-[220px] max-w-md">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                    <input type="text" value={arama} onChange={(e) => setArama(e.target.value)} placeholder="Talep no, mahalle veya trafo ara..." className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-lg" />
+                  </div>
+                  {renderAktifFiltreRozetleri((k) => {
+                    if (k.startsWith("ek:")) return modulAlanlari("crm").find((a) => a.alan_kodu === k.slice(3))?.alan_adi || k.slice(3);
+                    return siraliSabitSutunlar("crm").find((s) => s.kod === k)?.ad || k;
+                  })}
+                  <div className="ml-auto flex items-center gap-2 whitespace-nowrap">
+                    <span className="text-xs font-medium text-slate-500">
+                      {filtreliCrm.length} kayıt
+                    </span>
+                  </div>
+                </div>
+                {duzenlemeYetkili && seciliIds.length > 0 && (
+                  <div className="px-4 py-2.5 bg-amber-50 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-amber-900">{seciliIds.length} kayıt seçildi</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSeciliIds([]);
+                          setTopluDurum("");
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 font-medium rounded-lg transition"
+                        title="Tüm seçimleri temizle"
+                      >
+                        <X className="w-3.5 h-3.5" /> Seçimi İptal Et
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        value={topluDurum}
+                        onChange={(e) => setTopluDurum(e.target.value)}
+                        className="px-2.5 py-1.5 bg-white border border-amber-300 rounded-lg text-xs"
+                      >
+                        <option value="">Toplu Durum Seç...</option>
+                        {crmDurumListesi.map((d) => <option key={d} value={d}>{d}</option>)}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={!topluDurum || topluIslemYukleniyor}
+                        onClick={() => topluGuncelle("/api/crm", { durum: topluDurum })}
+                        className="px-3 py-1.5 bg-slate-900 text-white font-semibold rounded-lg disabled:opacity-50"
+                      >
+                        Durumu Uygula
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => excelDisaAktar("crm", true)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg transition"
+                      >
+                        <Download className="w-3.5 h-3.5" /> Seçilenleri Excel&apos;e İndir
+                      </button>
+                      <button
+                        type="button"
+                        disabled={topluIslemYukleniyor}
+                        onClick={() => topluSil("/api/crm")}
+                        className="px-3 py-1.5 bg-rose-600 text-white font-semibold rounded-lg disabled:opacity-50"
+                      >
+                        Seçilenleri Sil
+                      </button>
+                    </div>
+                  </div>
+                )}
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-max text-sm text-left whitespace-nowrap">
+                    <thead className="bg-slate-800 text-slate-100 text-[11px] font-bold tracking-wider uppercase select-none border-b-2 border-sky-400 [&_tr]:divide-x [&_tr]:divide-slate-700/80">
+                      <tr>
+                        {duzenlemeYetkili && (
+                          <th className="px-3 py-3 w-8">
+                            <input
+                              type="checkbox"
+                              checked={filtreliCrm.length > 0 && filtreliCrm.every((r) => seciliIds.includes(r.id))}
+                              onChange={() => toggleTumunuSec(filtreliCrm.map((r) => r.id))}
+                              className="rounded border-slate-300"
+                            />
+                          </th>
+                        )}
+                        {siraliSabitSutunlar("crm")
+                          .filter((s) => sutunGorunurMu("crm", s.kod))
+                          .map((s, sIdx) => {
+                            const rawVals = crmler.map((r) => (r as Record<string, unknown>)[s.kod]);
+                            const sortOpts =
+                              s.kod === "talep_no"
+                                ? { asc: () => setCrmSirala("talep_asc"), desc: () => setCrmSirala("talep_desc"), ascLabel: "Artan", descLabel: "Azalan" }
+                                : s.kod === "talep_tarihi"
+                                ? { asc: () => setCrmSirala("tarih_asc"), desc: () => setCrmSirala("tarih_desc"), ascLabel: "En Eski", descLabel: "En Yeni" }
+                                : s.kod === "ilce"
+                                ? { asc: () => setCrmSirala("ilce_asc"), ascLabel: "A → Z" }
+                                : s.kod === "surec"
+                                ? { asc: () => setCrmSirala("surec_asc"), ascLabel: "A → Z" }
+                                : s.kod === "durum"
+                                ? { asc: () => setCrmSirala("durum_asc"), ascLabel: "A → Z" }
+                                : undefined;
+                            return (
+                              <th key={s.kod} className="px-4 py-3 whitespace-nowrap">
+                                <span className="inline-flex items-center">
+                                  <span>{s.ad}</span>
+                                  {renderFiltreButon(s.kod, s.ad, rawVals, sortOpts)}
+                                </span>
+                              </th>
+                            );
+                          })}
+                        {modulAlanlari("crm").map((a) => (
+                          <th key={a.alan_kodu} className="px-4 py-3 whitespace-nowrap">
+                            <span className="inline-flex items-center">
+                              <span>{a.alan_adi}</span>
+                              {renderFiltreButon(`ek:${a.alan_kodu}`, a.alan_adi, crmler.map((r) => r.ek_alanlar?.[a.alan_kodu]))}
+                            </span>
+                          </th>
+                        ))}
+                        <th className="px-4 py-3 text-right sticky right-0 z-10 bg-slate-800 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.25)]">İşlem</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 [&_tr]:divide-x [&_tr]:divide-slate-200/60">
+                      {filtreliCrm.map((r, rowIdx) => {
+                        const sel = seciliIds.includes(r.id);
+                        const isOdd = rowIdx % 2 === 1;
+                        return (
+                        <tr key={r.id} className={`transition-colors divide-x divide-slate-200/70 ${sel ? "bg-amber-50/80 hover:bg-amber-100/70" : "odd:bg-white even:bg-slate-50/75 hover:bg-amber-50/45"}`}>
+                          {duzenlemeYetkili && (
+                            <td className="px-3 py-2.5">
+                              <input
+                                type="checkbox"
+                                checked={sel}
+                                onChange={() => toggleSecili(r.id)}
+                                className="rounded border-slate-300"
+                              />
+                            </td>
+                          )}
+                          {siraliSabitSutunlar("crm")
+                            .filter((s) => sutunGorunurMu("crm", s.kod))
+                            .map((s, sIdx) => {
+                              if (s.kod === "talep_no") return <td key={s.kod} className="px-4 py-2.5 font-semibold whitespace-nowrap bg-amber-100/70">{r.talep_no}</td>;
+                              if (s.kod === "ilce") return <td key={s.kod} className="px-4 py-2.5 font-medium">{r.ilce}</td>;
+                              if (s.kod === "mahalle") return <td key={s.kod} className="px-4 py-2.5 text-slate-600">{r.mahalle || "-"}</td>;
+                              if (s.kod === "trafo_adi") return <td key={s.kod} className="px-4 py-2.5 text-slate-700">{r.trafo_adi || "-"}</td>;
+                              if (s.kod === "talep_tarihi") return <td key={s.kod} className="px-4 py-2.5 text-slate-500 whitespace-nowrap">{r.talep_tarihi || "-"}</td>;
+                              if (s.kod === "surec")
+                                return (
+                                  <td key={s.kod} className="px-4 py-2.5 whitespace-nowrap">
+                                    <span className={`inline-flex items-center text-xs font-semibold border rounded-full px-2.5 py-0.5 ${surecRenkSinifi(r.surec)}`}>
+                                      {r.surec}
+                                    </span>
+                                  </td>
+                                );
+                              return (
+                                <td key={s.kod} className="px-4 py-2.5 whitespace-nowrap">
+                                  <span className={`inline-flex items-center text-xs font-semibold border rounded-full px-2.5 py-0.5 ${durumRenkSinifi(r.durum)}`}>
+                                    {r.durum}
+                                  </span>
+                                </td>
+                              );
+                            })}
+                          {modulAlanlari("crm").map((a) => (
+                            <td key={a.alan_kodu} className="px-4 py-2.5">
+                              <span className="text-xs text-slate-700 font-medium">{r.ek_alanlar?.[a.alan_kodu] || "-"}</span>
+                            </td>
+                          ))}
+                          <td className="px-4 py-2.5 text-right whitespace-nowrap sticky right-0 bg-inherit shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.08)]">
+                            <button
+                              onClick={(e) =>
+                                islemMenuAc(
+                                  e,
+                                  `crm-${r.id}`,
+                                  "crm",
+                                  r.id,
+                                  r as unknown as Record<string, unknown>,
+                                  "/api/crm", r.talep_no
+                                )
+                              }
+                              className={`inline-flex items-center justify-center w-8 h-8 rounded-lg border transition ${
+                                acikIslemMenu?.key === `crm-${r.id}`
+                                  ? "bg-slate-900 text-white border-slate-900"
+                                  : "text-slate-500 hover:text-slate-900 hover:bg-slate-100 border-transparent hover:border-slate-200"
+                              }`}
+                              title="İşlemler"
+                            >
+                              <MoreVertical className="w-4 h-4" />
+                            </button>
+                          </td>
+                        </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {aktifGorunum === "aydinlatma" && (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-xl font-bold text-slate-900">Bekleyen Aydınlatmalar Dashboard</h2>
+                  <p className="text-sm text-slate-500">Günlük bekleyen aydınlatma iş emirleri ve ilçe bekleme metrikleri</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button onClick={() => excelDisaAktar("aydinlatma")} className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-medium px-3.5 py-2.5 rounded-xl">
+                    <Download className="w-4 h-4" /> Excel&apos;e İndir
+                  </button>
+                  {duzenlemeYetkili && (
+                    <>
+                      <button
+                        onClick={() => {
+                          setExcelDosyaAdi("");
+                          setExcelSatirlar([]);
+                          setExcelHata(null);
+                          setExcelSonuc(null);
+                          setExcelModalAcik(true);
+                        }}
+                        className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium px-4 py-2.5 rounded-xl"
+                      >
+                        <FileSpreadsheet className="w-4 h-4" /> Excel Yükle (.xlsx / .csv)
+                      </button>
+                      <button onClick={() => modalAc("aydinlatma")} className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium px-4 py-2.5 rounded-xl">
+                        <Plus className="w-4 h-4" /> Yeni İş Emri Ekle
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+              <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+                <div className="p-3.5 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center gap-2.5">
+                  <div className="relative flex-1 min-w-[220px] max-w-md">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                    <input type="text" value={arama} onChange={(e) => setArama(e.target.value)} placeholder="İş emri no, ilçe veya mahalle ara..." className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-lg" />
+                  </div>
+                  {renderAktifFiltreRozetleri((k) => {
+                    if (k.startsWith("ek:")) return modulAlanlari("aydinlatma").find((a) => a.alan_kodu === k.slice(3))?.alan_adi || k.slice(3);
+                    return siraliSabitSutunlar("aydinlatma").find((s) => s.kod === k)?.ad || k;
+                  })}
+                  <div className="ml-auto flex items-center gap-2 whitespace-nowrap">
+                    <span className="text-xs font-medium text-slate-500">
+                      {filtreliAydinlatma.length} kayıt
+                    </span>
+                  </div>
+                </div>
+                {duzenlemeYetkili && seciliIds.length > 0 && (
+                  <div className="px-4 py-2.5 bg-amber-50 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-amber-900">{seciliIds.length} kayıt seçildi</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSeciliIds([]);
+                          setTopluDurum("");
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 font-medium rounded-lg transition"
+                        title="Tüm seçimleri temizle"
+                      >
+                        <X className="w-3.5 h-3.5" /> Seçimi İptal Et
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        value={topluDurum}
+                        onChange={(e) => setTopluDurum(e.target.value)}
+                        className="px-2.5 py-1.5 bg-white border border-amber-300 rounded-lg text-xs"
+                      >
+                        <option value="">Toplu Durum Seç...</option>
+                        {aydDurumListesi.map((d) => <option key={d} value={d}>{d}</option>)}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={!topluDurum || topluIslemYukleniyor}
+                        onClick={() => topluGuncelle("/api/aydinlatma", { durum: topluDurum })}
+                        className="px-3 py-1.5 bg-slate-900 text-white font-semibold rounded-lg disabled:opacity-50"
+                      >
+                        Durumu Uygula
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => excelDisaAktar("aydinlatma", true)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg transition"
+                      >
+                        <Download className="w-3.5 h-3.5" /> Seçilenleri Excel&apos;e İndir
+                      </button>
+                      <button
+                        type="button"
+                        disabled={topluIslemYukleniyor}
+                        onClick={() => topluSil("/api/aydinlatma")}
+                        className="px-3 py-1.5 bg-rose-600 text-white font-semibold rounded-lg disabled:opacity-50"
+                      >
+                        Seçilenleri Sil
+                      </button>
+                    </div>
+                  </div>
+                )}
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-max text-sm text-left whitespace-nowrap">
+                    <thead className="bg-slate-800 text-slate-100 text-[11px] font-bold tracking-wider uppercase select-none border-b-2 border-amber-400 [&_tr]:divide-x [&_tr]:divide-slate-700/80">
+                      <tr>
+                        {duzenlemeYetkili && (
+                          <th className="px-3 py-3 w-8">
+                            <input
+                              type="checkbox"
+                              checked={filtreliAydinlatma.length > 0 && filtreliAydinlatma.every((r) => seciliIds.includes(r.id))}
+                              onChange={() => toggleTumunuSec(filtreliAydinlatma.map((r) => r.id))}
+                              className="rounded border-slate-300"
+                            />
+                          </th>
+                        )}
+                        {siraliSabitSutunlar("aydinlatma")
+                          .filter((s) => sutunGorunurMu("aydinlatma", s.kod))
+                          .map((s, sIdx) => {
+                            const rawVals = aydinlatmalar.map((r) => (r as Record<string, unknown>)[s.kod]);
+                            const sortOpts =
+                              s.kod === "is_emri_no"
+                                ? { asc: () => setAydSirala("is_emri_asc"), desc: () => setAydSirala("is_emri_desc"), ascLabel: "Artan", descLabel: "Azalan" }
+                                : s.kod === "bekleme_suresi_gun"
+                                ? { asc: () => setAydSirala("bekleme_asc"), desc: () => setAydSirala("bekleme_desc"), ascLabel: "Artan", descLabel: "Azalan" }
+                                : s.kod === "ilce"
+                                ? { asc: () => setAydSirala("ilce_asc"), ascLabel: "A → Z" }
+                                : s.kod === "durum"
+                                ? { asc: () => setAydSirala("durum_asc"), ascLabel: "A → Z" }
+                                : undefined;
+                            return (
+                              <th key={s.kod} className="px-4 py-3 whitespace-nowrap">
+                                <span className="inline-flex items-center">
+                                  <span>{s.ad}</span>
+                                  {renderFiltreButon(s.kod, s.ad, rawVals, sortOpts)}
+                                </span>
+                              </th>
+                            );
+                          })}
+                        {modulAlanlari("aydinlatma").map((a) => (
+                          <th key={a.alan_kodu} className="px-4 py-3 whitespace-nowrap">
+                            <span className="inline-flex items-center">
+                              <span>{a.alan_adi}</span>
+                              {renderFiltreButon(`ek:${a.alan_kodu}`, a.alan_adi, aydinlatmalar.map((r) => r.ek_alanlar?.[a.alan_kodu]))}
+                            </span>
+                          </th>
+                        ))}
+                        <th className="px-4 py-3 text-right sticky right-0 z-10 bg-slate-800 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.25)]">İşlem</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 [&_tr]:divide-x [&_tr]:divide-slate-200/60">
+                      {filtreliAydinlatma.map((r, rowIdx) => {
+                        const sel = seciliIds.includes(r.id);
+                        const isOdd = rowIdx % 2 === 1;
+                        return (
+                        <tr key={r.id} className={`transition-colors divide-x divide-slate-200/70 ${sel ? "bg-amber-50/80 hover:bg-amber-100/70" : "odd:bg-white even:bg-slate-50/75 hover:bg-amber-50/45"}`}>
+                          {duzenlemeYetkili && (
+                            <td className="px-3 py-2.5">
+                              <input
+                                type="checkbox"
+                                checked={sel}
+                                onChange={() => toggleSecili(r.id)}
+                                className="rounded border-slate-300"
+                              />
+                            </td>
+                          )}
+                          {siraliSabitSutunlar("aydinlatma")
+                            .filter((s) => sutunGorunurMu("aydinlatma", s.kod))
+                            .map((s, sIdx) => {
+                              if (s.kod === "is_emri_no") return <td key={s.kod} className="px-4 py-2.5 font-semibold">{r.is_emri_no}</td>;
+                              if (s.kod === "ilce") return <td key={s.kod} className="px-4 py-2.5 font-medium">{r.ilce}</td>;
+                              if (s.kod === "adres") return <td key={s.kod} className="px-4 py-2.5 text-slate-600">{r.adres || "-"}</td>;
+                              if (s.kod === "bekleme_suresi_gun") return <td key={s.kod} className="px-4 py-2.5 font-semibold text-amber-700">{Number(r.bekleme_suresi_gun).toLocaleString("tr-TR")}</td>;
+                              return (
+                                <td key={s.kod} className="px-4 py-2.5 whitespace-nowrap">
+                                  <span className={`inline-flex items-center text-xs font-semibold border rounded-full px-2.5 py-0.5 ${durumRenkSinifi(r.durum)}`}>
+                                    {r.durum}
+                                  </span>
+                                </td>
+                              );
+                            })}
+                          {modulAlanlari("aydinlatma").map((a) => (
+                            <td key={a.alan_kodu} className="px-4 py-2.5">
+                              <span className="text-xs text-slate-700 font-medium">{r.ek_alanlar?.[a.alan_kodu] || "-"}</span>
+                            </td>
+                          ))}
+                          <td className="px-4 py-2.5 text-right whitespace-nowrap sticky right-0 bg-inherit shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.08)]">
+                            <button
+                              onClick={(e) =>
+                                islemMenuAc(
+                                  e,
+                                  `ayd-${r.id}`,
+                                  "aydinlatma",
+                                  r.id,
+                                  r as unknown as Record<string, unknown>,
+                                  "/api/aydinlatma", r.is_emri_no
+                                )
+                              }
+                              className={`inline-flex items-center justify-center w-8 h-8 rounded-lg border transition ${
+                                acikIslemMenu?.key === `ayd-${r.id}`
+                                  ? "bg-slate-900 text-white border-slate-900"
+                                  : "text-slate-500 hover:text-slate-900 hover:bg-slate-100 border-transparent hover:border-slate-200"
+                              }`}
+                              title="İşlemler"
+                            >
+                              <MoreVertical className="w-4 h-4" />
+                            </button>
+                          </td>
+                        </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {aktifGorunum === "hucreler" && (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-xl font-bold text-slate-900">Arızalı Hücreler Dashboard</h2>
+                  <p className="text-sm text-slate-500">Trafo bazlı arızalı hücre envanteri ve onarım durumu</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button onClick={() => excelDisaAktar("hucreler")} className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-medium px-3.5 py-2.5 rounded-xl">
+                    <Download className="w-4 h-4" /> Excel&apos;e İndir
+                  </button>
+                  {duzenlemeYetkili && (
+                    <>
+                      <button
+                        onClick={() => evrenselExcelAc("hucreler", "Arızalı Hücreler", true)}
+                        className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium px-4 py-2.5 rounded-xl"
+                      >
+                        <FileSpreadsheet className="w-4 h-4" /> Excel Yükle (.xlsx / .csv)
+                      </button>
+                      <button onClick={() => modalAc("hucreler")} className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium px-4 py-2.5 rounded-xl">
+                        <Plus className="w-4 h-4" /> Yeni Hücre Kaydı
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+              <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+                <div className="p-3.5 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center gap-2.5">
+                  <div className="relative flex-1 min-w-[220px] max-w-md">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                    <input type="text" value={arama} onChange={(e) => setArama(e.target.value)} placeholder="Trafo ID, trafo adı veya hücre tipi ara..." className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-lg" />
+                  </div>
+                  {renderAktifFiltreRozetleri((k) => {
+                    if (k.startsWith("ek:")) return modulAlanlari("hucreler").find((a) => a.alan_kodu === k.slice(3))?.alan_adi || k.slice(3);
+                    return siraliSabitSutunlar("hucreler").find((s) => s.kod === k)?.ad || k;
+                  })}
+                  <div className="ml-auto flex items-center gap-2 whitespace-nowrap">
+                    <span className="text-xs font-medium text-slate-500">
+                      {filtreliHucreler.length} kayıt
+                    </span>
+                  </div>
+                </div>
+                {duzenlemeYetkili && seciliIds.length > 0 && (
+                  <div className="px-4 py-2.5 bg-amber-50 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-amber-900">{seciliIds.length} kayıt seçildi</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSeciliIds([]);
+                          setTopluDurum("");
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 font-medium rounded-lg transition"
+                        title="Tüm seçimleri temizle"
+                      >
+                        <X className="w-3.5 h-3.5" /> Seçimi İptal Et
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        value={topluDurum}
+                        onChange={(e) => setTopluDurum(e.target.value)}
+                        className="px-2.5 py-1.5 bg-white border border-amber-300 rounded-lg text-xs"
+                      >
+                        <option value="">Toplu Durum Seç...</option>
+                        {hucreDurumListesi.map((d) => <option key={d} value={d}>{d}</option>)}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={!topluDurum || topluIslemYukleniyor}
+                        onClick={() => topluGuncelle("/api/hucreler", { durum: topluDurum })}
+                        className="px-3 py-1.5 bg-slate-900 text-white font-semibold rounded-lg disabled:opacity-50"
+                      >
+                        Durumu Uygula
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => excelDisaAktar("hucreler", true)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg transition"
+                      >
+                        <Download className="w-3.5 h-3.5" /> Seçilenleri Excel&apos;e İndir
+                      </button>
+                      <button
+                        type="button"
+                        disabled={topluIslemYukleniyor}
+                        onClick={() => topluSil("/api/hucreler")}
+                        className="px-3 py-1.5 bg-rose-600 text-white font-semibold rounded-lg disabled:opacity-50"
+                      >
+                        Seçilenleri Sil
+                      </button>
+                    </div>
+                  </div>
+                )}
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-max text-sm text-left whitespace-nowrap">
+                    <thead className="bg-slate-800 text-slate-100 text-[11px] font-bold tracking-wider uppercase select-none border-b-2 border-rose-400 [&_tr]:divide-x [&_tr]:divide-slate-700/80">
+                      <tr>
+                        {duzenlemeYetkili && (
+                          <th className="px-3 py-3 w-8">
+                            <input
+                              type="checkbox"
+                              checked={filtreliHucreler.length > 0 && filtreliHucreler.every((r) => seciliIds.includes(r.id))}
+                              onChange={() => toggleTumunuSec(filtreliHucreler.map((r) => r.id))}
+                              className="rounded border-slate-300"
+                            />
+                          </th>
+                        )}
+                        {siraliSabitSutunlar("hucreler")
+                          .filter((s) => sutunGorunurMu("hucreler", s.kod))
+                          .map((s, sIdx) => {
+                            if (s.kod === "sira_no") {
+                              return (
+                                <th key={s.kod} onClick={() => setHucreSirala(hucreSirala === "id_desc" ? "id_asc" : "id_desc")} className={`px-4 py-3 cursor-pointer hover:text-amber-300 whitespace-nowrap`}>
+                                  Sıra No {hucreSirala === "id_desc" ? "↓" : hucreSirala === "id_asc" ? "↑" : ""}
+                                </th>
+                              );
+                            }
+                            const rawVals = hucreler.map((r) => (r as Record<string, unknown>)[s.kod]);
+                            const sortOpts =
+                              s.kod === "ilce"
+                                ? { asc: () => setHucreSirala("ilce_asc"), ascLabel: "A → Z" }
+                                : s.kod === "trafo_adi"
+                                ? { asc: () => setHucreSirala("trafo_asc"), ascLabel: "A → Z" }
+                                : s.kod === "hucre_tipi"
+                                ? { asc: () => setHucreSirala("tip_asc"), ascLabel: "A → Z" }
+                                : s.kod === "durum"
+                                ? { asc: () => setHucreSirala("durum_asc"), ascLabel: "A → Z" }
+                                : undefined;
+                            return (
+                              <th key={s.kod} className="px-4 py-3 whitespace-nowrap">
+                                <span className="inline-flex items-center">
+                                  <span>{s.ad}</span>
+                                  {renderFiltreButon(s.kod, s.ad, rawVals, sortOpts)}
+                                </span>
+                              </th>
+                            );
+                          })}
+                        {modulAlanlari("hucreler").map((a) => (
+                          <th key={a.alan_kodu} className="px-4 py-3 whitespace-nowrap">
+                            <span className="inline-flex items-center">
+                              <span>{a.alan_adi}</span>
+                              {renderFiltreButon(`ek:${a.alan_kodu}`, a.alan_adi, hucreler.map((r) => r.ek_alanlar?.[a.alan_kodu]))}
+                            </span>
+                          </th>
+                        ))}
+                        <th className="px-4 py-3 text-right sticky right-0 z-10 bg-slate-800 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.25)]">İşlem</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 [&_tr]:divide-x [&_tr]:divide-slate-200/60">
+                      {filtreliHucreler.map((r, rowIdx) => {
+                        const sel = seciliIds.includes(r.id);
+                        const isOdd = rowIdx % 2 === 1;
+                        return (
+                        <tr key={r.id} className={`transition-colors divide-x divide-slate-200/70 ${sel ? "bg-amber-50/80 hover:bg-amber-100/70" : "odd:bg-white even:bg-slate-50/75 hover:bg-amber-50/45"}`}>
+                          {duzenlemeYetkili && (
+                            <td className="px-3 py-2.5">
+                              <input
+                                type="checkbox"
+                                checked={sel}
+                                onChange={() => toggleSecili(r.id)}
+                                className="rounded border-slate-300"
+                              />
+                            </td>
+                          )}
+                          {siraliSabitSutunlar("hucreler")
+                            .filter((s) => sutunGorunurMu("hucreler", s.kod))
+                            .map((s, sIdx) => {
+                              if (s.kod === "sira_no") return <td key={s.kod} className="px-4 py-2.5">{rowIdx + 1}</td>;
+                              if (s.kod === "ilce") return <td key={s.kod} className="px-4 py-2.5 font-medium">{r.ilce}</td>;
+                              if (s.kod === "trafo_id") return <td key={s.kod} className="px-4 py-2.5 font-semibold">{r.trafo_id}</td>;
+                              if (s.kod === "trafo_adi") return <td key={s.kod} className="px-4 py-2.5">{r.trafo_adi}</td>;
+                              if (s.kod === "hucre_tipi")
+                                return (
+                                  <td key={s.kod} className="px-4 py-2.5 whitespace-nowrap">
+                                    <span className="inline-flex items-center text-xs font-medium text-slate-700 bg-slate-100 border border-slate-200 rounded-full px-2.5 py-0.5">
+                                      {r.hucre_tipi}
+                                    </span>
+                                  </td>
+                                );
+                              return (
+                                <td key={s.kod} className="px-4 py-2.5 whitespace-nowrap">
+                                  <span className={`inline-flex items-center text-xs font-semibold border rounded-full px-2.5 py-0.5 ${durumRenkSinifi(r.durum)}`}>
+                                    {r.durum}
+                                  </span>
+                                </td>
+                              );
+                            })}
+                          {modulAlanlari("hucreler").map((a) => (
+                            <td key={a.alan_kodu} className="px-4 py-2.5">
+                              <span className="text-xs text-slate-700 font-medium">{r.ek_alanlar?.[a.alan_kodu] || "-"}</span>
+                            </td>
+                          ))}
+                          <td className="px-4 py-2.5 text-right whitespace-nowrap sticky right-0 bg-inherit shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.08)]">
+                            <button
+                              onClick={(e) =>
+                                islemMenuAc(
+                                  e,
+                                  `huc-${r.id}`,
+                                  "hucreler",
+                                  r.id,
+                                  r as unknown as Record<string, unknown>,
+                                  "/api/hucreler", r.trafo_adi
+                                )
+                              }
+                              className={`inline-flex items-center justify-center w-8 h-8 rounded-lg border transition ${
+                                acikIslemMenu?.key === `huc-${r.id}`
+                                  ? "bg-slate-900 text-white border-slate-900"
+                                  : "text-slate-500 hover:text-slate-900 hover:bg-slate-100 border-transparent hover:border-slate-200"
+                              }`}
+                              title="İşlemler"
+                            >
+                              <MoreVertical className="w-4 h-4" />
+                            </button>
+                          </td>
+                        </tr>
+                        );
+                      })}
+                      {filtreliHucreler.length === 0 && (
+                        <tr>
+                          <td colSpan={7 + modulAlanlari("hucreler").length} className="px-4 py-8 text-center text-slate-400">
+                            Henüz arızalı hücre kaydı yok.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {aktifGorunum === "goruntulu_teyit" && (() => {
+            const aktifHafta =
+              goruntuluTeyitler.find((h) => h.week_id === seciliGtHafta) || goruntuluTeyitler[0] || null;
+            const pl = aktifHafta?.payload || {};
+            const totals = pl.totals || { ok: 0, nok: 0, total: 0, suitable: 0, unsuitable: 0 };
+            const eslesmeOran = totals.total > 0 ? Math.round((totals.ok / totals.total) * 10000) / 100 : 0;
+            const uygunlukOran = totals.total > 0 ? Math.round((totals.suitable / totals.total) * 10000) / 100 : 0;
+            const hedefE = Number(aktifHafta?.hedef_eslesme ?? 90);
+            const hedefU = Number(aktifHafta?.hedef_uygunluk ?? 90);
+
+            const ilceKisiti = kullanici.sorumlu_ilce_ad
+              ? kullanici.sorumlu_ilce_ad.toLocaleUpperCase("tr-TR")
+              : null;
+
+            const rawBusinesses = (pl.businesses || []).filter(
+              (b) => !ilceKisiti || b.name.trim().toLocaleUpperCase("tr-TR") === ilceKisiti
+            );
+            const businesses = [...rawBusinesses].sort((a, b) => {
+              const totA = a.ok + a.nok;
+              const totB = b.ok + b.nok;
+              const esA = totA > 0 ? a.ok / totA : 0;
+              const esB = totB > 0 ? b.ok / totB : 0;
+              const uyA = totA > 0 ? a.suitable / totA : 0;
+              const uyB = totB > 0 ? b.suitable / totB : 0;
+              const dir = gtIlceSirala.yon === "asc" ? 1 : -1;
+              switch (gtIlceSirala.alan) {
+                case "name":
+                  return dir * a.name.localeCompare(b.name, "tr-TR");
+                case "total":
+                  return dir * (totA - totB);
+                case "ok":
+                  return dir * (a.ok - b.ok);
+                case "nok":
+                  return dir * (a.nok - b.nok);
+                case "eslesme":
+                  return dir * (esA - esB);
+                case "suitable":
+                  return dir * (a.suitable - b.suitable);
+                case "unsuitable":
+                  return dir * (a.unsuitable - b.unsuitable);
+                case "uygunluk":
+                default:
+                  return dir * (uyA - uyB);
+              }
+            });
+            const q = arama.trim().toLocaleLowerCase("tr-TR");
+            const rawPeople = (pl.people || []).filter((pRow) => {
+              if (ilceKisiti && pRow.business.trim().toLocaleUpperCase("tr-TR") !== ilceKisiti) return false;
+              if (!q) return true;
+              return (
+                pRow.name.toLocaleLowerCase("tr-TR").includes(q) ||
+                pRow.business.toLocaleLowerCase("tr-TR").includes(q)
+              );
+            });
+            const people = [...rawPeople].sort((a, b) => {
+              const dir = gtPersonelSirala.yon === "asc" ? 1 : -1;
+              switch (gtPersonelSirala.alan) {
+                case "name":
+                  return dir * a.name.localeCompare(b.name, "tr-TR");
+                case "business":
+                  return dir * a.business.localeCompare(b.business, "tr-TR");
+                case "ok":
+                  return dir * (a.ok - b.ok);
+                case "nok":
+                  return dir * (a.nok - b.nok);
+                case "suitable":
+                  return dir * (a.suitable - b.suitable);
+                case "unsuitable":
+                  return dir * (a.unsuitable - b.unsuitable);
+                default:
+                  return 0;
+              }
+            });
+            const toggleIlceSort = (alan: typeof gtIlceSirala.alan) => {
+              setGtIlceSirala((prev) =>
+                prev.alan === alan
+                  ? { alan, yon: prev.yon === "desc" ? "asc" : "desc" }
+                  : { alan, yon: alan === "name" ? "asc" : "desc" }
+              );
+            };
+            const togglePersonelSort = (alan: typeof gtPersonelSirala.alan) => {
+              setGtPersonelSirala((prev) =>
+                prev.alan === alan
+                  ? { alan, yon: prev.yon === "desc" ? "asc" : "desc" }
+                  : { alan, yon: alan === "name" || alan === "business" ? "asc" : "desc" }
+              );
+            };
+            const detaylar = [
+              ...(pl.badDetails || []).map((d) => ({ ...d, tip: "UYGUNSUZ" })),
+              ...(pl.nokDetails || []).map((d) => ({ ...d, tip: "EŞLEŞMEDİ" })),
+            ].filter((d) => {
+              if (ilceKisiti && d.business.trim().toLocaleUpperCase("tr-TR") !== ilceKisiti) return false;
+              if (!q) return true;
+              return (
+                d.person.toLocaleLowerCase("tr-TR").includes(q) ||
+                d.business.toLocaleLowerCase("tr-TR").includes(q) ||
+                d.workOrder.toLocaleLowerCase("tr-TR").includes(q)
+              );
+            });
+
+            return (
+              <div className="space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-xl font-bold text-slate-900">Görüntülü Teyit Haftalık Raporları</h2>
+                    <p className="text-sm text-slate-500">
+                      Supabase Görüntülü Teyit uygulamasından senkronize edilen haftalık performans verileri
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {goruntuluTeyitler.length > 0 && (
+                      <select
+                        value={aktifHafta?.week_id || ""}
+                        onChange={(e) => setSeciliGtHafta(e.target.value)}
+                        className="px-3 py-2 text-xs font-semibold bg-white border border-slate-300 rounded-xl"
+                      >
+                        {goruntuluTeyitler.map((h) => (
+                          <option key={h.week_id} value={h.week_id}>
+                            {h.etiket}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    {aktifHafta && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const haftaEtiket = (aktifHafta.week_id || "Rapor").replace(/\s+/g, "_");
+                          if (gtAltSekme === "ilce") {
+                            const headers = ["İlçe / Birim", "Toplam", "OK", "NOK", "Eşleşme %", "Uygun", "Uygunsuz", "Uygunluk %"];
+                            const rows = businesses.map((b) => {
+                              const tot = b.ok + b.nok;
+                              const eOran = tot > 0 ? Math.round((b.ok / tot) * 10000) / 100 : 0;
+                              const uOran = tot > 0 ? Math.round((b.suitable / tot) * 10000) / 100 : 0;
+                              return [
+                                b.name,
+                                tot,
+                                b.ok,
+                                b.nok,
+                                `%${eOran.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+                                b.suitable,
+                                b.unsuitable,
+                                `%${uOran.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+                              ];
+                            });
+                            const tTot = businesses.reduce((s, b) => s + b.ok + b.nok, 0);
+                            const tOk = businesses.reduce((s, b) => s + b.ok, 0);
+                            const tNok = businesses.reduce((s, b) => s + b.nok, 0);
+                            const tS = businesses.reduce((s, b) => s + b.suitable, 0);
+                            const tU = businesses.reduce((s, b) => s + b.unsuitable, 0);
+                            const tE = tTot > 0 ? Math.round((tOk / tTot) * 10000) / 100 : 0;
+                            const tUy = tTot > 0 ? Math.round((tS / tTot) * 10000) / 100 : 0;
+                            exportRowsToXlsx(`Goruntulu_Teyit_Ilce_${haftaEtiket}.xlsx`, headers, rows, {
+                              title: `GÖRÜNTÜLÜ TEYİT — İLÇE / BİRİM ÖZETİ (${aktifHafta.etiket})`,
+                              subtitle: `Tarih Aralığı: ${aktifHafta.tarih_araligi || aktifHafta.week_id} • Hedef Eşleşme: %${hedefE} • Hedef Uygunluk: %${hedefU}`,
+                              theme: "violet",
+                              sheetName: "İlçe Özeti",
+                              summaryRow: [
+                                "GENEL TOPLAM",
+                                tTot,
+                                tOk,
+                                tNok,
+                                `%${tE.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+                                tS,
+                                tU,
+                                `%${tUy.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+                              ],
+                            });
+                          } else if (gtAltSekme === "personel") {
+                            const headers = ["Personel", "İlçe / Birim", "OK", "NOK", "Uygun", "Uygunsuz"];
+                            const rows = people.map((pr) => [pr.name, pr.business, pr.ok, pr.nok, pr.suitable, pr.unsuitable]);
+                            const pOk = people.reduce((s, x) => s + x.ok, 0);
+                            const pNok = people.reduce((s, x) => s + x.nok, 0);
+                            const pS = people.reduce((s, x) => s + x.suitable, 0);
+                            const pU = people.reduce((s, x) => s + x.unsuitable, 0);
+                            exportRowsToXlsx(`Goruntulu_Teyit_Personel_${haftaEtiket}.xlsx`, headers, rows, {
+                              title: `GÖRÜNTÜLÜ TEYİT — PERSONEL PERFORMANSI (${aktifHafta.etiket})`,
+                              subtitle: `Tarih Aralığı: ${aktifHafta.tarih_araligi || aktifHafta.week_id} • Personel Sayısı: ${rows.length}`,
+                              theme: "violet",
+                              sheetName: "Personel",
+                              summaryRow: ["GENEL TOPLAM", `${rows.length} Personel`, pOk, pNok, pS, pU],
+                            });
+                          } else {
+                            const headers = ["Tarih", "Tür", "İlçe / Birim", "Personel", "İş Emri No", "Not"];
+                            const rows = detaylar.map((d) => [d.date, d.tip, d.business, d.person, d.workOrder, d.note || ""]);
+                            exportRowsToXlsx(`Goruntulu_Teyit_Detay_${haftaEtiket}.xlsx`, headers, rows, {
+                              title: `GÖRÜNTÜLÜ TEYİT — UYGUNSUZ & EŞLEŞMEYEN (${aktifHafta.etiket})`,
+                              subtitle: `Tarih Aralığı: ${aktifHafta.tarih_araligi || aktifHafta.week_id} • Toplam Kayıt: ${rows.length}`,
+                              theme: "rose",
+                              sheetName: "Uygunsuz & Eşleşmeyen",
+                            });
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-medium px-3.5 py-2.5 rounded-xl"
+                      >
+                        <Download className="w-4 h-4" /> Excel&apos;e İndir
+                      </button>
+                    )}
+                    <button
+                      onClick={gtSenkronizeEt}
+                      disabled={gtSyncYukleniyor}
+                      className="inline-flex items-center gap-1.5 bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold px-4 py-2.5 rounded-xl disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-4 h-4 ${gtSyncYukleniyor ? "animate-spin" : ""}`} />
+                      {gtSyncYukleniyor ? "Eşitleniyor..." : "Supabase'den Güncelle"}
+                    </button>
+                  </div>
+                </div>
+
+                {gtSyncMesaj && (
+                  <div className="bg-violet-50 border border-violet-200 text-violet-900 px-4 py-3 rounded-xl text-xs font-medium">
+                    {gtSyncMesaj}
+                  </div>
+                )}
+
+                {!aktifHafta ? (
+                  <div className="bg-white border border-dashed border-slate-300 rounded-2xl p-8 text-center space-y-2">
+                    <p className="text-sm font-semibold text-slate-700">Henüz senkronize edilmiş haftalık rapor yok.</p>
+                    <p className="text-xs text-slate-500">
+                      Sağ üstteki &ldquo;Supabase&apos;den Güncelle&rdquo; butonuna basarak tüm haftalık raporları çekebilirsiniz.
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                      <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+                        <p className="text-xs font-semibold text-slate-500 uppercase">Toplam İş Emri</p>
+                        <p className="text-3xl font-bold text-slate-900 mt-2">{totals.total}</p>
+                        <p className="text-xs text-slate-400 mt-1">{aktifHafta.tarih_araligi || aktifHafta.week_id}</p>
+                      </div>
+                      <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+                        <p className="text-xs font-semibold text-slate-500 uppercase">Eşleşen (OK)</p>
+                        <p className="text-3xl font-bold text-slate-900 mt-2">
+                          {totals.ok}{" "}
+                          <span className={`text-sm font-bold ${eslesmeOran >= hedefE ? "text-emerald-600" : "text-rose-600"}`}>
+                            %{eslesmeOran.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </span>
+                        </p>
+                        <p className="text-xs text-slate-400 mt-1">Hedef: %{hedefE} • NOK: {totals.nok}</p>
+                      </div>
+                      <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+                        <p className="text-xs font-semibold text-slate-500 uppercase">Uygun (Suitable)</p>
+                        <p className="text-3xl font-bold text-slate-900 mt-2">
+                          {totals.suitable}{" "}
+                          <span className={`text-sm font-bold ${uygunlukOran >= hedefU ? "text-emerald-600" : "text-amber-600"}`}>
+                            %{uygunlukOran.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </span>
+                        </p>
+                        <p className="text-xs text-slate-400 mt-1">Hedef: %{hedefU}</p>
+                      </div>
+                      <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+                        <p className="text-xs font-semibold text-slate-500 uppercase">Uygunsuz / Eşleşmeyen</p>
+                        <p className="text-3xl font-bold text-rose-600 mt-2">{totals.unsuitable + totals.nok}</p>
+                        <p className="text-xs text-slate-400 mt-1">
+                          Uygunsuz: {totals.unsuitable} • Eşleşmeyen: {totals.nok}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          onClick={() => setGtAltSekme("ilce")}
+                          className={`px-3.5 py-2 rounded-xl text-xs font-semibold ${gtAltSekme === "ilce" ? "bg-slate-900 text-white" : "bg-white border border-slate-200 text-slate-700"}`}
+                        >
+                          İlçe / Birim Özeti ({businesses.length})
+                        </button>
+                        <button
+                          onClick={() => setGtAltSekme("personel")}
+                          className={`px-3.5 py-2 rounded-xl text-xs font-semibold ${gtAltSekme === "personel" ? "bg-slate-900 text-white" : "bg-white border border-slate-200 text-slate-700"}`}
+                        >
+                          Personel Performansı ({people.length})
+                        </button>
+                        <button
+                          onClick={() => setGtAltSekme("detay")}
+                          className={`px-3.5 py-2 rounded-xl text-xs font-semibold ${gtAltSekme === "detay" ? "bg-rose-600 text-white" : "bg-white border border-slate-200 text-slate-700"}`}
+                        >
+                          Uygunsuz &amp; Eşleşmeyen ({detaylar.length})
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {gtAltSekme === "ilce" && (
+                          <select
+                            value={`${gtIlceSirala.alan}_${gtIlceSirala.yon}`}
+                            onChange={(e) => {
+                              const [alan, yon] = e.target.value.split("_") as [typeof gtIlceSirala.alan, "asc" | "desc"];
+                              setGtIlceSirala({ alan, yon });
+                            }}
+                            className="px-3 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded-xl text-slate-700"
+                          >
+                            <option value="uygunluk_desc">Sırala: Uygunluk % (Büyükten Küçüğe)</option>
+                            <option value="eslesme_desc">Sırala: Eşleşme % (Büyükten Küçüğe)</option>
+                            <option value="total_desc">Sırala: Toplam İş Emri (Büyükten Küçüğe)</option>
+                            <option value="ok_desc">Sırala: OK (Büyükten Küçüğe)</option>
+                            <option value="nok_desc">Sırala: NOK (Büyükten Küçüğe)</option>
+                            <option value="name_asc">Sırala: İlçe / Birim (A-Z)</option>
+                          </select>
+                        )}
+                        {gtAltSekme === "personel" && (
+                          <select
+                            value={`${gtPersonelSirala.alan}_${gtPersonelSirala.yon}`}
+                            onChange={(e) => {
+                              const [alan, yon] = e.target.value.split("_") as [typeof gtPersonelSirala.alan, "asc" | "desc"];
+                              setGtPersonelSirala({ alan, yon });
+                            }}
+                            className="px-3 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded-xl text-slate-700"
+                          >
+                            <option value="nok_desc">Sırala: NOK (Büyükten Küçüğe)</option>
+                            <option value="ok_desc">Sırala: OK (Büyükten Küçüğe)</option>
+                            <option value="suitable_desc">Sırala: Uygun (Büyükten Küçüğe)</option>
+                            <option value="unsuitable_desc">Sırala: Uygunsuz (Büyükten Küçüğe)</option>
+                            <option value="name_asc">Sırala: Personel (A-Z)</option>
+                            <option value="business_asc">Sırala: İlçe / Birim (A-Z)</option>
+                          </select>
+                        )}
+                        {gtAltSekme !== "ilce" && (
+                          <div className="relative w-full sm:w-64">
+                            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                            <input
+                              type="text"
+                              value={arama}
+                              onChange={(e) => setArama(e.target.value)}
+                              placeholder="Personel, birim veya iş emri ara..."
+                              className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-xl"
+                            />
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {gtAltSekme === "ilce" && (
+                      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
+                        <table className="w-full min-w-max text-sm text-left whitespace-nowrap">
+                          <thead className="bg-slate-800 text-slate-100 text-[11px] font-bold tracking-wider uppercase select-none border-b-2 border-violet-400 [&_tr]:divide-x [&_tr]:divide-slate-700/80">
+                            <tr>
+                              <th onClick={() => toggleIlceSort("name")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
+                                İlçe / Birim {gtIlceSirala.alan === "name" ? (gtIlceSirala.yon === "asc" ? "↑" : "↓") : ""}
+                              </th>
+                              <th onClick={() => toggleIlceSort("total")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
+                                Toplam {gtIlceSirala.alan === "total" ? (gtIlceSirala.yon === "asc" ? "↑" : "↓") : ""}
+                              </th>
+                              <th onClick={() => toggleIlceSort("ok")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
+                                OK {gtIlceSirala.alan === "ok" ? (gtIlceSirala.yon === "asc" ? "↑" : "↓") : ""}
+                              </th>
+                              <th onClick={() => toggleIlceSort("nok")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
+                                NOK {gtIlceSirala.alan === "nok" ? (gtIlceSirala.yon === "asc" ? "↑" : "↓") : ""}
+                              </th>
+                              <th onClick={() => toggleIlceSort("eslesme")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
+                                Eşleşme % {gtIlceSirala.alan === "eslesme" ? (gtIlceSirala.yon === "asc" ? "↑" : "↓") : ""}
+                              </th>
+                              <th onClick={() => toggleIlceSort("suitable")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
+                                Uygun {gtIlceSirala.alan === "suitable" ? (gtIlceSirala.yon === "asc" ? "↑" : "↓") : ""}
+                              </th>
+                              <th onClick={() => toggleIlceSort("unsuitable")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
+                                Uygunsuz {gtIlceSirala.alan === "unsuitable" ? (gtIlceSirala.yon === "asc" ? "↑" : "↓") : ""}
+                              </th>
+                              <th onClick={() => toggleIlceSort("uygunluk")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
+                                Uygunluk % {gtIlceSirala.alan === "uygunluk" ? (gtIlceSirala.yon === "asc" ? "↑" : "↓") : ""}
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-200 [&_tr]:divide-x [&_tr]:divide-slate-200/60">
+                            {businesses.map((b) => {
+                              const tot = b.ok + b.nok;
+                              const eOran = tot > 0 ? Math.round((b.ok / tot) * 10000) / 100 : 0;
+                              const uOran = tot > 0 ? Math.round((b.suitable / tot) * 10000) / 100 : 0;
+                              return (
+                                <tr key={b.name} className="hover:bg-slate-50">
+                                  <td className="px-4 py-2.5 font-semibold">{b.name}</td>
+                                  <td className="px-4 py-2.5">{tot}</td>
+                                  <td className="px-4 py-2.5 text-emerald-700 font-medium">{b.ok}</td>
+                                  <td className="px-4 py-2.5 text-rose-600 font-medium">{b.nok}</td>
+                                  <td className="px-4 py-2.5">
+                                    <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${eOran >= hedefE ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800"}`}>
+                                      %{eOran.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    </span>
+                                  </td>
+                                  <td className="px-4 py-2.5 text-emerald-700 font-medium">{b.suitable}</td>
+                                  <td className="px-4 py-2.5 text-amber-700 font-medium">{b.unsuitable}</td>
+                                  <td className="px-4 py-2.5">
+                                    <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${uOran >= hedefU ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>
+                                      %{uOran.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    </span>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+
+                    {gtAltSekme === "personel" && (
+                      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
+                        <table className="w-full min-w-max text-sm text-left whitespace-nowrap">
+                          <thead className="bg-slate-800 text-slate-100 text-[11px] font-bold tracking-wider uppercase select-none border-b-2 border-violet-400 [&_tr]:divide-x [&_tr]:divide-slate-700/80">
+                            <tr>
+                              <th onClick={() => togglePersonelSort("name")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
+                                Personel {gtPersonelSirala.alan === "name" ? (gtPersonelSirala.yon === "asc" ? "↑" : "↓") : ""}
+                              </th>
+                              <th onClick={() => togglePersonelSort("business")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
+                                İlçe / Birim {gtPersonelSirala.alan === "business" ? (gtPersonelSirala.yon === "asc" ? "↑" : "↓") : ""}
+                              </th>
+                              <th onClick={() => togglePersonelSort("ok")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
+                                OK {gtPersonelSirala.alan === "ok" ? (gtPersonelSirala.yon === "asc" ? "↑" : "↓") : ""}
+                              </th>
+                              <th onClick={() => togglePersonelSort("nok")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
+                                NOK {gtPersonelSirala.alan === "nok" ? (gtPersonelSirala.yon === "asc" ? "↑" : "↓") : ""}
+                              </th>
+                              <th onClick={() => togglePersonelSort("suitable")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
+                                Uygun {gtPersonelSirala.alan === "suitable" ? (gtPersonelSirala.yon === "asc" ? "↑" : "↓") : ""}
+                              </th>
+                              <th onClick={() => togglePersonelSort("unsuitable")} className="px-4 py-3 cursor-pointer hover:text-amber-300">
+                                Uygunsuz {gtPersonelSirala.alan === "unsuitable" ? (gtPersonelSirala.yon === "asc" ? "↑" : "↓") : ""}
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-200 [&_tr]:divide-x [&_tr]:divide-slate-200/60">
+                            {people.map((pr, idx) => (
+                              <tr key={`${pr.name}-${idx}`} className="hover:bg-slate-50">
+                                <td className="px-4 py-2.5 font-semibold">{pr.name}</td>
+                                <td className="px-4 py-2.5 font-medium text-slate-600">{pr.business}</td>
+                                <td className="px-4 py-2.5 text-emerald-700 font-medium">{pr.ok}</td>
+                                <td className="px-4 py-2.5 text-rose-600 font-medium">{pr.nok}</td>
+                                <td className="px-4 py-2.5 text-emerald-700 font-medium">{pr.suitable}</td>
+                                <td className="px-4 py-2.5 text-amber-700 font-medium">{pr.unsuitable}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+
+                    {gtAltSekme === "detay" && (
+                      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
+                        <table className="w-full min-w-max text-sm text-left whitespace-nowrap">
+                          <thead className="bg-slate-800 text-slate-100 text-[11px] font-bold tracking-wider uppercase border-b-2 border-slate-500 [&_tr]:divide-x [&_tr]:divide-slate-700/80">
+                            <tr>
+                              <th className="px-4 py-3">Tarih</th>
+                              <th className="px-4 py-3">Tür</th>
+                              <th className="px-4 py-3">İlçe / Birim</th>
+                              <th className="px-4 py-3">Personel</th>
+                              <th className="px-4 py-3">İş Emri No</th>
+                              <th className="px-4 py-3">Not</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-200 [&_tr]:divide-x [&_tr]:divide-slate-200/60">
+                            {detaylar.map((d, idx) => (
+                              <tr key={`${d.workOrder}-${idx}`} className="hover:bg-slate-50">
+                                <td className="px-4 py-2.5 whitespace-nowrap text-slate-600">{d.date}</td>
+                                <td className="px-4 py-2.5">
+                                  <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${d.tip === "UYGUNSUZ" ? "bg-amber-100 text-amber-800" : "bg-rose-100 text-rose-800"}`}>
+                                    {d.tip}
+                                  </span>
+                                </td>
+                                <td className="px-4 py-2.5 font-medium">{d.business}</td>
+                                <td className="px-4 py-2.5 font-semibold">{d.person}</td>
+                                <td className="px-4 py-2.5 font-mono text-xs">{d.workOrder}</td>
+                                <td className="px-4 py-2.5 text-xs text-slate-600">{d.note || "-"}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            );
+          })()}
+
+          {/* ÖZEL / DİNAMİK MODÜL DASHBOARD */}
+          {ozelModulObj && (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-xl font-bold text-slate-900">{ozelModulObj.ad}</h2>
+                  <p className="text-sm text-slate-500">{ozelModulObj.aciklama || "Özel operasyon modülü"}</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {modulAlanlari(ozelModulObj.modul_kodu).length > 0 && (
+                    <button onClick={() => excelDisaAktar(ozelModulObj.modul_kodu)} className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-medium px-3.5 py-2.5 rounded-xl">
+                      <Download className="w-4 h-4" /> Excel&apos;e İndir
+                    </button>
+                  )}
+                  {duzenlemeYetkili && (
+                    <>
+                      <button
+                        onClick={() => evrenselExcelAc(ozelModulObj.modul_kodu, ozelModulObj.ad, false)}
+                        className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium px-4 py-2.5 rounded-xl"
+                      >
+                        <FileSpreadsheet className="w-4 h-4" /> Excel Yükle (.xlsx / .csv)
+                      </button>
+                      <button onClick={() => modalAc(ozelModulObj.modul_kodu)} className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium px-4 py-2.5 rounded-xl">
+                        <Plus className="w-4 h-4" /> Yeni Kayıt Ekle
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+              {modulAlanlari(ozelModulObj.modul_kodu).length === 0 ? (
+                <div className="bg-white border border-dashed border-slate-300 rounded-xl p-8 text-center text-sm text-slate-500">
+                  Bu modülde henüz sütun tanımlanmadı.{" "}
+                  {kullanici.rol === "admin"
+                    ? "Yönetim Paneli → Modül & Sütun Tasarımcısı üzerinden soldan başlayarak kendi sütunlarınızı ekleyebilirsiniz."
+                    : "Yönetici tarafından sütun tanımlandığında burada görüntülenecektir."}
+                </div>
+              ) : (
+                <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+                  <div className="p-4 bg-slate-50/70 border-b border-slate-200 flex flex-wrap gap-3">
+                    <div className="relative flex-1 min-w-[220px]">
+                      <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                      <input
+                        type="text"
+                        value={arama}
+                        onChange={(e) => setArama(e.target.value)}
+                        placeholder={`${ozelModulObj.ad} içinde ara...`}
+                        className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+                      />
+                    </div>
+                    {renderAktifFiltreRozetleri((k) => {
+                      if (k.startsWith("dyn:")) return modulAlanlari(ozelModulObj.modul_kodu).find((a) => a.alan_kodu === k.slice(4))?.alan_adi || k.slice(4);
+                      return k;
+                    })}
+                    <div className="ml-auto flex items-center gap-2 whitespace-nowrap self-center">
+                      <span className="text-xs font-medium text-slate-500">
+                        {filtreliDinamik.length} kayıt
+                      </span>
+                    </div>
+                  </div>
+                  {duzenlemeYetkili && seciliIds.length > 0 && (() => {
+                    const selectAlanlar = modulAlanlari(ozelModulObj.modul_kodu).filter(
+                      (a) => (a.alan_tipi === "select" || isIlceAlani(a)) && (isIlceAlani(a) || a.secenekler.length > 0)
+                    );
+                    const aktifAlan = selectAlanlar.find((a) => a.alan_kodu === topluAlanKod) || selectAlanlar[0] || null;
+                    const alanSecenekler = aktifAlan
+                      ? isIlceAlani(aktifAlan) && aktifAlan.secenekler.length === 0
+                        ? ilceler.map((i) => i.ad)
+                        : aktifAlan.secenekler
+                      : [];
+                    return (
+                      <div className="px-4 py-2.5 bg-amber-50 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex items-center gap-2">
+                      <span className="font-semibold text-amber-900">{seciliIds.length} kayıt seçildi</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSeciliIds([]);
+                          setTopluDurum("");
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 font-medium rounded-lg transition"
+                        title="Tüm seçimleri temizle"
+                      >
+                        <X className="w-3.5 h-3.5" /> Seçimi İptal Et
+                      </button>
+                    </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {aktifAlan && (
+                            <>
+                              {selectAlanlar.length > 1 && (
+                                <select
+                                  value={aktifAlan.alan_kodu}
+                                  onChange={(e) => {
+                                    setTopluAlanKod(e.target.value);
+                                    setTopluDurum("");
+                                  }}
+                                  className="px-2.5 py-1.5 bg-white border border-amber-300 rounded-lg text-xs"
+                                >
+                                  {selectAlanlar.map((a) => (
+                                    <option key={a.alan_kodu} value={a.alan_kodu}>{a.alan_adi}</option>
+                                  ))}
+                                </select>
+                              )}
+                              <select
+                                value={topluDurum}
+                                onChange={(e) => setTopluDurum(e.target.value)}
+                                className="px-2.5 py-1.5 bg-white border border-amber-300 rounded-lg text-xs"
+                              >
+                                <option value="">{aktifAlan.alan_adi} Seç...</option>
+                                {alanSecenekler.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
+                              </select>
+                              <button
+                                type="button"
+                                disabled={!topluDurum || topluIslemYukleniyor}
+                                onClick={() => topluGuncelle("/api/dinamik/kayitlar", { veriler: { [aktifAlan.alan_kodu]: topluDurum } })}
+                                className="px-3 py-1.5 bg-slate-900 text-white font-semibold rounded-lg disabled:opacity-50"
+                              >
+                                Toplu Uygula
+                              </button>
+                            </>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => excelDisaAktar(ozelModulObj.modul_kodu, true)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg transition"
+                          >
+                            <Download className="w-3.5 h-3.5" /> Seçilenleri Excel&apos;e İndir
+                          </button>
+                          <button
+                            type="button"
+                            disabled={topluIslemYukleniyor}
+                            onClick={() => topluSil("/api/dinamik/kayitlar")}
+                            className="px-3 py-1.5 bg-rose-600 text-white font-semibold rounded-lg disabled:opacity-50"
+                          >
+                            Seçilenleri Sil
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()}
+                  <div className="overflow-x-auto">
+                  <table className="w-full min-w-max text-sm text-left whitespace-nowrap">
+                    <thead className="bg-slate-800 text-slate-100 text-[11px] font-bold tracking-wider uppercase select-none border-b-2 border-emerald-400 [&_tr]:divide-x [&_tr]:divide-slate-700/80">
+                      <tr>
+                        {duzenlemeYetkili && (
+                          <th className="px-3 py-3 w-8">
+                            <input
+                              type="checkbox"
+                              checked={filtreliDinamik.length > 0 && filtreliDinamik.every((r) => seciliIds.includes(r.id))}
+                              onChange={() => toggleTumunuSec(filtreliDinamik.map((r) => r.id))}
+                              className="rounded border-slate-300"
+                            />
+                          </th>
+                        )}
+                        {modulAlanlari(ozelModulObj.modul_kodu).map((a, aIdx) => (
+                          <th key={a.alan_kodu} className="px-4 py-3 whitespace-nowrap">
+                            <span className="inline-flex items-center">
+                              <span>
+                                {a.alan_adi}{" "}
+                                {dinamikSirala.alan === a.alan_kodu ? (dinamikSirala.yon === "asc" ? "↑" : "↓") : ""}
+                              </span>
+                              {renderFiltreButon(
+                                `dyn:${a.alan_kodu}`,
+                                a.alan_adi,
+                                dinamikKayitlar.map((r) => r.veriler?.[a.alan_kodu]),
+                                {
+                                  asc: () => setDinamikSirala({ alan: a.alan_kodu, yon: "asc" }),
+                                  desc: () => setDinamikSirala({ alan: a.alan_kodu, yon: "desc" }),
+                                  ascLabel: a.alan_tipi === "date" ? "En Eski" : a.alan_tipi === "number" || isSiraAlani(a) ? "Artan" : "A → Z",
+                                  descLabel: a.alan_tipi === "date" ? "En Yeni" : a.alan_tipi === "number" || isSiraAlani(a) ? "Azalan" : "Z → A",
+                                }
+                              )}
+                            </span>
+                          </th>
+                        ))}
+                        <th className="px-4 py-3 text-right sticky right-0 z-10 bg-slate-800 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.25)]">İşlem</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 [&_tr]:divide-x [&_tr]:divide-slate-200/60">
+                      {filtreliDinamik.map((r, rowIdx) => {
+                        const sel = seciliIds.includes(r.id);
+                        const isOdd = rowIdx % 2 === 1;
+                        return (
+                        <tr key={r.id} className={`transition-colors divide-x divide-slate-200/70 ${sel ? "bg-amber-50/80 hover:bg-amber-100/70" : "odd:bg-white even:bg-slate-50/75 hover:bg-amber-50/45"}`}>
+                          {duzenlemeYetkili && (
+                            <td className="px-3 py-2.5">
+                              <input
+                                type="checkbox"
+                                checked={sel}
+                                onChange={() => toggleSecili(r.id)}
+                                className="rounded border-slate-300"
+                              />
+                            </td>
+                          )}
+                          {modulAlanlari(ozelModulObj.modul_kodu).map((a, aIdx) => (
+                            <td key={a.alan_kodu} className="px-4 py-2.5">
+                              <span className="text-xs text-slate-700 font-medium">{r.veriler?.[a.alan_kodu] || "-"}</span>
+                            </td>
+                          ))}
+                          <td className="px-4 py-2.5 text-right whitespace-nowrap sticky right-0 bg-inherit shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.08)]">
+                            <button
+                              onClick={(e) =>
+                                islemMenuAc(
+                                  e,
+                                  `dyn-${r.id}`,
+                                  ozelModulObj.modul_kodu,
+                                  r.id,
+                                  r as unknown as Record<string, unknown>,
+                                  "/api/dinamik/kayitlar"
+                                )
+                              }
+                              className={`inline-flex items-center justify-center w-8 h-8 rounded-lg border transition ${
+                                acikIslemMenu?.key === `dyn-${r.id}`
+                                  ? "bg-slate-900 text-white border-slate-900"
+                                  : "text-slate-500 hover:text-slate-900 hover:bg-slate-100 border-transparent hover:border-slate-200"
+                              }`}
+                              title="İşlemler"
+                            >
+                              <MoreVertical className="w-4 h-4" />
+                            </button>
+                          </td>
+                        </tr>
+                        );
+                      })}
+                      {filtreliDinamik.length === 0 && (
+                        <tr>
+                          <td colSpan={1 + modulAlanlari(ozelModulObj.modul_kodu).length} className="px-4 py-8 text-center text-slate-400">
+                            Bu modülde henüz kayıt yok.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* YÖNETİM PANELİ (SADECE ADMİN) */}
+          {aktifGorunum === "admin" && kullanici.rol === "admin" && (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-xl font-bold text-slate-900">Yönetim Paneli</h2>
+                  <p className="text-sm text-slate-500">Kullanıcıları, açılır listeleri ve yeni modül / sütunları kod yazmadan yönetin</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button onClick={() => setAdminAltSekme("kullanicilar")} className={`px-3.5 py-2 rounded-xl text-xs font-semibold ${adminAltSekme === "kullanicilar" ? "bg-slate-900 text-white" : "bg-white border border-slate-200"}`}>
+                    Kullanıcılar ({adminUsers.length})
+                  </button>
+                  <button onClick={() => setAdminAltSekme("listeler")} className={`px-3.5 py-2 rounded-xl text-xs font-semibold ${adminAltSekme === "listeler" ? "bg-slate-900 text-white" : "bg-white border border-slate-200"}`}>
+                    Sabit Listeler
+                  </button>
+                  <button onClick={() => setAdminAltSekme("tasarimci")} className={`px-3.5 py-2 rounded-xl text-xs font-semibold ${adminAltSekme === "tasarimci" ? "bg-amber-500 text-slate-950" : "bg-white border border-slate-200"}`}>
+                    Modül & Sütun Tasarımcısı
+                  </button>
+                  <button onClick={() => setAdminAltSekme("loglar")} className={`px-3.5 py-2 rounded-xl text-xs font-semibold ${adminAltSekme === "loglar" ? "bg-slate-900 text-white" : "bg-white border border-slate-200"}`}>
+                    İşlem Geçmişi
+                  </button>
+                  <button onClick={() => setAdminAltSekme("cop")} className={`px-3.5 py-2 rounded-xl text-xs font-semibold ${adminAltSekme === "cop" ? "bg-rose-600 text-white" : "bg-white border border-slate-200 text-rose-700"}`}>
+                    Çöp Kutusu
+                  </button>
+                  {adminAltSekme === "kullanicilar" && (
+                    <button onClick={() => modalAc("admin")} className="inline-flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold px-4 py-2 rounded-xl">
+                      <UserPlus className="w-4 h-4" /> Yeni Kullanıcı
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {adminAltSekme === "loglar" && <IslemGecmisiTab />}
+              {adminAltSekme === "cop" && <CopKutusuTab onRestored={() => verileriYukle(kullanici)} />}
+
+              {adminAltSekme === "tasarimci" && (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  {/* Yeni Modül Oluştur */}
+                  <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
+                    <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                      <FolderPlus className="w-4 h-4 text-amber-600" /> Yeni Modül (Sekme) Oluştur
+                    </h3>
+                    <form onSubmit={modulOlustur} className="space-y-3 text-sm">
+                      <input required value={yeniModulAd} onChange={(e) => setYeniModulAd(e.target.value)} placeholder="Modül Adı (örn: TRAFO BAKIMLARI)" className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                      <input value={yeniModulAciklama} onChange={(e) => setYeniModulAciklama(e.target.value)} placeholder="Kısa açıklama (isteğe bağlı)" className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                      <button type="submit" className="w-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold py-2.5 rounded-lg">
+                        Modülü Oluştur
+                      </button>
+                    </form>
+                    <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl">
+                      {dinamikModuller.map((m) => (
+                        <div key={m.modul_kodu} className="flex items-center justify-between px-3.5 py-2.5 text-sm">
+                          <span className="font-medium">{m.ad}</span>
+                          <button onClick={() => yapiSil("modul", m.modul_kodu)} className="text-xs text-rose-600 hover:underline">Sil</button>
+                        </div>
+                      ))}
+                      {dinamikModuller.length === 0 && <p className="p-4 text-xs text-slate-400 text-center">Henüz özel modül oluşturulmadı.</p>}
+                    </div>
+                  </div>
+
+                  {/* Modüle Yeni Sütun / Combobox Ekle */}
+                  <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
+                    <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                      <Layers className="w-4 h-4 text-blue-600" /> Modüle Sütun / Combobox Ekle
+                    </h3>
+                    <form onSubmit={alanOlustur} className="space-y-3 text-sm">
+                      <select value={tasarimModul} onChange={(e) => setTasarimModul(e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2">
+                        {SABIT_MODULLER.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+                        {dinamikModuller.map((m) => <option key={m.modul_kodu} value={m.modul_kodu}>{m.ad}</option>)}
+                      </select>
+                      <input required value={yeniAlanAd} onChange={(e) => setYeniAlanAd(e.target.value)} placeholder="Sütun Adı (örn: ARIZA NEDENİ, SORUMLU EKİP)" className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                      <select value={yeniAlanTip} onChange={(e) => setYeniAlanTip(e.target.value as "text" | "number" | "date" | "select")} className="w-full border border-slate-300 rounded-lg px-3 py-2">
+                        <option value="select">Açılır Liste (Combobox)</option>
+                        <option value="text">Metin</option>
+                        <option value="number">Sayı</option>
+                        <option value="date">Tarih</option>
+                      </select>
+                      {yeniAlanTip === "select" && (
+                        <input
+                          required
+                          value={yeniAlanSecenekler}
+                          onChange={(e) => setYeniAlanSecenekler(e.target.value)}
+                          placeholder="Seçenekler (virgülle ayırın: Örn: KESİCİ, AYIRICI, SİGORTA)"
+                          className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                        />
+                      )}
+                      <div className="flex gap-2">
+                        <button type="submit" className="flex-1 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold py-2.5 rounded-lg">
+                          {duzenlenenAlanId ? "Değişiklikleri Kaydet" : "Sütunu Ekle"}
+                        </button>
+                        {duzenlenenAlanId && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDuzenlenenAlanId(null);
+                              setYeniAlanAd("");
+                              setYeniAlanSecenekler("");
+                              setYeniAlanTip("select");
+                            }}
+                            className="px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold py-2.5 rounded-lg"
+                          >
+                            İptal
+                          </button>
+                        )}
+                      </div>
+                    </form>
+                    {["crm", "aydinlatma", "hucreler"].includes(tasarimModul) && (() => {
+                      const liste = siraliSabitSutunlar(tasarimModul).filter((s) => sutunGorunurMu(tasarimModul, s.kod));
+                      if (liste.length === 0) return null;
+                      return (
+                        <div className="bg-slate-50 border border-slate-200 rounded-xl overflow-hidden">
+                          <div className="px-3.5 py-2 border-b border-slate-200 flex items-center justify-between">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                              Mevcut Sabit Sütunlar
+                            </span>
+                            <span className="text-[10px] text-slate-400">
+                              Sürükle-bırak ile sırala • İstemediğini sil
+                            </span>
+                          </div>
+                          <div className="divide-y divide-slate-200/70">
+                            {liste.map((s) => (
+                              <div
+                                key={s.kod}
+                                draggable
+                                onDragStart={() => setSuruklenenSabit(s.kod)}
+                                onDragOver={(e) => {
+                                  e.preventDefault();
+                                  if (suruklenenSabit && suruklenenSabit !== s.kod) setHedefSabit(s.kod);
+                                }}
+                                onDragLeave={() => {
+                                  if (hedefSabit === s.kod) setHedefSabit(null);
+                                }}
+                                onDrop={async (e) => {
+                                  e.preventDefault();
+                                  const kaynak = suruklenenSabit;
+                                  setSuruklenenSabit(null);
+                                  setHedefSabit(null);
+                                  if (kaynak && kaynak !== s.kod) {
+                                    await sabitSutunBirak(tasarimModul, kaynak, s.kod);
+                                  }
+                                }}
+                                onDragEnd={() => {
+                                  setSuruklenenSabit(null);
+                                  setHedefSabit(null);
+                                }}
+                                className={`flex items-center justify-between px-3.5 py-2 text-xs gap-2 transition select-none ${
+                                  suruklenenSabit === s.kod
+                                    ? "opacity-40 bg-amber-50"
+                                    : hedefSabit === s.kod
+                                      ? "bg-amber-50 border-t-2 border-amber-500"
+                                      : "hover:bg-white"
+                                }`}
+                              >
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <GripVertical className="w-4 h-4 text-slate-400 cursor-grab active:cursor-grabbing shrink-0" />
+                                  <span className="font-semibold text-slate-700 truncate">{s.ad}</span>
+                                  <span className="text-[11px] text-slate-400 shrink-0">({s.tip})</span>
+                                </div>
+                                <div className="flex items-center gap-3 shrink-0">
+                                  {s.kategori && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setSeciliKategori(s.kategori!);
+                                        setAdminAltSekme("listeler");
+                                      }}
+                                      className="text-[11px] font-semibold text-amber-700 hover:text-amber-900 hover:underline"
+                                    >
+                                      Seçenekler →
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => sabitSutunToggle(tasarimModul, s.kod)}
+                                    className="text-[11px] font-semibold text-rose-600 hover:underline"
+                                  >
+                                    Sil
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })()}
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between px-1">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                          Sonradan Eklenen Özel Sütunlar
+                        </p>
+                        <span className="text-[10px] text-slate-400">
+                          Sürükle-bırak ile sırala
+                        </span>
+                      </div>
+                      <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl max-h-72 overflow-y-auto">
+                        {modulAlanlari(tasarimModul).map((a) => (
+                          <div
+                            key={a.id}
+                            draggable
+                            onDragStart={() => setSuruklenenOzel(a.id)}
+                            onDragOver={(e) => {
+                              e.preventDefault();
+                              if (suruklenenOzel !== null && suruklenenOzel !== a.id) setHedefOzel(a.id);
+                            }}
+                            onDragLeave={() => {
+                              if (hedefOzel === a.id) setHedefOzel(null);
+                            }}
+                            onDrop={async (e) => {
+                              e.preventDefault();
+                              const kaynak = suruklenenOzel;
+                              setSuruklenenOzel(null);
+                              setHedefOzel(null);
+                              if (kaynak !== null && kaynak !== a.id) {
+                                await ozelSutunBirak(tasarimModul, kaynak, a.id);
+                              }
+                            }}
+                            onDragEnd={() => {
+                              setSuruklenenOzel(null);
+                              setHedefOzel(null);
+                            }}
+                            className={`flex items-center justify-between px-3.5 py-2.5 text-xs gap-2 transition select-none ${
+                              suruklenenOzel === a.id
+                                ? "opacity-40 bg-amber-50"
+                                : hedefOzel === a.id
+                                  ? "bg-amber-50 border-t-2 border-amber-500"
+                                  : "hover:bg-slate-50"
+                            }`}
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <GripVertical className="w-4 h-4 text-slate-400 cursor-grab active:cursor-grabbing shrink-0" />
+                              <div className="min-w-0">
+                                <span className="font-bold text-slate-800">{a.alan_adi}</span>{" "}
+                                <span className="text-slate-400">({a.alan_tipi})</span>
+                                {a.secenekler?.length > 0 && <p className="text-slate-500 mt-0.5 truncate">{a.secenekler.join(", ")}</p>}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-3 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDuzenlenenAlanId(a.id);
+                                  setYeniAlanAd(a.alan_adi);
+                                  setYeniAlanTip((a.alan_tipi as "text" | "number" | "date" | "select") || "text");
+                                  setYeniAlanSecenekler((a.secenekler || []).join(", "));
+                                }}
+                                className="text-amber-700 hover:underline font-semibold"
+                              >
+                                Düzenle
+                              </button>
+                              <button type="button" onClick={() => yapiSil("alan", a.id)} className="text-rose-600 hover:underline">Sil</button>
+                            </div>
+                          </div>
+                        ))}
+                        {modulAlanlari(tasarimModul).length === 0 && <p className="p-4 text-xs text-slate-400 text-center">Bu modüle henüz özel sütun eklenmedi. Yukarıdaki formdan ekleyebilirsiniz.</p>}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {adminAltSekme === "listeler" && (
+                <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
+                  <div className="flex flex-wrap gap-2">
+                    {LISTE_KATEGORILERI.map((k) => (
+                      <button key={k.id} onClick={() => setSeciliKategori(k.id)} className={`px-3 py-1.5 rounded-lg text-xs font-semibold border ${seciliKategori === k.id ? "bg-slate-900 text-white border-slate-900" : "bg-slate-50 text-slate-700 border-slate-200"}`}>
+                        {k.label}
+                      </button>
+                    ))}
+                  </div>
+                  <form onSubmit={secenekEkle} className="flex flex-wrap gap-2">
+                    <input type="text" required value={yeniSecenek} onChange={(e) => setYeniSecenek(e.target.value)} placeholder="Yeni seçenek adı yazın..." className="flex-1 min-w-[240px] border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+                    <button type="submit" className="inline-flex items-center gap-1.5 bg-slate-900 text-white text-xs font-semibold px-4 py-2 rounded-lg">
+                      <Plus className="w-4 h-4" /> Listeye Ekle
+                    </button>
+                  </form>
+                  <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden">
+                    {secenekler.filter((s) => s.kategori === seciliKategori).map((s) => (
+                      <div key={s.id} className="flex items-center justify-between px-4 py-2.5 bg-white">
+                        <span className="text-sm font-medium">{s.deger}</span>
+                        <button onClick={() => secenekSil(s.id)} className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:bg-rose-50 px-2.5 py-1 rounded-lg">
+                          <Trash2 className="w-3.5 h-3.5" /> Sil
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {adminAltSekme === "kullanicilar" && (
+                <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
+                  <table className="w-full min-w-max text-sm text-left whitespace-nowrap">
+                    <thead className="bg-slate-800 text-slate-100 text-[11px] font-bold tracking-wider uppercase border-b-2 border-slate-500 [&_tr]:divide-x [&_tr]:divide-slate-700/80">
+                      <tr>
+                        <th className="px-4 py-3">Ad Soyad</th>
+                        <th className="px-4 py-3">E-posta</th>
+                        <th className="px-4 py-3">Rol</th>
+                        <th className="px-4 py-3">Sorumlu İlçe</th>
+                        <th className="px-4 py-3">Durum</th>
+                        <th className="px-4 py-3 text-right sticky right-0 z-10 bg-slate-800 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.25)]">İşlem</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 [&_tr]:divide-x [&_tr]:divide-slate-200/60">
+                      {adminUsers.map((u) => (
+                        <tr key={u.id} className="hover:bg-slate-50">
+                          <td className="px-4 py-2.5 font-semibold flex items-center gap-2"><Users className="w-4 h-4 text-slate-400" /> {u.ad_soyad}</td>
+                          <td className="px-4 py-2.5 text-slate-600">{u.eposta}</td>
+                          <td className="px-4 py-2.5">
+                            <select value={u.rol} onChange={(e) => guncelle("/api/admin/kullanicilar", { id: u.id, rol: e.target.value, sorumlu_ilce_id: u.sorumlu_ilce_id ?? "" })} className="text-xs font-medium bg-white border border-slate-300 rounded-md px-2 py-1">
+                              <option value="admin">Admin (Tam Yetki + Tasarım)</option>
+                              <option value="operator">Kullanıcı (Ekleme / Düzenleme / Silme)</option>
+                              <option value="izleyici">Standart Kullanıcı (Ekleme / Düzenleme / Silme)</option>
+                            </select>
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <select value={u.sorumlu_ilce_id ?? ""} onChange={(e) => guncelle("/api/admin/kullanicilar", { id: u.id, sorumlu_ilce_id: e.target.value })} className="text-xs font-medium bg-white border border-slate-300 rounded-md px-2 py-1">
+                              <option value="">Tüm İlçeler</option>
+                              {ilceler.map((i) => <option key={i.id} value={i.id}>{i.ad}</option>)}
+                            </select>
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <button onClick={() => guncelle("/api/admin/kullanicilar", { id: u.id, aktif: !u.aktif, sorumlu_ilce_id: u.sorumlu_ilce_id ?? "" })} className={`text-xs font-semibold px-2.5 py-1 rounded-full ${u.aktif ? "bg-emerald-100 text-emerald-800" : "bg-slate-200 text-slate-600"}`}>
+                              {u.aktif ? "Aktif" : "Pasif"}
+                            </button>
+                          </td>
+                          <td className="px-4 py-2.5 text-right">
+                            {u.id !== kullanici.id ? (
+                              <button onClick={() => kullaniciSil(u)} className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:bg-rose-50 px-2.5 py-1 rounded-lg">
+                                <Trash2 className="w-3.5 h-3.5" /> Sil
+                              </button>
+                            ) : <span className="text-[11px] text-slate-400">Siz</span>}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+        </main>
+      </div>
+
+      {modalAcik && (() => {
+        const toplamAlan =
+          aktifGorunum === "admin"
+            ? 5
+            : modulAlanlari(aktifGorunum).length +
+              (aktifGorunum === "crm" ? 6 : aktifGorunum === "aydinlatma" ? 4 : aktifGorunum === "hucreler" ? 4 : 0);
+        const genislikClass =
+          toplamAlan >= 9 ? "max-w-4xl" : toplamAlan >= 4 ? "max-w-2xl" : "max-w-lg";
+        const gridClass =
+          aktifGorunum === "admin"
+            ? "grid grid-cols-1 sm:grid-cols-2 gap-3.5"
+            : toplamAlan >= 9
+              ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5"
+              : toplamAlan >= 2
+                ? "grid grid-cols-1 sm:grid-cols-2 gap-3.5"
+                : "grid grid-cols-1 gap-3.5";
+        const modulAdEtiket =
+          aktifGorunum === "admin"
+            ? "Yönetim Paneli"
+            : aktifGorunum === "crm"
+              ? "CRM Süreçleri"
+              : aktifGorunum === "aydinlatma"
+                ? "Bekleyen Aydınlatmalar"
+                : aktifGorunum === "hucreler"
+                  ? "Arızalı Hücreler"
+                  : dinamikModuller.find((m) => m.modul_kodu === aktifGorunum)?.ad || aktifGorunum;
+        return (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center p-4"
+          onClick={() => setModalAcik(false)}
+        >
+          <div
+            className={`bg-white rounded-2xl shadow-2xl border border-slate-200 w-full ${genislikClass} max-h-[88vh] flex flex-col overflow-hidden`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-slate-900 text-white px-5 py-4 flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="p-1.5 rounded-lg bg-amber-500 text-slate-950 shrink-0">
+                  {duzenlenenId !== null ? <Pencil className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-sm sm:text-base font-bold truncate">
+                    {aktifGorunum === "admin" ? "Yeni Kullanıcı Tanımla" : duzenlenenId !== null ? "Kaydı Düzenle" : "Yeni Kayıt Ekle"}
+                  </h2>
+                  <p className="text-[11px] text-slate-300 truncate">{modulAdEtiket}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalAcik(false)}
+                className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition"
+                title="Kapat"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={yeniKayitGonder} className="flex-1 flex flex-col min-h-0 text-sm">
+              <div className="flex-1 overflow-y-auto p-5 space-y-4">
+                {formHata && <div className="text-xs text-red-700 bg-red-50 border border-red-200 p-3 rounded-xl">{formHata}</div>}
+                <div className={gridClass}>
+              {aktifGorunum === "admin" ? (
+                <>
+                  <input required placeholder="Ad Soyad" value={formData.ad_soyad || ""} onChange={(e) => setFormData({ ...formData, ad_soyad: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                  <input required type="email" placeholder="E-posta" value={formData.eposta || ""} onChange={(e) => setFormData({ ...formData, eposta: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                  <input required type="password" minLength={6} placeholder="Geçici Şifre" value={formData.sifre || ""} onChange={(e) => setFormData({ ...formData, sifre: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                  <select value={formData.rol || "operator"} onChange={(e) => setFormData({ ...formData, rol: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">
+                    <option value="operator">Operatör</option>
+                    <option value="izleyici">İzleyici</option>
+                    <option value="admin">Admin</option>
+                  </select>
+                  <select value={formData.sorumlu_ilce_id || ""} onChange={(e) => setFormData({ ...formData, sorumlu_ilce_id: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">
+                    <option value="">Tüm İlçeler</option>
+                    {ilceler.map((i) => <option key={i.id} value={i.id}>{i.ad}</option>)}
+                  </select>
+                </>
+              ) : (
+                <>
+                  {!kullanici.sorumlu_ilce_id && ["crm", "aydinlatma", "hucreler"].includes(aktifGorunum) && sutunGorunurMu(aktifGorunum, "ilce") && (
+                    <select required value={formData.ilce_id || ""} onChange={(e) => setFormData({ ...formData, ilce_id: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">
+                      {ilceler.map((i) => <option key={i.id} value={i.id}>{i.ad}</option>)}
+                    </select>
+                  )}
+                  {aktifGorunum === "crm" && (
+                    <>
+                      {sutunGorunurMu("crm", "talep_no") && (
+                        <input required placeholder="Talep No" value={formData.talep_no || ""} onChange={(e) => setFormData({ ...formData, talep_no: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                      )}
+                      {sutunGorunurMu("crm", "mahalle") && (
+                        <input placeholder="Mahalle" value={formData.mahalle || ""} onChange={(e) => setFormData({ ...formData, mahalle: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                      )}
+                      {sutunGorunurMu("crm", "trafo_adi") && (
+                        <input placeholder="Trafo / Tesis" value={formData.trafo_adi || ""} onChange={(e) => setFormData({ ...formData, trafo_adi: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                      )}
+                      {sutunGorunurMu("crm", "talep_tarihi") && (
+                        <input type="date" value={formData.talep_tarihi || ""} onChange={(e) => setFormData({ ...formData, talep_tarihi: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                      )}
+                      {sutunGorunurMu("crm", "surec") && (
+                        <select value={formData.surec || crmSurecListesi[0]} onChange={(e) => setFormData({ ...formData, surec: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">
+                          {crmSurecListesi.map((s) => <option key={s} value={s}>{s}</option>)}
+                        </select>
+                      )}
+                    </>
+                  )}
+                  {aktifGorunum === "aydinlatma" && (
+                    <>
+                      {sutunGorunurMu("aydinlatma", "is_emri_no") && (
+                        <input required placeholder="İş Emri No" value={formData.is_emri_no || ""} onChange={(e) => setFormData({ ...formData, is_emri_no: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                      )}
+                      {sutunGorunurMu("aydinlatma", "adres") && (
+                        <input placeholder="Mahalle / Köy" value={formData.adres || ""} onChange={(e) => setFormData({ ...formData, adres: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                      )}
+                      {sutunGorunurMu("aydinlatma", "bekleme_suresi_gun") && (
+                        <input type="number" step="0.01" placeholder="Bekleme Süresi (Gün)" value={formData.bekleme_suresi_gun || ""} onChange={(e) => setFormData({ ...formData, bekleme_suresi_gun: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                      )}
+                    </>
+                  )}
+                  {aktifGorunum === "hucreler" && (
+                    <>
+                      {sutunGorunurMu("hucreler", "trafo_id") && (
+                        <input placeholder="Trafo ID" value={formData.trafo_id || ""} onChange={(e) => setFormData({ ...formData, trafo_id: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                      )}
+                      {sutunGorunurMu("hucreler", "trafo_adi") && (
+                        <input placeholder="Trafo Adı" value={formData.trafo_adi || ""} onChange={(e) => setFormData({ ...formData, trafo_adi: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                      )}
+                      {sutunGorunurMu("hucreler", "hucre_tipi") && (
+                        <select value={formData.hucre_tipi || hucreTipListesi[0]} onChange={(e) => setFormData({ ...formData, hucre_tipi: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">
+                          {hucreTipListesi.map((t) => <option key={t} value={t}>{t}</option>)}
+                        </select>
+                      )}
+                    </>
+                  )}
+                  {/* Dinamik ek sütunlar */}
+                  {!["crm", "aydinlatma", "hucreler"].includes(aktifGorunum) && modulAlanlari(aktifGorunum).length === 0 && (
+                    <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3">
+                      Bu modülde henüz sütun tanımlanmamış. Önce Yönetim Paneli → Modül &amp; Sütun Tasarımcısı üzerinden sütun ekleyin.
+                    </p>
+                  )}
+                  {modulAlanlari(aktifGorunum).map((a) => {
+                    const isIlce = isIlceAlani(a);
+                    const secenekListesi = isIlce && a.secenekler.length === 0 ? ilceler.map((i) => i.ad) : a.secenekler;
+                    return (
+                      <div key={a.alan_kodu}>
+                        <label className="block text-xs font-medium text-slate-600 mb-1">{a.alan_adi}</label>
+                        {a.alan_tipi === "select" || isIlce ? (
+                          <select
+                            value={ekFormData[a.alan_kodu] || (isIlce && kullanici.sorumlu_ilce_ad ? kullanici.sorumlu_ilce_ad : "")}
+                            onChange={(e) => setEkFormData({ ...ekFormData, [a.alan_kodu]: e.target.value })}
+                            className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                          >
+                            <option value="">Seçiniz</option>
+                            {secenekListesi.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
+                          </select>
+                        ) : isSiraAlani(a) ? (
+                          <input
+                            type="text"
+                            disabled
+                            value="Otomatik (sıradaki numara)"
+                            className="w-full border border-slate-200 bg-slate-50 text-slate-500 rounded-lg px-3 py-2 text-xs"
+                          />
+                        ) : (
+                          <input type={a.alan_tipi} value={ekFormData[a.alan_kodu] || ""} onChange={(e) => setEkFormData({ ...ekFormData, [a.alan_kodu]: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                        )}
+                      </div>
+                    );
+                  })}
+                </>
+              )}
+                </div>
+              </div>
+              <div className="shrink-0 border-t border-slate-200 bg-slate-50 px-5 py-3.5 flex items-center justify-between gap-2">
+                <span className="text-[11px] text-slate-400">
+                  {aktifGorunum === "admin" ? "Yeni hesap bilgileri" : `${modulAlanlari(aktifGorunum).length > 0 ? `${modulAlanlari(aktifGorunum).length} özel alan` : "Standart form"}`}
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setModalAcik(false)}
+                    className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-xl transition"
+                  >
+                    İptal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={kaydediliyor}
+                    className="px-5 py-2 text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white rounded-xl transition disabled:opacity-50"
+                  >
+                    {kaydediliyor ? "Kaydediliyor..." : duzenlenenId !== null ? "Güncelle" : "Kaydet"}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+        );
+      })()}
+
+      {excelModalAcik && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-xl max-w-2xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 bg-emerald-100 text-emerald-700 rounded-xl">
+                  <FileSpreadsheet className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">Bekleyen Aydınlatmalar — Günlük Excel Yükle</h2>
+                  <p className="text-xs text-slate-500">Excel (.xlsx) veya CSV dosyanızı seçerek günlük listeyi hızlıca güncelleyin.</p>
+                </div>
+              </div>
+              <button onClick={() => setExcelModalAcik(false)} className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="bg-slate-50 border border-dashed border-slate-300 rounded-xl p-4 space-y-2">
+              <label className="block text-xs font-semibold text-slate-700">
+                1. Excel / CSV Dosyasını Seçin (Sütunlar: İŞ EMRİ NO, İLÇE, MAHALLE / KÖY, BEKLEME (GÜN), DURUM)
+              </label>
+              <input
+                type="file"
+                accept=".xlsx,.csv,.txt,.xls"
+                onChange={excelDosyaSec}
+                className="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-slate-900 file:text-white hover:file:bg-slate-800"
+              />
+              {excelDosyaAdi && (
+                <p className="text-xs text-slate-600">Seçilen dosya: <span className="font-semibold">{excelDosyaAdi}</span></p>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-slate-700">2. Güncelleme Yöntemi</label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setExcelMod("yenile")}
+                  className={`text-left p-3 rounded-xl border transition ${
+                    excelMod === "yenile" ? "border-emerald-600 bg-emerald-50 text-emerald-950" : "border-slate-200 bg-white text-slate-700"
+                  }`}
+                >
+                  <p className="font-bold">Günlük Listeyi Yenile (Önerilen)</p>
+                  <p className="text-[11px] opacity-80 mt-0.5">Mevcut Bekleyen Aydınlatmalar listesini temizler ve Excel&apos;deki güncel listeyi yükler.</p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setExcelMod("guncelle")}
+                  className={`text-left p-3 rounded-xl border transition ${
+                    excelMod === "guncelle" ? "border-emerald-600 bg-emerald-50 text-emerald-950" : "border-slate-200 bg-white text-slate-700"
+                  }`}
+                >
+                  <p className="font-bold">Ekle / Güncelle</p>
+                  <p className="text-[11px] opacity-80 mt-0.5">Mevcut kayıtları korur; aynı İş Emri No varsa günceller, yoksa yeni ekler.</p>
+                </button>
+              </div>
+            </div>
+
+            {excelHata && <div className="text-xs text-red-700 bg-red-50 border border-red-200 p-3 rounded-xl">{excelHata}</div>}
+            {excelSonuc && <div className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 p-3 rounded-xl font-medium">{excelSonuc}</div>}
+
+            {excelSatirlar.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-slate-700">
+                  Önizleme ({excelSatirlar.length} geçerli satır okundu — ilk 5 satır):
+                </p>
+                <div className="border border-slate-200 rounded-xl overflow-x-auto">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-slate-100 text-slate-600 uppercase">
+                      <tr>
+                        <th className="px-3 py-2">İş Emri No</th>
+                        <th className="px-3 py-2">İlçe</th>
+                        <th className="px-3 py-2">Mahalle / Köy</th>
+                        <th className="px-3 py-2">Bekleme</th>
+                        <th className="px-3 py-2">Durum</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 [&_tr]:divide-x [&_tr]:divide-slate-200/60">
+                      {excelSatirlar.slice(0, 5).map((r, idx) => (
+                        <tr key={idx}>
+                          <td className="px-3 py-1.5 font-semibold">{r.is_emri_no}</td>
+                          <td className="px-3 py-1.5">{r.ilce}</td>
+                          <td className="px-3 py-1.5">{r.adres || "-"}</td>
+                          <td className="px-3 py-1.5">{r.bekleme_suresi_gun}</td>
+                          <td className="px-3 py-1.5">{r.durum}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setExcelModalAcik(false)}
+                className="px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-xl"
+              >
+                Kapat
+              </button>
+              <button
+                type="button"
+                disabled={excelYukleniyor || excelSatirlar.length === 0}
+                onClick={excelVeritabaninaAktar}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl disabled:opacity-50"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                {excelYukleniyor ? "Aktarılıyor..." : `${excelSatirlar.length} Kaydı Veritabanına Aktar`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {dinamikExcelModalAcik && (dinamikExcelHedef || ozelModulObj) && (() => {
+        const hedefExcel = dinamikExcelHedef || (ozelModulObj ? { modul: ozelModulObj.modul_kodu, ad: ozelModulObj.ad, isBuiltin: false } : null);
+        if (!hedefExcel) return null;
+        return (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-xl max-w-3xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="bg-emerald-100 text-emerald-700 p-2 rounded-xl">
+                  <FileSpreadsheet className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">{hedefExcel.ad} — Excel Yükle</h2>
+                  <p className="text-xs text-slate-500">Excel (.xlsx) veya CSV dosyanızı seçerek modüle toplu kayıt aktarın.</p>
+                </div>
+              </div>
+              <button onClick={() => setDinamikExcelModalAcik(false)} className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-slate-700">
+                1. Excel / CSV Dosyasını Seçin
+              </label>
+              <input
+                type="file"
+                accept=".xlsx,.csv"
+                onChange={dinamikExcelDosyaSec}
+                className="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-slate-900 file:text-white hover:file:bg-slate-800 cursor-pointer"
+              />
+              {dinamikExcelDosyaAdi && (
+                <p className="text-xs text-slate-600">Seçilen dosya: <span className="font-semibold">{dinamikExcelDosyaAdi}</span></p>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-slate-700">2. Yükleme Yöntemi</label>
+              <div className="grid sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setDinamikExcelMod("ekle")}
+                  className={`text-left p-3 rounded-xl border text-xs transition ${
+                    dinamikExcelMod === "ekle" ? "border-emerald-600 bg-emerald-50 text-emerald-950" : "border-slate-200 bg-white text-slate-700"
+                  }`}
+                >
+                  <p className="font-bold">Mevcut Listeye Ekle</p>
+                  <p className="text-[11px] opacity-80 mt-0.5">Mevcut kayıtlar korunur, Excel&apos;deki satırlar altına eklenir.</p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDinamikExcelMod("yenile")}
+                  className={`text-left p-3 rounded-xl border text-xs transition ${
+                    dinamikExcelMod === "yenile" ? "border-emerald-600 bg-emerald-50 text-emerald-950" : "border-slate-200 bg-white text-slate-700"
+                  }`}
+                >
+                  <p className="font-bold">Mevcut Listeyi Temizle ve Yükle</p>
+                  <p className="text-[11px] opacity-80 mt-0.5">Modüldeki eski kayıtları siler ve Excel&apos;deki güncel listeyi yükler.</p>
+                </button>
+              </div>
+              <label className="inline-flex items-center gap-2 text-xs text-slate-700 pt-1 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={dinamikExcelOtomatikSutun}
+                  onChange={(e) => setDinamikExcelOtomatikSutun(e.target.checked)}
+                  className="rounded border-slate-300 text-emerald-600"
+                />
+                Modülde henüz tanımlı olmayan Excel sütunlarını otomatik oluştur
+              </label>
+            </div>
+
+            {dinamikExcelHata && <div className="text-xs text-red-700 bg-red-50 border border-red-200 p-3 rounded-xl">{dinamikExcelHata}</div>}
+            {dinamikExcelSonuc && <div className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 p-3 rounded-xl font-medium">{dinamikExcelSonuc}</div>}
+
+            {dinamikExcelSatirlar.length > 0 && (
+              <div className="border border-slate-200 rounded-xl overflow-hidden">
+                <div className="bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 border-b border-slate-200">
+                  Önizleme ({dinamikExcelSatirlar.length} satır okundu — ilk 5 satır):
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-slate-100 text-slate-600">
+                      <tr>
+                        {dinamikExcelBasliklar.map((h) => (
+                          <th key={h} className="px-3 py-2 whitespace-nowrap">{h}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 [&_tr]:divide-x [&_tr]:divide-slate-200/60">
+                      {dinamikExcelSatirlar.slice(0, 5).map((r, idx) => (
+                        <tr key={idx}>
+                          {dinamikExcelBasliklar.map((h) => (
+                            <td key={h} className="px-3 py-1.5 whitespace-nowrap">{r[h] || "-"}</td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDinamikExcelModalAcik(false)}
+                className="px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-xl"
+              >
+                Kapat
+              </button>
+              <button
+                type="button"
+                disabled={dinamikExcelYukleniyor || dinamikExcelSatirlar.length === 0}
+                onClick={() => dinamikExcelVeritabaninaAktar(hedefExcel.modul, hedefExcel.isBuiltin)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl disabled:opacity-50"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                {dinamikExcelYukleniyor ? "Aktarılıyor..." : `${dinamikExcelSatirlar.length} Kaydı Veritabanına Aktar`}
+              </button>
+            </div>
+          </div>
+        </div>
+        );
+      })()}
+
+      {sifreModalAcik && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-xl max-w-sm w-full p-5 space-y-4">
+            <h2 className="text-base font-bold text-slate-900">Şifre Değiştir</h2>
+            {sifreHata && <div className="text-xs text-red-700 bg-red-50 p-2.5 rounded-lg">{sifreHata}</div>}
+            {sifreBasari && <div className="text-xs text-emerald-700 bg-emerald-50 p-2.5 rounded-lg">{sifreBasari}</div>}
+            <form onSubmit={sifreDegistir} className="space-y-3 text-sm">
+              <input required type="password" placeholder="Mevcut Şifre" value={mevcutSifre} onChange={(e) => setMevcutSifre(e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+              <input required type="password" minLength={6} placeholder="Yeni Şifre (en az 6 karakter)" value={yeniSifre} onChange={(e) => setYeniSifre(e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+              <input required type="password" minLength={6} placeholder="Yeni Şifre Tekrar" value={yeniSifreTekrar} onChange={(e) => setYeniSifreTekrar(e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setSifreModalAcik(false)} className="px-3.5 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg">İptal</button>
+                <button type="submit" disabled={sifreKaydediliyor} className="px-4 py-2 text-xs font-medium bg-slate-900 text-white rounded-lg">{sifreKaydediliyor ? "Kaydediliyor..." : "Şifreyi Güncelle"}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {komutAcik && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] flex items-start justify-center pt-[12vh] p-4"
+          onClick={() => setKomutAcik(false)}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-xl w-full overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-2.5 px-4 py-3 border-b border-slate-200">
+              <Search className="w-4 h-4 text-amber-500 shrink-0" />
+              <input
+                autoFocus
+                type="text"
+                value={komutArama}
+                onChange={(e) => setKomutArama(e.target.value)}
+                placeholder="Modül, ilçe, talep no, iş emri no veya trafo ara..."
+                className="w-full text-sm text-slate-900 placeholder:text-slate-400 outline-none bg-transparent"
+              />
+              <button
+                onClick={() => setKomutAcik(false)}
+                className="text-[11px] font-semibold text-slate-500 bg-slate-100 hover:bg-slate-200 px-2 py-1 rounded-md"
+              >
+                ESC
+              </button>
+            </div>
+            <div className="max-h-[55vh] overflow-y-auto p-2 space-y-2 text-sm">
+              {(() => {
+                const q = komutArama.trim().toLocaleLowerCase("tr-TR");
+                const modulListesi = [
+                  { id: "genel", label: "GENEL BAKIŞ", tip: "Özet" },
+                  { id: "ilce_karnesi", label: "İLÇE KARNESİ", tip: "Özet" },
+                  { id: "crm", label: "CRM SÜREÇLERİ", tip: "Modül" },
+                  { id: "aydinlatma", label: "BEKLEYEN AYDINLATMALAR", tip: "Modül" },
+                  { id: "hucreler", label: "ARIZALI HÜCRELER", tip: "Modül" },
+                  { id: "goruntulu_teyit", label: "GÖRÜNTÜLÜ TEYİT", tip: "Modül" },
+                  ...dinamikModuller.map((m) => ({
+                    id: m.modul_kodu,
+                    label: m.ad.toLocaleUpperCase("tr-TR"),
+                    tip: "Dinamik Modül",
+                  })),
+                  ...(kullanici.rol === "admin"
+                    ? [{ id: "admin", label: "YÖNETİM PANELİ", tip: "Sistem" }]
+                    : []),
+                ].filter((m) => !q || m.label.toLocaleLowerCase("tr-TR").includes(q));
+
+                const eslesenCrm = q
+                  ? crmler
+                      .filter((r) =>
+                        `${r.talep_no} ${r.ilce} ${r.mahalle || ""} ${r.trafo_adi || ""}`
+                          .toLocaleLowerCase("tr-TR")
+                          .includes(q)
+                      )
+                      .slice(0, 5)
+                  : [];
+
+                const eslesenAyd = q
+                  ? aydinlatmalar
+                      .filter((r) =>
+                        `${r.is_emri_no} ${r.ilce} ${r.adres || ""}`
+                          .toLocaleLowerCase("tr-TR")
+                          .includes(q)
+                      )
+                      .slice(0, 5)
+                  : [];
+
+                const eslesenHucre = q
+                  ? hucreler
+                      .filter((r) =>
+                        `${r.trafo_id} ${r.trafo_adi} ${r.ilce} ${r.hucre_tipi}`
+                          .toLocaleLowerCase("tr-TR")
+                          .includes(q)
+                      )
+                      .slice(0, 5)
+                  : [];
+
+                const hicYok =
+                  modulListesi.length === 0 &&
+                  eslesenCrm.length === 0 &&
+                  eslesenAyd.length === 0 &&
+                  eslesenHucre.length === 0;
+
+                if (hicYok) {
+                  return (
+                    <div className="py-8 text-center text-xs text-slate-400">
+                      &quot;{komutArama}&quot; için eşleşen modül veya kayıt bulunamadı.
+                    </div>
+                  );
+                }
+
+                return (
+                  <>
+                    {modulListesi.length > 0 && (
+                      <div>
+                        <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          Modüller &amp; Sayfalar
+                        </p>
+                        {modulListesi.map((m) => (
+                          <button
+                            key={m.id}
+                            onClick={() => {
+                              sekmeSec(m.id);
+                              setKomutAcik(false);
+                            }}
+                            className="w-full text-left flex items-center justify-between px-3 py-2 rounded-xl hover:bg-slate-100 text-slate-800 transition"
+                          >
+                            <span className="font-medium text-xs">{m.label}</span>
+                            <span className="text-[10px] text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">
+                              {m.tip}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {eslesenCrm.length > 0 && (
+                      <div>
+                        <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-sky-600">
+                          CRM Kayıtları
+                        </p>
+                        {eslesenCrm.map((r) => (
+                          <button
+                            key={`crm-${r.id}`}
+                            onClick={async () => {
+                              await sekmeSec("crm");
+                              setArama(r.talep_no);
+                              setKomutAcik(false);
+                            }}
+                            className="w-full text-left flex items-center justify-between px-3 py-2 rounded-xl hover:bg-sky-50 text-xs"
+                          >
+                            <span className="font-semibold text-slate-800">
+                              {r.talep_no} • {r.ilce}
+                            </span>
+                            <span className="text-[11px] text-slate-500">{r.durum}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {eslesenAyd.length > 0 && (
+                      <div>
+                        <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-amber-600">
+                          Bekleyen Aydınlatmalar
+                        </p>
+                        {eslesenAyd.map((r) => (
+                          <button
+                            key={`ayd-${r.id}`}
+                            onClick={async () => {
+                              await sekmeSec("aydinlatma");
+                              setArama(r.is_emri_no);
+                              setKomutAcik(false);
+                            }}
+                            className="w-full text-left flex items-center justify-between px-3 py-2 rounded-xl hover:bg-amber-50 text-xs"
+                          >
+                            <span className="font-semibold text-slate-800">
+                              {r.is_emri_no} • {r.ilce}
+                            </span>
+                            <span className="text-[11px] text-slate-500">{r.bekleme_suresi_gun} gün</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {eslesenHucre.length > 0 && (
+                      <div>
+                        <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-rose-600">
+                          Arızalı Hücreler
+                        </p>
+                        {eslesenHucre.map((r) => (
+                          <button
+                            key={`huc-${r.id}`}
+                            onClick={async () => {
+                              await sekmeSec("hucreler");
+                              setArama(r.trafo_id);
+                              setKomutAcik(false);
+                            }}
+                            className="w-full text-left flex items-center justify-between px-3 py-2 rounded-xl hover:bg-rose-50 text-xs"
+                          >
+                            <span className="font-semibold text-slate-800">
+                              {r.trafo_id} • {r.trafo_adi}
+                            </span>
+                            <span className="text-[11px] text-slate-500">{r.ilce}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {detayHedef && (() => {
+        const mod = detayHedef.modul;
+        const crmRow = mod === "crm" ? crmler.find((x) => x.id === detayHedef.id) : undefined;
+        const aydRow = mod === "aydinlatma" ? aydinlatmalar.find((x) => x.id === detayHedef.id) : undefined;
+        const hucRow = mod === "hucreler" ? hucreler.find((x) => x.id === detayHedef.id) : undefined;
+        const dynMod = !["crm", "aydinlatma", "hucreler"].includes(mod)
+          ? dinamikModuller.find((m) => m.modul_kodu === mod)
+          : undefined;
+        const dynRow = dynMod ? dinamikKayitlar.find((x) => x.id === detayHedef.id) : undefined;
+
+        if (!crmRow && !aydRow && !hucRow && !dynRow) return null;
+
+        const modulBaslik = crmRow
+          ? "CRM SÜREÇLERİ"
+          : aydRow
+            ? "BEKLEYEN AYDINLATMALAR"
+            : hucRow
+              ? "ARIZALI HÜCRELER"
+              : (dynMod?.ad || mod).toLocaleUpperCase("tr-TR");
+
+        const renkTema = crmRow
+          ? "bg-sky-600 text-white"
+          : aydRow
+            ? "bg-amber-500 text-slate-950"
+            : hucRow
+              ? "bg-rose-600 text-white"
+              : "bg-emerald-600 text-white";
+
+        const kayitBaslik = crmRow
+          ? crmRow.talep_no
+          : aydRow
+            ? aydRow.is_emri_no
+            : hucRow
+              ? `${hucRow.trafo_id} — ${hucRow.trafo_adi}`
+              : `#${dynRow!.id}`;
+
+        const endpoint = crmRow
+          ? "/api/crm"
+          : aydRow
+            ? "/api/aydinlatma"
+            : hucRow
+              ? "/api/hucreler"
+              : "/api/dinamik/kayitlar";
+
+        const temelAlanlar: Array<{ label: string; value: string }> = crmRow
+          ? [
+              { label: "Talep No", value: crmRow.talep_no },
+              { label: "İlçe", value: crmRow.ilce },
+              { label: "Mahalle", value: crmRow.mahalle || "-" },
+              { label: "Trafo / Tesis", value: crmRow.trafo_adi || "-" },
+              { label: "Talep Tarihi", value: crmRow.talep_tarihi || "-" },
+              { label: "Süreç", value: crmRow.surec },
+              { label: "Durum", value: crmRow.durum },
+              { label: "Açıklama", value: crmRow.aciklama || "-" },
+            ]
+          : aydRow
+            ? [
+                { label: "İş Emri No", value: aydRow.is_emri_no },
+                { label: "İlçe", value: aydRow.ilce },
+                { label: "Mahalle / Köy / Adres", value: aydRow.adres || "-" },
+                { label: "Bekleme Süresi", value: `${aydRow.bekleme_suresi_gun} gün` },
+                { label: "Durum", value: aydRow.durum },
+                { label: "Açıklama", value: aydRow.aciklama || "-" },
+              ]
+            : hucRow
+              ? [
+                  { label: "Sıra No", value: String(hucRow.sira_no ?? hucRow.id) },
+                  { label: "İlçe", value: hucRow.ilce },
+                  { label: "Trafo ID", value: hucRow.trafo_id },
+                  { label: "Trafo Adı", value: hucRow.trafo_adi },
+                  { label: "Hücre Tipi", value: hucRow.hucre_tipi },
+                  { label: "Durum", value: hucRow.durum },
+                  { label: "Açıklama", value: hucRow.aciklama || "-" },
+                ]
+              : modulAlanlari(mod).map((a) => ({
+                  label: a.alan_adi,
+                  value: dynRow?.veriler?.[a.alan_kodu] || "-",
+                }));
+
+        const ekAlanlarList =
+          crmRow || aydRow || hucRow
+            ? modulAlanlari(mod).map((a) => ({
+                label: a.alan_adi,
+                value: (crmRow || aydRow || hucRow)?.ek_alanlar?.[a.alan_kodu] || "-",
+              }))
+            : [];
+
+        const ozetMetin = [
+          `[${modulBaslik}] ${kayitBaslik}`,
+          ...temelAlanlar.filter((f) => f.value && f.value !== "-").map((f) => `${f.label}: ${f.value}`),
+          ...ekAlanlarList.filter((f) => f.value && f.value !== "-").map((f) => `${f.label}: ${f.value}`),
+        ].join("\n");
+
+        const aktifSatirObj = (crmRow || aydRow || hucRow || dynRow) as unknown as Record<string, unknown>;
+
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-[1px] flex justify-end"
+            onClick={() => setDetayHedef(null)}
+          >
+            <div
+              className="bg-white w-full max-w-md h-full shadow-2xl border-l border-slate-200 flex flex-col overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className={`px-5 py-4 flex items-start justify-between gap-3 ${renkTema}`}>
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold uppercase tracking-wider opacity-85">{modulBaslik}</p>
+                  <h3 className="text-base font-bold truncate mt-0.5">{kayitBaslik}</h3>
+                </div>
+                <button
+                  onClick={() => setDetayHedef(null)}
+                  className="p-1.5 rounded-lg bg-black/15 hover:bg-black/25 transition shrink-0"
+                  title="Kapat (ESC)"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-5 space-y-5">
+                {duzenlemeYetkili && (crmRow || aydRow || hucRow) && (
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-3">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      Hızlı Durum Güncelle
+                    </p>
+                    {crmRow && (
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-600 mb-1">Süreç</label>
+                          <select
+                            value={crmRow.surec}
+                            onChange={(e) => guncelle("/api/crm", { id: crmRow.id, surec: e.target.value })}
+                            className={`w-full text-xs font-semibold border rounded-lg px-2.5 py-2 ${surecRenkSinifi(crmRow.surec)}`}
+                          >
+                            {crmSurecListesi.map((s) => (
+                              <option key={s} value={s}>{s}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-600 mb-1">Durum</label>
+                          <select
+                            value={crmRow.durum}
+                            onChange={(e) => guncelle("/api/crm", { id: crmRow.id, durum: e.target.value })}
+                            className={`w-full text-xs font-semibold border rounded-lg px-2.5 py-2 ${durumRenkSinifi(crmRow.durum)}`}
+                          >
+                            {crmDurumListesi.map((d) => (
+                              <option key={d} value={d}>{d}</option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    )}
+                    {aydRow && (
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-600 mb-1">Durum</label>
+                        <select
+                          value={aydRow.durum}
+                          onChange={(e) => guncelle("/api/aydinlatma", { id: aydRow.id, durum: e.target.value })}
+                          className={`w-full text-xs font-semibold border rounded-lg px-2.5 py-2 ${durumRenkSinifi(aydRow.durum)}`}
+                        >
+                          {aydDurumListesi.map((d) => (
+                            <option key={d} value={d}>{d}</option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                    {hucRow && (
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-600 mb-1">Hücre Tipi</label>
+                          <select
+                            value={hucRow.hucre_tipi}
+                            onChange={(e) => guncelle("/api/hucreler", { id: hucRow.id, hucre_tipi: e.target.value })}
+                            className="w-full text-xs font-medium bg-white border border-slate-300 rounded-lg px-2.5 py-2"
+                          >
+                            {hucreTipListesi.map((t) => (
+                              <option key={t} value={t}>{t}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-600 mb-1">Durum</label>
+                          <select
+                            value={hucRow.durum}
+                            onChange={(e) => guncelle("/api/hucreler", { id: hucRow.id, durum: e.target.value })}
+                            className={`w-full text-xs font-semibold border rounded-lg px-2.5 py-2 ${durumRenkSinifi(hucRow.durum)}`}
+                          >
+                            {hucreDurumListesi.map((d) => (
+                              <option key={d} value={d}>{d}</option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="space-y-2.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    Kayıt Detayları
+                  </p>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {temelAlanlar.map((alan, idx) => (
+                      <div
+                        key={`${alan.label}-${idx}`}
+                        className={`bg-white border border-slate-200 rounded-xl p-3 ${
+                          alan.label === "Açıklama" || alan.label === "Mahalle / Köy / Adres" || alan.value.length > 35
+                            ? "col-span-2"
+                            : ""
+                        }`}
+                      >
+                        <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                          {alan.label}
+                        </p>
+                        <p className="text-xs font-semibold text-slate-800 mt-1 break-words whitespace-pre-wrap">
+                          {alan.value}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {ekAlanlarList.length > 0 && (
+                  <div className="space-y-2.5">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      Ek Sütunlar
+                    </p>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {ekAlanlarList.map((alan, idx) => (
+                        <div key={`ek-${alan.label}-${idx}`} className="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                            {alan.label}
+                          </p>
+                          <p className="text-xs font-semibold text-slate-800 mt-1 break-words">
+                            {alan.value}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-2.5 pt-2 border-t border-slate-100">
+                  <div className="flex items-center gap-1.5">
+                    <History className="w-3.5 h-3.5 text-slate-400" />
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      Değişiklik Geçmişi
+                    </p>
+                  </div>
+                  {detayLogYukleniyor ? (
+                    <div className="text-xs text-slate-400 bg-slate-50 border border-slate-200 rounded-xl p-3">
+                      Geçmiş yükleniyor...
+                    </div>
+                  ) : detayLoglar.length === 0 ? (
+                    <div className="text-xs text-slate-400 bg-slate-50 border border-dashed border-slate-200 rounded-xl p-3">
+                      Bu kayıt için henüz işlem geçmişi yok.
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {detayLoglar.map((log) => {
+                        const tur = String(log.islem_turu || "").toLocaleUpperCase("tr-TR");
+                        const badgeSinif = tur.includes("EKLE")
+                          ? "bg-emerald-100 text-emerald-800 border-emerald-200"
+                          : tur.includes("SİL")
+                          ? "bg-rose-100 text-rose-800 border-rose-200"
+                          : "bg-amber-100 text-amber-800 border-amber-200";
+                        const tarihStr = log.tarih
+                          ? new Date(log.tarih).toLocaleString("tr-TR", {
+                              day: "2-digit",
+                              month: "2-digit",
+                              year: "numeric",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })
+                          : "-";
+                        return (
+                          <div
+                            key={log.id}
+                            className="bg-white border border-slate-200 rounded-xl px-3 py-2.5 flex items-start justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <span
+                                className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-full border ${badgeSinif}`}
+                              >
+                                {tur || "İŞLEM"}
+                              </span>
+                              <p className="text-xs font-medium text-slate-700 mt-1 truncate">
+                                {log.kullanici_adi || "Sistem"}
+                              </p>
+                            </div>
+                            <span className="text-[11px] text-slate-400 whitespace-nowrap shrink-0 mt-0.5">
+                              {tarihStr}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
+                <button
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(ozetMetin);
+                      setDetayKopyalandi(true);
+                      setTimeout(() => setDetayKopyalandi(false), 1800);
+                    } catch {
+                      /* pano izni yoksa sessiz geç */
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 px-3 py-2 rounded-lg transition"
+                >
+                  {detayKopyalandi ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                  {detayKopyalandi ? "Kopyalandı" : "Özeti Kopyala"}
+                </button>
+
+                <div className="flex items-center gap-2">
+                  {duzenlemeYetkili && (
+                    <button
+                      onClick={() => {
+                        setDetayHedef(null);
+                        duzenleAc(mod, aktifSatirObj);
+                      }}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 px-3 py-2 rounded-lg transition"
+                    >
+                      <Pencil className="w-3.5 h-3.5" /> Düzenle
+                    </button>
+                  )}
+                  <button
+                    onClick={async () => {
+                      const targetId = detayHedef.id;
+                      setDetayHedef(null);
+                      await kayitSil(endpoint, targetId, kayitBaslik);
+                    }}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-3 py-2 rounded-lg transition"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Sil
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {acikIslemMenu && (
+        <div
+          style={{ top: acikIslemMenu.top, left: acikIslemMenu.left }}
+          className="fixed z-50 w-[148px] bg-white border border-slate-200 rounded-xl shadow-2xl py-1.5"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <button
+            onClick={() => {
+              const target = acikIslemMenu;
+              setAcikIslemMenu(null);
+              setDetayHedef({ modul: target.modul, id: target.id });
+            }}
+            className="w-full text-left flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
+          >
+            <Eye className="w-3.5 h-3.5 text-sky-600" /> Detay
+          </button>
+          {duzenlemeYetkili && (
+            <button
+              onClick={() => {
+                const target = acikIslemMenu;
+                setAcikIslemMenu(null);
+                duzenleAc(target.modul, target.row);
+              }}
+              className="w-full text-left flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
+            >
+              <Pencil className="w-3.5 h-3.5 text-amber-600" /> Düzenle
+            </button>
+          )}
+          <div className="my-1 border-t border-slate-100" />
+          <button
+            onClick={() => {
+              const target = acikIslemMenu;
+              setAcikIslemMenu(null);
+              kayitSil(target.endpoint, target.id, target.etiket);
+            }}
+            className="w-full text-left flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 transition"
+          >
+            <Trash2 className="w-3.5 h-3.5" /> Sil
+          </button>
+        </div>
+      )}
+      {acikSutunFiltre && (() => {
+        const secilen = sutunFiltreler[acikSutunFiltre.key] || [];
+        const q = sutunFiltreArama.trim().toLocaleLowerCase("tr-TR");
+        const gosterilen = acikSutunFiltre.values.filter((item) =>
+          !q || item.val.toLocaleLowerCase("tr-TR").includes(q)
+        );
+        const toggleVal = (val: string) => {
+          setSutunFiltreler((prev) => {
+            const cur = prev[acikSutunFiltre.key] || [];
+            const next = cur.includes(val) ? cur.filter((x) => x !== val) : [...cur, val];
+            if (next.length === 0) {
+              const copy = { ...prev };
+              delete copy[acikSutunFiltre.key];
+              return copy;
+            }
+            return { ...prev, [acikSutunFiltre.key]: next };
+          });
+        };
+        return (
+          <div
+            style={{ top: acikSutunFiltre.top, left: acikSutunFiltre.left }}
+            className="fixed z-50 w-[264px] bg-white border border-slate-200 rounded-xl shadow-2xl overflow-hidden text-xs"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-3 py-2.5 bg-slate-800 text-slate-100 flex items-center justify-between gap-2">
+              <span className="font-bold truncate">{acikSutunFiltre.label}</span>
+              <button
+                type="button"
+                onClick={() => setAcikSutunFiltre(null)}
+                className="p-0.5 text-slate-300 hover:text-white rounded"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {(acikSutunFiltre.sortAsc || acikSutunFiltre.sortDesc) && (
+              <div className="p-2 border-b border-slate-100 flex items-center gap-1.5 bg-slate-50/70">
+                {acikSutunFiltre.sortAsc && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      acikSutunFiltre.sortAsc?.();
+                      setAcikSutunFiltre(null);
+                    }}
+                    className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg font-medium text-slate-700 transition"
+                  >
+                    ↑ {acikSutunFiltre.sortAscLabel || "A → Z"}
+                  </button>
+                )}
+                {acikSutunFiltre.sortDesc && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      acikSutunFiltre.sortDesc?.();
+                      setAcikSutunFiltre(null);
+                    }}
+                    className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg font-medium text-slate-700 transition"
+                  >
+                    ↓ {acikSutunFiltre.sortDescLabel || "Z → A"}
+                  </button>
+                )}
+              </div>
+            )}
+
+            <div className="p-2 border-b border-slate-100">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
+                <input
+                  type="text"
+                  value={sutunFiltreArama}
+                  onChange={(e) => setSutunFiltreArama(e.target.value)}
+                  placeholder="Değerlerde ara..."
+                  className="w-full pl-8 pr-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400/50"
+                  autoFocus
+                />
+              </div>
+              <div className="flex items-center justify-between mt-1.5 px-0.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSutunFiltreler((prev) => ({
+                      ...prev,
+                      [acikSutunFiltre.key]: gosterilen.map((g) => g.val),
+                    }))
+                  }
+                  className="text-[11px] font-medium text-sky-700 hover:underline"
+                >
+                  Tümünü seç
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSutunFiltreler((prev) => {
+                      const copy = { ...prev };
+                      delete copy[acikSutunFiltre.key];
+                      return copy;
+                    })
+                  }
+                  className="text-[11px] font-medium text-slate-500 hover:text-slate-800 hover:underline"
+                >
+                  Temizle
+                </button>
+              </div>
+            </div>
+
+            <div className="max-h-52 overflow-y-auto p-1.5 space-y-0.5">
+              {gosterilen.length === 0 ? (
+                <div className="text-center text-slate-400 py-4">Eşleşen değer yok</div>
+              ) : (
+                gosterilen.map((item) => {
+                  const checked = secilen.includes(item.val);
+                  return (
+                    <label
+                      key={item.val}
+                      className={`flex items-center gap-2 px-2 py-1.5 rounded-lg cursor-pointer transition ${
+                        checked ? "bg-amber-50 text-amber-950 font-semibold" : "hover:bg-slate-50 text-slate-700"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleVal(item.val)}
+                        className="rounded border-slate-300 text-amber-600 focus:ring-amber-500"
+                      />
+                      <span className="flex-1 truncate">{item.val}</span>
+                      <span className="text-[10px] text-slate-400 font-medium">{item.count}</span>
+                    </label>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="p-2 border-t border-slate-100 bg-slate-50 flex items-center justify-between">
+              <span className="text-[11px] text-slate-500">
+                {secilen.length > 0 ? `${secilen.length} seçili` : "Tümü gösteriliyor"}
+              </span>
+              <button
+                type="button"
+                onClick={() => setAcikSutunFiltre(null)}
+                className="px-3 py-1 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-lg transition"
+              >
+                Tamam
+              </button>
+            </div>
+          </div>
+        );
+      })()}
+    </div>
+  );
+}
