@@ -12,20 +12,20 @@ export async function GET() {
     const sql = getSql();
     const rows = me.sorumlu_ilce_id
       ? await sql`
-          SELECT c.id, c.talep_no, i.ad AS ilce, c.ilce_id, c.mahalle, c.trafo_adi,
+          SELECT c.id, c.talep_no, COALESCE(i.ad, 'Tanımsız İlçe (' || c.ilce_id || ')') AS ilce, c.ilce_id, c.mahalle, c.trafo_adi,
                  TO_CHAR(c.talep_tarihi, 'DD.MM.YYYY') AS talep_tarihi,
                  c.surec, c.durum, c.aciklama, c.ek_alanlar, c.guncelleme_tarihi
           FROM crm_surecleri c
-          JOIN ilceler i ON i.id = c.ilce_id
+          LEFT JOIN ilceler i ON i.id = c.ilce_id
           WHERE c.ilce_id = ${me.sorumlu_ilce_id}
           ORDER BY c.talep_tarihi DESC NULLS LAST, c.id DESC
         `
       : await sql`
-          SELECT c.id, c.talep_no, i.ad AS ilce, c.ilce_id, c.mahalle, c.trafo_adi,
+          SELECT c.id, c.talep_no, COALESCE(i.ad, 'Tanımsız İlçe (' || c.ilce_id || ')') AS ilce, c.ilce_id, c.mahalle, c.trafo_adi,
                  TO_CHAR(c.talep_tarihi, 'DD.MM.YYYY') AS talep_tarihi,
                  c.surec, c.durum, c.aciklama, c.ek_alanlar, c.guncelleme_tarihi
           FROM crm_surecleri c
-          JOIN ilceler i ON i.id = c.ilce_id
+          LEFT JOIN ilceler i ON i.id = c.ilce_id
           ORDER BY c.talep_tarihi DESC NULLS LAST, c.id DESC
         `;
     return NextResponse.json({ rows });

@@ -371,7 +371,7 @@ export default function PortalApp() {
   }
 
   async function dinamikKayitlariYukle(modulKodu: string) {
-    const res = await fetch(`/api/dinamik/kayitlar?modul=${encodeURIComponent(modulKodu)}`);
+    const res = await fetch(`/api/dinamik/kayitlar?modul=${encodeURIComponent(modulKodu)}`, { cache: "no-store" });
     if (res.ok) {
       const json = await res.json();
       setDinamikKayitlar(json.rows || []);
@@ -383,16 +383,16 @@ export default function PortalApp() {
     setHata(null);
     try {
       const reqs = [
-        fetch("/api/ilceler"),
-        fetch("/api/aydinlatma"),
-        fetch("/api/hucreler"),
-        fetch("/api/crm"),
-        fetch("/api/secenekler"),
-        fetch("/api/dinamik/yapi"),
-        fetch("/api/goruntulu-teyit"),
+        fetch("/api/ilceler", { cache: "no-store" }),
+        fetch("/api/aydinlatma", { cache: "no-store" }),
+        fetch("/api/hucreler", { cache: "no-store" }),
+        fetch("/api/crm", { cache: "no-store" }),
+        fetch("/api/secenekler", { cache: "no-store" }),
+        fetch("/api/dinamik/yapi", { cache: "no-store" }),
+        fetch("/api/goruntulu-teyit", { cache: "no-store" }),
       ];
       if (me.rol === "admin") {
-        reqs.push(fetch("/api/admin/kullanicilar"));
+        reqs.push(fetch("/api/admin/kullanicilar", { cache: "no-store" }));
       }
       const responses = await Promise.all(reqs);
       if (responses.some((r) => r.status === 401)) {

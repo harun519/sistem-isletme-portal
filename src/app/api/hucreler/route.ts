@@ -12,18 +12,18 @@ export async function GET() {
     const sql = getSql();
     const rows = me.sorumlu_ilce_id
       ? await sql`
-          SELECT h.id, h.sira_no, i.ad AS ilce, h.ilce_id, h.trafo_id, h.trafo_adi,
+          SELECT h.id, h.sira_no, COALESCE(i.ad, 'Tanımsız İlçe (' || h.ilce_id || ')') AS ilce, h.ilce_id, h.trafo_id, h.trafo_adi,
                  h.hucre_tipi, h.durum, h.aciklama, h.ek_alanlar, h.guncelleme_tarihi
           FROM arizali_hucreler h
-          JOIN ilceler i ON i.id = h.ilce_id
+          LEFT JOIN ilceler i ON i.id = h.ilce_id
           WHERE h.ilce_id = ${me.sorumlu_ilce_id}
           ORDER BY h.id DESC
         `
       : await sql`
-          SELECT h.id, h.sira_no, i.ad AS ilce, h.ilce_id, h.trafo_id, h.trafo_adi,
+          SELECT h.id, h.sira_no, COALESCE(i.ad, 'Tanımsız İlçe (' || h.ilce_id || ')') AS ilce, h.ilce_id, h.trafo_id, h.trafo_adi,
                  h.hucre_tipi, h.durum, h.aciklama, h.ek_alanlar, h.guncelleme_tarihi
           FROM arizali_hucreler h
-          JOIN ilceler i ON i.id = h.ilce_id
+          LEFT JOIN ilceler i ON i.id = h.ilce_id
           ORDER BY h.id DESC
         `;
     return NextResponse.json({ rows });
