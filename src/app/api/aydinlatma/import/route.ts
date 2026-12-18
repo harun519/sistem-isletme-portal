@@ -129,7 +129,7 @@ export async function POST(req: NextRequest) {
 
     await sql`
       INSERT INTO islem_loglari (modul_kodu, kayit_id, kullanici_id, islem_turu, yeni_deger)
-      VALUES ('bekleyen_aydinlatmalar', 0, ${me.id}, 'EXCEL_YÜKLEME', ${JSON.stringify({ mod, eklenen, guncellenen, silinen, atlanan })}::jsonb)
+      VALUES ('bekleyen_aydinlatmalar', 0, ${me.id}, 'EKLEME', ${JSON.stringify({ kaynak: "EXCEL_YÜKLEME", mod, eklenen, guncellenen, silinen, atlanan })}::jsonb)
     `;
 
     return NextResponse.json({
