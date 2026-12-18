@@ -2474,7 +2474,7 @@ export default function PortalApp() {
                                 ? { asc: () => setCrmSirala("durum_asc"), ascLabel: "A → Z" }
                                 : undefined;
                             return (
-                              <th key={s.kod} className="px-4 py-3 whitespace-nowrap">
+                              <th key={s.kod} className="px-3 py-2.5 whitespace-normal leading-tight max-w-[140px] align-bottom">
                                 <span className="inline-flex items-center">
                                   <span>{s.ad}</span>
                                   {renderFiltreButon(s.kod, s.ad, rawVals, sortOpts)}
@@ -2483,7 +2483,7 @@ export default function PortalApp() {
                             );
                           })}
                         {modulAlanlari("crm").map((a) => (
-                          <th key={a.alan_kodu} className="px-4 py-3 whitespace-nowrap">
+                          <th key={a.alan_kodu} className="px-3 py-2.5 whitespace-normal leading-tight max-w-[140px] align-bottom">
                             <span className="inline-flex items-center">
                               <span>{a.alan_adi}</span>
                               {renderFiltreButon(`ek:${a.alan_kodu}`, a.alan_adi, crmler.map((r) => r.ek_alanlar?.[a.alan_kodu]))}
@@ -2535,10 +2535,10 @@ export default function PortalApp() {
                             })}
                           {modulAlanlari("crm").map((a) => (
                             <td key={a.alan_kodu} className="px-4 py-2.5">
-                              <span className="text-xs text-slate-700 font-medium">{formatSayiHucre(r.ek_alanlar?.[a.alan_kodu])}</span>
+                              <span className="text-xs text-slate-700 font-medium"><span className="block max-w-[220px] truncate" title={r.ek_alanlar?.[a.alan_kodu] ? String(r.ek_alanlar?.[a.alan_kodu]) : undefined}>{formatSayiHucre(r.ek_alanlar?.[a.alan_kodu])}</span></span>
                             </td>
                           ))}
-                          <td className="px-4 py-2.5 text-right whitespace-nowrap sticky right-0 bg-inherit shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.08)]">
+                          <td className={`px-3 py-2.5 text-right whitespace-nowrap sticky right-0 z-10 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.08)] ${sel ? "bg-amber-50" : isOdd ? "bg-slate-50" : "bg-white"}`}>
                             <button
                               onClick={(e) =>
                                 islemMenuAc(
@@ -2698,7 +2698,7 @@ export default function PortalApp() {
                                 ? { asc: () => setAydSirala("durum_asc"), ascLabel: "A → Z" }
                                 : undefined;
                             return (
-                              <th key={s.kod} className="px-4 py-3 whitespace-nowrap">
+                              <th key={s.kod} className="px-3 py-2.5 whitespace-normal leading-tight max-w-[140px] align-bottom">
                                 <span className="inline-flex items-center">
                                   <span>{s.ad}</span>
                                   {renderFiltreButon(s.kod, s.ad, rawVals, sortOpts)}
@@ -2707,7 +2707,7 @@ export default function PortalApp() {
                             );
                           })}
                         {modulAlanlari("aydinlatma").map((a) => (
-                          <th key={a.alan_kodu} className="px-4 py-3 whitespace-nowrap">
+                          <th key={a.alan_kodu} className="px-3 py-2.5 whitespace-normal leading-tight max-w-[140px] align-bottom">
                             <span className="inline-flex items-center">
                               <span>{a.alan_adi}</span>
                               {renderFiltreButon(`ek:${a.alan_kodu}`, a.alan_adi, aydinlatmalar.map((r) => r.ek_alanlar?.[a.alan_kodu]))}
@@ -2750,10 +2750,10 @@ export default function PortalApp() {
                             })}
                           {modulAlanlari("aydinlatma").map((a) => (
                             <td key={a.alan_kodu} className="px-4 py-2.5">
-                              <span className="text-xs text-slate-700 font-medium">{formatSayiHucre(r.ek_alanlar?.[a.alan_kodu])}</span>
+                              <span className="text-xs text-slate-700 font-medium"><span className="block max-w-[220px] truncate" title={r.ek_alanlar?.[a.alan_kodu] ? String(r.ek_alanlar?.[a.alan_kodu]) : undefined}>{formatSayiHucre(r.ek_alanlar?.[a.alan_kodu])}</span></span>
                             </td>
                           ))}
-                          <td className="px-4 py-2.5 text-right whitespace-nowrap sticky right-0 bg-inherit shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.08)]">
+                          <td className={`px-3 py-2.5 text-right whitespace-nowrap sticky right-0 z-10 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.08)] ${sel ? "bg-amber-50" : isOdd ? "bg-slate-50" : "bg-white"}`}>
                             <button
                               onClick={(e) =>
                                 islemMenuAc(
@@ -2914,7 +2914,7 @@ export default function PortalApp() {
                                 ? { asc: () => setHucreSirala("durum_asc"), ascLabel: "A → Z" }
                                 : undefined;
                             return (
-                              <th key={s.kod} className="px-4 py-3 whitespace-nowrap">
+                              <th key={s.kod} className="px-3 py-2.5 whitespace-normal leading-tight max-w-[140px] align-bottom">
                                 <span className="inline-flex items-center">
                                   <span>{s.ad}</span>
                                   {renderFiltreButon(s.kod, s.ad, rawVals, sortOpts)}
@@ -2923,7 +2923,7 @@ export default function PortalApp() {
                             );
                           })}
                         {modulAlanlari("hucreler").map((a) => (
-                          <th key={a.alan_kodu} className="px-4 py-3 whitespace-nowrap">
+                          <th key={a.alan_kodu} className="px-3 py-2.5 whitespace-normal leading-tight max-w-[140px] align-bottom">
                             <span className="inline-flex items-center">
                               <span>{a.alan_adi}</span>
                               {renderFiltreButon(`ek:${a.alan_kodu}`, a.alan_adi, hucreler.map((r) => r.ek_alanlar?.[a.alan_kodu]))}
@@ -2974,10 +2974,10 @@ export default function PortalApp() {
                             })}
                           {modulAlanlari("hucreler").map((a) => (
                             <td key={a.alan_kodu} className="px-4 py-2.5">
-                              <span className="text-xs text-slate-700 font-medium">{formatSayiHucre(r.ek_alanlar?.[a.alan_kodu])}</span>
+                              <span className="text-xs text-slate-700 font-medium"><span className="block max-w-[220px] truncate" title={r.ek_alanlar?.[a.alan_kodu] ? String(r.ek_alanlar?.[a.alan_kodu]) : undefined}>{formatSayiHucre(r.ek_alanlar?.[a.alan_kodu])}</span></span>
                             </td>
                           ))}
-                          <td className="px-4 py-2.5 text-right whitespace-nowrap sticky right-0 bg-inherit shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.08)]">
+                          <td className={`px-3 py-2.5 text-right whitespace-nowrap sticky right-0 z-10 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.08)] ${sel ? "bg-amber-50" : isOdd ? "bg-slate-50" : "bg-white"}`}>
                             <button
                               onClick={(e) =>
                                 islemMenuAc(
@@ -3642,7 +3642,7 @@ export default function PortalApp() {
                           </th>
                         )}
                         {modulAlanlari(ozelModulObj.modul_kodu).map((a, aIdx) => (
-                          <th key={a.alan_kodu} className="px-4 py-3 whitespace-nowrap">
+                          <th key={a.alan_kodu} className="px-3 py-2.5 whitespace-normal leading-tight max-w-[140px] align-bottom">
                             <span className="inline-flex items-center">
                               <span>
                                 {a.alan_adi}{" "}
@@ -3682,11 +3682,16 @@ export default function PortalApp() {
                             </td>
                           )}
                           {modulAlanlari(ozelModulObj.modul_kodu).map((a, aIdx) => (
-                            <td key={a.alan_kodu} className="px-4 py-2.5">
-                              <span className="text-xs text-slate-700 font-medium tabular-nums">{formatSayiHucre(r.veriler?.[a.alan_kodu])}</span>
+                            <td key={a.alan_kodu} className="px-3 py-2.5 max-w-[260px]">
+                              <span
+                                className="text-xs text-slate-700 font-medium tabular-nums block truncate"
+                                title={r.veriler?.[a.alan_kodu] ? String(r.veriler?.[a.alan_kodu]) : undefined}
+                              >
+                                {formatSayiHucre(r.veriler?.[a.alan_kodu])}
+                              </span>
                             </td>
                           ))}
-                          <td className="px-4 py-2.5 text-right whitespace-nowrap sticky right-0 bg-inherit shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.08)]">
+                          <td className={`px-3 py-2.5 text-right whitespace-nowrap sticky right-0 z-10 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.08)] ${sel ? "bg-amber-50" : isOdd ? "bg-slate-50" : "bg-white"}`}>
                             <button
                               onClick={(e) =>
                                 islemMenuAc(
