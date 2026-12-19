@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   ArrowRight,
   Download,
+  Gauge,
   Layers,
   Lightbulb,
   MapPin,
@@ -124,7 +125,7 @@ export default function IlceKarnesiView({
 
   useEffect(() => {
     let aktif = true;
-    fetch("/api/ilce-karnesi")
+    fetch("/api/ilce-karnesi", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : { dinamikSayimlar: [] }))
       .then((d) => {
         if (aktif && Array.isArray(d.dinamikSayimlar)) {
@@ -174,24 +175,57 @@ export default function IlceKarnesiView({
     [ilceAyd]
   );
 
-  const ilceDinamikKartlar = useMemo(() => {
-    return dinamikModuller.map((m) => {
-      const sayim = dinamikSayimlar.find(
-        (s) => s.modul_kodu === m.modul_kodu && norm(s.ilce_ad) === hedefNorm
-      );
-      return { ...m, adet: Number(sayim?.adet || 0) };
+  // SAİDİ / SAİFİ modülünü bul (3 ana karttan biri)
+  const saidiModul = useMemo(() => {
+    return (
+      dinamikModuller.find((m) => {
+        const key = norm(m.ad + " " + m.modul_kodu);
+        return key.includes("SAİDİ") || key.includes("SAIDI") || key.includes("SAİFİ") || key.includes("SAIFI");
+      }) || null
+    );
+  }, [dinamikModuller]);
+
+  const saidiBilgi = useMemo(() => {
+    if (!saidiModul) return { adet: 0, genelToplam: false };
+    const ilceRows = dinamikSayimlar.filter(
+      (s) => s.modul_kodu === saidiModul.modul_kodu && norm(s.ilce_ad) === hedefNorm
+    );
+    const ilceToplam = ilceRows.reduce((acc, s) => acc + Number(s.adet || 0), 0);
+    if (ilceToplam > 0) return { adet: ilceToplam, genelToplam: false };
+    const tumToplam = dinamikSayimlar
+      .filter((s) => s.modul_kodu === saidiModul.modul_kodu)
+      .reduce((acc, s) => acc + Number(s.adet || 0), 0);
+    return { adet: tumToplam, genelToplam: tumToplam > 0 };
+  }, [saidiModul, dinamikSayimlar, hedefNorm]);
+
+  // Diğer tüm modüller (CRM, Arızalı Hücreler ve kalan dinamik modüller) — sadece veri varsa (> 0) göster
+  const doluDigerModuller = useMemo(() => {
+    const liste: Array<{ key: string; ad: string; adet: number; tip: "crm" | "hucreler" | "dinamik" }> = [];
+    if (ilceCrm.length > 0) {
+      liste.push({ key: "crm", ad: "CRM SÜREÇLERİ", adet: ilceCrm.length, tip: "crm" });
+    }
+    if (ilceHuc.length > 0) {
+      liste.push({ key: "hucreler", ad: "ARIZALI HÜCRELER", adet: ilceHuc.length, tip: "hucreler" });
+    }
+    dinamikModuller.forEach((m) => {
+      if (saidiModul && m.modul_kodu === saidiModul.modul_kodu) return;
+      const sayim = dinamikSayimlar
+        .filter((s) => s.modul_kodu === m.modul_kodu && norm(s.ilce_ad) === hedefNorm)
+        .reduce((acc, s) => acc + Number(s.adet || 0), 0);
+      if (sayim > 0) {
+        liste.push({ key: m.modul_kodu, ad: m.ad, adet: sayim, tip: "dinamik" });
+      }
     });
-  }, [dinamikModuller, dinamikSayimlar, hedefNorm]);
+    return liste;
+  }, [ilceCrm.length, ilceHuc.length, dinamikModuller, dinamikSayimlar, hedefNorm, saidiModul]);
 
   function karnesiniIndir() {
     const tarihDamga = new Date().toISOString().slice(0, 10);
     const headers = ["Modül", "Metrik", "Değer"];
     const rows: (string | number)[][] = [
       ["GENEL", "İlçe", seciliIlceAd],
-      ["CRM SÜREÇLERİ", "Toplam Kayıt", ilceCrm.length],
       ["BEKLEYEN AYDINLATMALAR", "Toplam İş Emri", ilceAyd.length],
       ["BEKLEYEN AYDINLATMALAR", "En Yüksek Bekleme (Gün)", maxBekleme],
-      ["ARIZALI HÜCRELER", "Toplam Kayıt", ilceHuc.length],
       ["GÖRÜNTÜLÜ TEYİT", "Son Hafta", sonGtHafta?.etiket || "-"],
       ["GÖRÜNTÜLÜ TEYİT", "Toplam", gtToplam],
       ["GÖRÜNTÜLÜ TEYİT", "OK", gtBirim?.ok ?? 0],
@@ -200,7 +234,8 @@ export default function IlceKarnesiView({
       ["GÖRÜNTÜLÜ TEYİT", "Uygun", gtBirim?.suitable ?? 0],
       ["GÖRÜNTÜLÜ TEYİT", "Uygunsuz", gtBirim?.unsuitable ?? 0],
       ["GÖRÜNTÜLÜ TEYİT", "Uygunluk %", gtToplam > 0 ? fmtPct(gtUygunluk) : "-"],
-      ...ilceDinamikKartlar.map((d) => [d.ad, "Toplam Kayıt", d.adet]),
+      [saidiModul?.ad || "SAİDİ, SAİFİ, ODE", saidiBilgi.genelToplam ? "Genel Toplam Kayıt" : "Toplam Kayıt", saidiBilgi.adet],
+      ...doluDigerModuller.map((d) => [d.ad, "Toplam Kayıt", d.adet]),
     ];
     exportRowsToXlsx(
       `Ilce_Karnesi_${seciliIlceAd.replace(/\s+/g, "_")}_${tarihDamga}.xlsx`,
@@ -208,12 +243,15 @@ export default function IlceKarnesiView({
       rows,
       {
         title: `İLÇE KARNESİ — ${seciliIlceAd}`,
-        subtitle: `Balıkesir Sistem İşletme Portalı • Tüm modüller tek ekranda özet rapor`,
+        subtitle: `Balıkesir Sistem İşletme Portalı • Özet rapor`,
         theme: "navy",
         sheetName: seciliIlceAd.slice(0, 31),
       }
     );
   }
+
+  const barRenk =
+    gtUygunluk >= hedefU ? "bg-emerald-500" : gtUygunluk >= hedefU - 15 ? "bg-amber-500" : "bg-rose-500";
 
   return (
     <div className="space-y-5">
@@ -224,7 +262,7 @@ export default function IlceKarnesiView({
             İlçe Karnesi — {seciliIlceAd}
           </h2>
           <p className="text-sm text-slate-500">
-            Seçili ilçenin tüm modüllerdeki açık işleri ve performans özeti tek ekranda
+            Seçili ilçenin temel göstergeleri tek bakışta
           </p>
         </div>
         <button
@@ -258,52 +296,20 @@ export default function IlceKarnesiView({
         </div>
       )}
 
-      {/* Üst KPI Kartları */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <button
-          type="button"
-          onClick={() => onModuleOpen("crm", seciliIlceAd)}
-          className="text-left bg-white border border-slate-200 border-t-4 border-t-sky-500 rounded-2xl p-4 shadow-sm hover:shadow-md transition"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-600 uppercase">CRM Süreçleri</span>
-            <Activity className="w-4 h-4 text-sky-600" />
-          </div>
-          <p className="text-3xl font-extrabold text-slate-900 mt-2">{ilceCrm.length}</p>
-          <p className="text-xs text-slate-500 mt-1 flex items-center justify-between">
-            <span>Detaya git</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </p>
-        </button>
-
+      {/* 3 Ana KPI Kartı: Bekleyen Aydınlatma, Görüntülü Teyit, SAİDİ / SAİFİ */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <button
           type="button"
           onClick={() => onModuleOpen("aydinlatma", seciliIlceAd)}
-          className="text-left bg-white border border-slate-200 border-t-4 border-t-amber-500 rounded-2xl p-4 shadow-sm hover:shadow-md transition"
+          className="text-left bg-white border border-slate-200 border-t-4 border-t-amber-500 rounded-2xl p-5 shadow-sm hover:shadow-md transition"
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-600 uppercase">Bekleyen Aydınlatma</span>
             <Lightbulb className="w-4 h-4 text-amber-600" />
           </div>
-          <p className="text-3xl font-extrabold text-slate-900 mt-2">{ilceAyd.length}</p>
-          <p className="text-xs text-slate-500 mt-1 flex items-center justify-between">
-            <span>En yüksek: {maxBekleme} gün</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onModuleOpen("hucreler", seciliIlceAd)}
-          className="text-left bg-white border border-slate-200 border-t-4 border-t-rose-500 rounded-2xl p-4 shadow-sm hover:shadow-md transition"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-600 uppercase">Arızalı Hücreler</span>
-            <AlertTriangle className="w-4 h-4 text-rose-600" />
-          </div>
-          <p className="text-3xl font-extrabold text-slate-900 mt-2">{ilceHuc.length}</p>
-          <p className="text-xs text-slate-500 mt-1 flex items-center justify-between">
-            <span>Detaya git</span>
+          <p className="text-4xl font-extrabold text-slate-900 mt-3">{ilceAyd.length}</p>
+          <p className="text-xs text-slate-500 mt-2 flex items-center justify-between">
+            <span>En yüksek bekleme: {maxBekleme} gün</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </p>
         </button>
@@ -311,79 +317,89 @@ export default function IlceKarnesiView({
         <button
           type="button"
           onClick={() => onModuleOpen("goruntulu_teyit", seciliIlceAd)}
-          className="text-left bg-white border border-slate-200 border-t-4 border-t-violet-500 rounded-2xl p-4 shadow-sm hover:shadow-md transition"
+          className="text-left bg-white border border-slate-200 border-t-4 border-t-violet-500 rounded-2xl p-5 shadow-sm hover:shadow-md transition"
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-600 uppercase">Görüntülü Teyit</span>
             <Video className="w-4 h-4 text-violet-600" />
           </div>
-          <p className="text-3xl font-extrabold text-slate-900 mt-2">
+          <p className="text-4xl font-extrabold text-slate-900 mt-3">
             {gtToplam > 0 ? fmtPct(gtUygunluk) : "-"}
           </p>
-          <p className="text-xs text-slate-500 mt-1 flex items-center justify-between">
+          <p className="text-xs text-slate-500 mt-2 flex items-center justify-between">
             <span>{gtToplam > 0 ? `Eşleşme: ${fmtPct(gtEslesme)}` : "Veri yok"}</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            saidiModul
+              ? onModuleOpen(saidiModul.modul_kodu, saidiBilgi.genelToplam ? "TÜMÜ" : seciliIlceAd)
+              : undefined
+          }
+          className="text-left bg-white border border-slate-200 border-t-4 border-t-sky-500 rounded-2xl p-5 shadow-sm hover:shadow-md transition"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-slate-600 uppercase truncate">
+              {saidiModul?.ad || "SAİDİ, SAİFİ, ODE"}
+            </span>
+            <Gauge className="w-4 h-4 text-sky-600 shrink-0" />
+          </div>
+          <p className="text-4xl font-extrabold text-slate-900 mt-3">{saidiBilgi.adet}</p>
+          <p className="text-xs text-slate-500 mt-2 flex items-center justify-between">
+            <span>{saidiBilgi.genelToplam ? "Genel toplam kayıt" : "Detaya git"}</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </p>
         </button>
       </div>
 
-      {/* Görüntülü Teyit Detay Şeridi */}
+      {/* Tek Sade Görüntülü Teyit Şeridi */}
       {gtBirim && (
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-slate-900">
               Görüntülü Teyit — {sonGtHafta?.etiket}
             </h3>
-            <span className="text-xs text-slate-500">Hedef Eşleşme: %{hedefE} • Hedef Uygunluk: %{hedefU}</span>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
+              <span><strong>{gtToplam}</strong> toplam</span>
+              <span className="text-emerald-700"><strong>{gtBirim.ok}</strong> OK</span>
+              <span className="text-rose-700"><strong>{gtBirim.nok}</strong> NOK</span>
+              <span>Eşleşme <strong>{fmtPct(gtEslesme)}</strong></span>
+              <span className="text-slate-400">Hedef %{hedefU}</span>
+            </div>
           </div>
-          <div className="grid grid-cols-3 sm:grid-cols-6 gap-3 text-center">
-            <div className="bg-slate-50 rounded-xl p-2.5">
-              <p className="text-[11px] font-semibold text-slate-500">TOPLAM</p>
-              <p className="text-lg font-bold text-slate-900">{gtToplam}</p>
-            </div>
-            <div className="bg-emerald-50 rounded-xl p-2.5">
-              <p className="text-[11px] font-semibold text-emerald-700">OK</p>
-              <p className="text-lg font-bold text-emerald-800">{gtBirim.ok}</p>
-            </div>
-            <div className="bg-rose-50 rounded-xl p-2.5">
-              <p className="text-[11px] font-semibold text-rose-700">NOK</p>
-              <p className="text-lg font-bold text-rose-800">{gtBirim.nok}</p>
-            </div>
-            <div className={`${gtEslesme >= hedefE ? "bg-emerald-50" : "bg-rose-50"} rounded-xl p-2.5`}>
-              <p className="text-[11px] font-semibold text-slate-600">EŞLEŞME %</p>
-              <p className={`text-lg font-bold ${gtEslesme >= hedefE ? "text-emerald-800" : "text-rose-800"}`}>
-                {fmtPct(gtEslesme)}
-              </p>
-            </div>
-            <div className="bg-emerald-50 rounded-xl p-2.5">
-              <p className="text-[11px] font-semibold text-emerald-700">UYGUN</p>
-              <p className="text-lg font-bold text-emerald-800">{gtBirim.suitable}</p>
-            </div>
-            <div className={`${gtUygunluk >= hedefU ? "bg-emerald-50" : "bg-amber-50"} rounded-xl p-2.5`}>
-              <p className="text-[11px] font-semibold text-slate-600">UYGUNLUK %</p>
-              <p className={`text-lg font-bold ${gtUygunluk >= hedefU ? "text-emerald-800" : "text-amber-800"}`}>
-                {fmtPct(gtUygunluk)}
-              </p>
-            </div>
+          <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all duration-500 ${barRenk}`}
+              style={{ width: `${Math.min(100, Math.max(0, gtUygunluk))}%` }}
+            />
           </div>
         </div>
       )}
 
-      {/* Özel / Dinamik Modüller */}
-      {ilceDinamikKartlar.length > 0 && (
+      {/* Diğer Modüller — sadece veri (> 0) varsa görünür */}
+      {doluDigerModuller.length > 0 && (
         <div className="space-y-2.5">
-          <h3 className="text-sm font-bold text-slate-900">Özel Modüller ({seciliIlceAd})</h3>
+          <h3 className="text-sm font-bold text-slate-900">Modüller ({seciliIlceAd})</h3>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-            {ilceDinamikKartlar.map((m) => (
+            {doluDigerModuller.map((m) => (
               <button
-                key={m.modul_kodu}
+                key={m.key}
                 type="button"
-                onClick={() => onModuleOpen(m.modul_kodu, seciliIlceAd)}
+                onClick={() => onModuleOpen(m.key, seciliIlceAd)}
                 className="text-left bg-white border border-slate-200 rounded-xl p-3.5 hover:border-slate-400 transition"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-slate-700 truncate">{m.ad}</span>
-                  <Layers className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  {m.tip === "crm" ? (
+                    <Activity className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+                  ) : m.tip === "hucreler" ? (
+                    <AlertTriangle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                  ) : (
+                    <Layers className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  )}
                 </div>
                 <p className="text-2xl font-extrabold text-slate-900 mt-2">{m.adet}</p>
               </button>
@@ -391,78 +407,6 @@ export default function IlceKarnesiView({
           </div>
         </div>
       )}
-
-      {/* Son Kayıtlar Önizleme */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-          <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-            <h3 className="text-xs font-bold text-slate-800 uppercase">CRM Süreçleri (İlk 5)</h3>
-            <button onClick={() => onModuleOpen("crm", seciliIlceAd)} className="text-xs font-semibold text-sky-700 hover:underline">
-              Tümü →
-            </button>
-          </div>
-          <div className="divide-y divide-slate-100">
-            {ilceCrm.slice(0, 5).map((r) => (
-              <div key={r.id} className="px-4 py-2.5 text-xs flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="font-semibold text-slate-800 truncate">{r.talep_no} • {r.mahalle || r.trafo_adi || "-"}</p>
-                  <p className="text-[11px] text-slate-500 truncate">{r.surec}</p>
-                </div>
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 shrink-0">
-                  {r.durum}
-                </span>
-              </div>
-            ))}
-            {ilceCrm.length === 0 && <p className="p-4 text-xs text-slate-400 text-center">Kayıt yok.</p>}
-          </div>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-          <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-            <h3 className="text-xs font-bold text-slate-800 uppercase">Bekleyen Aydınlatma (En Uzun 5)</h3>
-            <button onClick={() => onModuleOpen("aydinlatma", seciliIlceAd)} className="text-xs font-semibold text-amber-700 hover:underline">
-              Tümü →
-            </button>
-          </div>
-          <div className="divide-y divide-slate-100">
-            {ilceAyd.slice(0, 5).map((r) => (
-              <div key={r.id} className="px-4 py-2.5 text-xs flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="font-semibold text-slate-800 truncate">{r.is_emri_no}</p>
-                  <p className="text-[11px] text-slate-500 truncate">{r.adres || "-"}</p>
-                </div>
-                <span className="text-[11px] font-bold text-amber-700 shrink-0">
-                  {Number(r.bekleme_suresi_gun || 0)} gün
-                </span>
-              </div>
-            ))}
-            {ilceAyd.length === 0 && <p className="p-4 text-xs text-slate-400 text-center">Kayıt yok.</p>}
-          </div>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-          <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-            <h3 className="text-xs font-bold text-slate-800 uppercase">Arızalı Hücreler (İlk 5)</h3>
-            <button onClick={() => onModuleOpen("hucreler", seciliIlceAd)} className="text-xs font-semibold text-rose-700 hover:underline">
-              Tümü →
-            </button>
-          </div>
-          <div className="divide-y divide-slate-100">
-            {ilceHuc.slice(0, 5).map((r) => (
-              <div key={r.id} className="px-4 py-2.5 text-xs flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="font-semibold text-slate-800 truncate">{r.trafo_adi}</p>
-                  <p className="text-[11px] text-slate-500 truncate">{r.hucre_tipi}</p>
-                </div>
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 shrink-0">
-                  {r.durum}
-                </span>
-              </div>
-            ))}
-            {ilceHuc.length === 0 && <p className="p-4 text-xs text-slate-400 text-center">Kayıt yok.</p>}
-          </div>
-        </div>
-      </div>
     </div>
   );
 }
