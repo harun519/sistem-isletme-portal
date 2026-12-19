@@ -22,9 +22,19 @@ const MODUL_ETIKET: Record<string, string> = {
   arizali_hucreler: "ARIZALI HÜCRELER",
 };
 
-function islemRozetRenk(tur: string): string {
-  const t = tur.toUpperCase();
-  if (t.includes("SİLME")) return "bg-rose-100 text-rose-800 border-rose-200";
+function getIslemEtiket(l: LogRow): string {
+  const kaynak = String(l.yeni_deger?.kaynak || "").toUpperCase();
+  if (kaynak === "EXCEL_YÜKLEME" || kaynak === "EXCEL_YUKLEME") return "EXCEL YÜKLEME";
+  if (kaynak === "GERİ_YÜKLEME" || kaynak === "GERI_YUKLEME") return "GERİ YÜKLEME";
+  if (kaynak === "EXCEL_YENILEME") return "EXCEL YENİLEME";
+  if (kaynak === "MODUL_SILME") return "MODÜL SİLME";
+  return l.islem_turu;
+}
+
+function islemRozetRenk(etiket: string): string {
+  const t = etiket.toUpperCase();
+  if (t.includes("SİLME") || t.includes("YENİLEME")) return "bg-rose-100 text-rose-800 border-rose-200";
+  if (t.includes("GERİ")) return "bg-violet-100 text-violet-800 border-violet-200";
   if (t.includes("EXCEL")) return "bg-emerald-100 text-emerald-800 border-emerald-200";
   if (t.includes("EKLEME")) return "bg-sky-100 text-sky-800 border-sky-200";
   return "bg-amber-100 text-amber-800 border-amber-200";
@@ -166,8 +176,8 @@ export default function IslemGecmisiTab() {
                   {MODUL_ETIKET[l.modul_kodu] || l.modul_kodu.toUpperCase()}
                 </td>
                 <td className="px-4 py-2.5">
-                  <span className={`px-2 py-0.5 rounded-full border font-semibold text-[11px] ${islemRozetRenk(l.islem_turu)}`}>
-                    {l.islem_turu}
+                  <span className={`px-2 py-0.5 rounded-full border font-semibold text-[11px] ${islemRozetRenk(getIslemEtiket(l))}`}>
+                    {getIslemEtiket(l)}
                   </span>
                 </td>
                 <td className="px-4 py-2.5 font-mono text-slate-500">{l.kayit_id || "-"}</td>

@@ -249,8 +249,27 @@ export function exportRowsToXlsx(
           const ref = `${colIndexToLetters(cIdx)}${rowNum}`;
           const badge = detectBadgeStyle(val);
           if (typeof val === "number" && Number.isFinite(val)) {
+            const abs = Math.abs(val);
+            const digits = abs === 0 ? 0 : abs < 0.001 ? 6 : abs < 1 ? 4 : 2;
+            const cleanNum = Number(val.toFixed(digits));
             const st = isZebra ? 10 : 9;
-            return `<c r="${ref}" s="${st}"><v>${val}</v></c>`;
+            return `<c r="${ref}" s="${st}"><v>${cleanNum}</v></c>`;
+          }
+          if (typeof val === "string") {
+            const trimmed = val.trim();
+            if (
+              /^[+-]?\d+(?:[.,]\d+)?[eE][+-]?\d+$/.test(trimmed) ||
+              /^[+-]?\d+[.,]\d{3,}$/.test(trimmed)
+            ) {
+              const parsed = Number(trimmed.replace(",", "."));
+              if (Number.isFinite(parsed)) {
+                const abs = Math.abs(parsed);
+                const digits = abs === 0 ? 0 : abs < 0.001 ? 6 : abs < 1 ? 4 : 2;
+                const cleanNum = Number(parsed.toFixed(digits));
+                const st = isZebra ? 10 : 9;
+                return `<c r="${ref}" s="${st}"><v>${cleanNum}</v></c>`;
+              }
+            }
           }
           const st = badge ?? (isZebra ? 4 : 0);
           return `<c r="${ref}" t="inlineStr" s="${st}"><is><t>${xmlEscape(val ?? "")}</t></is></c>`;

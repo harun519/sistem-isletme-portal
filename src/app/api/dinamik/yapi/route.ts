@@ -161,9 +161,17 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ ok: true });
     }
     if (tur === "modul" && modul_kodu) {
-      await sql`DELETE FROM dinamik_kayitlar WHERE modul_kodu = ${String(modul_kodu)}`;
-      await sql`DELETE FROM dinamik_alanlar WHERE modul_kodu = ${String(modul_kodu)}`;
-      await sql`DELETE FROM dinamik_moduller WHERE modul_kodu = ${String(modul_kodu)}`;
+      const mk = String(modul_kodu);
+      const snapshots = await sql`SELECT * FROM dinamik_kayitlar WHERE modul_kodu = ${mk}`;
+      if (snapshots.length > 0) {
+        await sql`
+          INSERT INTO islem_loglari (modul_kodu, kayit_id, kullanici_id, islem_turu, yeni_deger)
+          VALUES (${mk}, ${Number(snapshots[0].id)}, ${me.id}, 'TOPLU_SİLME', ${JSON.stringify({ kaynak: "MODUL_SILME", adet: snapshots.length, kayitlar: snapshots })}::jsonb)
+        `;
+      }
+      await sql`DELETE FROM dinamik_kayitlar WHERE modul_kodu = ${mk}`;
+      await sql`DELETE FROM dinamik_alanlar WHERE modul_kodu = ${mk}`;
+      await sql`DELETE FROM dinamik_moduller WHERE modul_kodu = ${mk}`;
       return NextResponse.json({ ok: true });
     }
     return NextResponse.json({ error: "Geçersiz silme isteği." }, { status: 400 });

@@ -199,25 +199,50 @@ export async function POST(req: NextRequest) {
       if (me.rol !== "admin") {
         return NextResponse.json({ error: "Mevcut kayıtları silip yenileme işlemini sadece yöneticiler yapabilir." }, { status: 403 });
       }
+      const logTbl = MODUL_LOG_KODU[modul] || modul;
       if (modul === "crm") {
-        const del = me.sorumlu_ilce_id
-          ? await sql`DELETE FROM crm_surecleri WHERE ilce_id = ${me.sorumlu_ilce_id} RETURNING id`
-          : await sql`DELETE FROM crm_surecleri RETURNING id`;
-        silinen = del.length;
+        const snaps = me.sorumlu_ilce_id
+          ? await sql`SELECT * FROM crm_surecleri WHERE ilce_id = ${me.sorumlu_ilce_id}`
+          : await sql`SELECT * FROM crm_surecleri`;
+        if (snaps.length > 0) {
+          await sql`
+            INSERT INTO islem_loglari (modul_kodu, kayit_id, kullanici_id, islem_turu, yeni_deger)
+            VALUES (${logTbl}, ${Number(snaps[0].id)}, ${me.id}, 'TOPLU_SİLME', ${JSON.stringify({ kaynak: "EXCEL_YENILEME", adet: snaps.length, kayitlar: snaps })}::jsonb)
+          `;
+          if (me.sorumlu_ilce_id) await sql`DELETE FROM crm_surecleri WHERE ilce_id = ${me.sorumlu_ilce_id}`;
+          else await sql`DELETE FROM crm_surecleri`;
+          silinen = snaps.length;
+        }
       } else if (modul === "aydinlatma") {
-        const del = me.sorumlu_ilce_id
-          ? await sql`DELETE FROM bekleyen_aydinlatmalar WHERE ilce_id = ${me.sorumlu_ilce_id} RETURNING id`
-          : await sql`DELETE FROM bekleyen_aydinlatmalar RETURNING id`;
-        silinen = del.length;
+        const snaps = me.sorumlu_ilce_id
+          ? await sql`SELECT * FROM bekleyen_aydinlatmalar WHERE ilce_id = ${me.sorumlu_ilce_id}`
+          : await sql`SELECT * FROM bekleyen_aydinlatmalar`;
+        if (snaps.length > 0) {
+          await sql`
+            INSERT INTO islem_loglari (modul_kodu, kayit_id, kullanici_id, islem_turu, yeni_deger)
+            VALUES (${logTbl}, ${Number(snaps[0].id)}, ${me.id}, 'TOPLU_SİLME', ${JSON.stringify({ kaynak: "EXCEL_YENILEME", adet: snaps.length, kayitlar: snaps })}::jsonb)
+          `;
+          if (me.sorumlu_ilce_id) await sql`DELETE FROM bekleyen_aydinlatmalar WHERE ilce_id = ${me.sorumlu_ilce_id}`;
+          else await sql`DELETE FROM bekleyen_aydinlatmalar`;
+          silinen = snaps.length;
+        }
       } else if (modul === "hucreler") {
-        const del = me.sorumlu_ilce_id
-          ? await sql`DELETE FROM arizali_hucreler WHERE ilce_id = ${me.sorumlu_ilce_id} RETURNING id`
-          : await sql`DELETE FROM arizali_hucreler RETURNING id`;
-        silinen = del.length;
+        const snaps = me.sorumlu_ilce_id
+          ? await sql`SELECT * FROM arizali_hucreler WHERE ilce_id = ${me.sorumlu_ilce_id}`
+          : await sql`SELECT * FROM arizali_hucreler`;
+        if (snaps.length > 0) {
+          await sql`
+            INSERT INTO islem_loglari (modul_kodu, kayit_id, kullanici_id, islem_turu, yeni_deger)
+            VALUES (${logTbl}, ${Number(snaps[0].id)}, ${me.id}, 'TOPLU_SİLME', ${JSON.stringify({ kaynak: "EXCEL_YENILEME", adet: snaps.length, kayitlar: snaps })}::jsonb)
+          `;
+          if (me.sorumlu_ilce_id) await sql`DELETE FROM arizali_hucreler WHERE ilce_id = ${me.sorumlu_ilce_id}`;
+          else await sql`DELETE FROM arizali_hucreler`;
+          silinen = snaps.length;
+        }
       }
     }
 
-    let eklenen = 0;
+    const batchPayload: Record<string, unknown>[] = [];
     let atlanan = 0;
 
     for (let rIdx = 0; rIdx < rows.length; rIdx++) {
@@ -263,64 +288,102 @@ export async function POST(req: NextRequest) {
       }
 
       if (modul === "crm") {
-        const talepNo = builtinVals.talep_no || `IMP-${Date.now()}-${rIdx + 1}`;
-        const surec = builtinVals.surec || "-";
-        const tarih = builtinVals.talep_tarihi ? parseDateValue(builtinVals.talep_tarihi) : null;
+        batchPayload.push({
+          talep_no: builtinVals.talep_no || `IMP-${Date.now()}-${rIdx + 1}`,
+          ilce_id: hedefIlce,
+          mahalle: builtinVals.mahalle || null,
+          trafo_adi: builtinVals.trafo_adi || null,
+          talep_tarihi: builtinVals.talep_tarihi ? parseDateValue(builtinVals.talep_tarihi) : null,
+          surec: builtinVals.surec || "-",
+          durum: builtinVals.durum || "AÇIK",
+          aciklama: builtinVals.aciklama || null,
+          ek_alanlar: ekAlanlar,
+        });
+      } else if (modul === "aydinlatma") {
+        batchPayload.push({
+          is_emri_no: builtinVals.is_emri_no || `IMP-${Date.now()}-${rIdx + 1}`,
+          ilce_id: hedefIlce,
+          adres: builtinVals.adres || null,
+          bekleme_suresi_gun: Number(String(builtinVals.bekleme_suresi_gun || "0").replace(/[^0-9]/g, "")) || 0,
+          durum: builtinVals.durum || "BEKLEMEDE",
+          aciklama: builtinVals.aciklama || null,
+          ek_alanlar: ekAlanlar,
+        });
+      } else if (modul === "hucreler") {
+        batchPayload.push({
+          sira_no: builtinVals.sira_no ? Number(builtinVals.sira_no.replace(/[^0-9]/g, "")) || null : null,
+          ilce_id: hedefIlce,
+          trafo_id: builtinVals.trafo_id || "-",
+          trafo_adi: builtinVals.trafo_adi || "-",
+          hucre_tipi: builtinVals.hucre_tipi || "-",
+          durum: builtinVals.durum || "ARIZALI",
+          aciklama: builtinVals.aciklama || null,
+          ek_alanlar: ekAlanlar,
+        });
+      }
+    }
+
+    const eklenen = batchPayload.length;
+    if (eklenen > 0) {
+      if (modul === "crm") {
         await sql`
           INSERT INTO crm_surecleri (talep_no, ilce_id, mahalle, trafo_adi, talep_tarihi, surec, durum, aciklama, ek_alanlar, olusturan_id, guncelleyen_id)
-          VALUES (
-            ${talepNo},
-            ${hedefIlce},
-            ${builtinVals.mahalle || null},
-            ${builtinVals.trafo_adi || null},
-            ${tarih},
-            ${surec},
-            ${builtinVals.durum || "AÇIK"},
-            ${builtinVals.aciklama || null},
-            ${JSON.stringify(ekAlanlar)}::jsonb,
+          SELECT
+            elem->>'talep_no',
+            (elem->>'ilce_id')::int,
+            NULLIF(elem->>'mahalle', ''),
+            NULLIF(elem->>'trafo_adi', ''),
+            NULLIF(elem->>'talep_tarihi', '')::date,
+            COALESCE(NULLIF(elem->>'surec', ''), '-'),
+            COALESCE(NULLIF(elem->>'durum', ''), 'AÇIK'),
+            NULLIF(elem->>'aciklama', ''),
+            COALESCE(elem->'ek_alanlar', '{}'::jsonb),
             ${me.id},
             ${me.id}
-          )
+          FROM jsonb_array_elements(${JSON.stringify(batchPayload)}::jsonb) AS elem
+          ON CONFLICT (talep_no) DO UPDATE SET
+            ilce_id = EXCLUDED.ilce_id,
+            mahalle = COALESCE(EXCLUDED.mahalle, crm_surecleri.mahalle),
+            trafo_adi = COALESCE(EXCLUDED.trafo_adi, crm_surecleri.trafo_adi),
+            talep_tarihi = COALESCE(EXCLUDED.talep_tarihi, crm_surecleri.talep_tarihi),
+            surec = EXCLUDED.surec,
+            durum = EXCLUDED.durum,
+            aciklama = COALESCE(EXCLUDED.aciklama, crm_surecleri.aciklama),
+            ek_alanlar = COALESCE(crm_surecleri.ek_alanlar, '{}'::jsonb) || EXCLUDED.ek_alanlar,
+            guncelleyen_id = EXCLUDED.guncelleyen_id
         `;
       } else if (modul === "aydinlatma") {
-        const isEmriNo = builtinVals.is_emri_no || `IMP-${Date.now()}-${rIdx + 1}`;
-        const bekleme = Number(String(builtinVals.bekleme_suresi_gun || "0").replace(/[^0-9]/g, "")) || 0;
         await sql`
           INSERT INTO bekleyen_aydinlatmalar (is_emri_no, ilce_id, adres, bekleme_suresi_gun, durum, aciklama, ek_alanlar, olusturan_id, guncelleyen_id)
-          VALUES (
-            ${isEmriNo},
-            ${hedefIlce},
-            ${builtinVals.adres || null},
-            ${bekleme},
-            ${builtinVals.durum || "BEKLEMEDE"},
-            ${builtinVals.aciklama || null},
-            ${JSON.stringify(ekAlanlar)}::jsonb,
+          SELECT
+            elem->>'is_emri_no',
+            (elem->>'ilce_id')::int,
+            NULLIF(elem->>'adres', ''),
+            COALESCE((elem->>'bekleme_suresi_gun')::int, 0),
+            COALESCE(NULLIF(elem->>'durum', ''), 'BEKLEMEDE'),
+            NULLIF(elem->>'aciklama', ''),
+            COALESCE(elem->'ek_alanlar', '{}'::jsonb),
             ${me.id},
             ${me.id}
-          )
+          FROM jsonb_array_elements(${JSON.stringify(batchPayload)}::jsonb) AS elem
         `;
       } else if (modul === "hucreler") {
-        const siraNo = builtinVals.sira_no
-          ? Number(builtinVals.sira_no.replace(/[^0-9]/g, "")) || null
-          : null;
         await sql`
           INSERT INTO arizali_hucreler (sira_no, ilce_id, trafo_id, trafo_adi, hucre_tipi, durum, aciklama, ek_alanlar, olusturan_id, guncelleyen_id)
-          VALUES (
-            ${siraNo},
-            ${hedefIlce},
-            ${builtinVals.trafo_id || "-"},
-            ${builtinVals.trafo_adi || "-"},
-            ${builtinVals.hucre_tipi || "-"},
-            ${builtinVals.durum || "ARIZALI"},
-            ${builtinVals.aciklama || null},
-            ${JSON.stringify(ekAlanlar)}::jsonb,
+          SELECT
+            NULLIF(elem->>'sira_no', '')::int,
+            (elem->>'ilce_id')::int,
+            COALESCE(NULLIF(elem->>'trafo_id', ''), '-'),
+            COALESCE(NULLIF(elem->>'trafo_adi', ''), '-'),
+            COALESCE(NULLIF(elem->>'hucre_tipi', ''), '-'),
+            COALESCE(NULLIF(elem->>'durum', ''), 'ARIZALI'),
+            NULLIF(elem->>'aciklama', ''),
+            COALESCE(elem->'ek_alanlar', '{}'::jsonb),
             ${me.id},
             ${me.id}
-          )
+          FROM jsonb_array_elements(${JSON.stringify(batchPayload)}::jsonb) AS elem
         `;
       }
-
-      eklenen++;
     }
 
     const logModul = MODUL_LOG_KODU[modul] || modul;
