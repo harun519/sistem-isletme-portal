@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { RefreshCw, Search } from "lucide-react";
+import { Download, RefreshCw, Search } from "lucide-react";
+import { exportRowsToXlsx } from "@/lib/excelExport";
 
 type LogRow = {
   id: number;
@@ -72,12 +73,13 @@ export default function IslemGecmisiTab() {
   const [hata, setHata] = useState<string | null>(null);
   const [arama, setArama] = useState("");
   const [modulFiltre, setModulFiltre] = useState("TÜMÜ");
+  const [islemFiltre, setIslemFiltre] = useState("TÜMÜ");
 
   async function yukle() {
     setYukleniyor(true);
     setHata(null);
     try {
-      const res = await fetch("/api/admin/loglar");
+      const res = await fetch("/api/admin/loglar", { cache: "no-store" });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Loglar alınamadı.");
       setLoglar(json.rows || []);
@@ -97,20 +99,50 @@ export default function IslemGecmisiTab() {
     [loglar]
   );
 
+  const islemTurleri = useMemo(
+    () => Array.from(new Set(loglar.map((l) => getIslemEtiket(l)).filter(Boolean))).sort((a, b) => a.localeCompare(b, "tr-TR")),
+    [loglar]
+  );
+
   const filtreli = useMemo(() => {
     const q = arama.trim().toLocaleLowerCase("tr-TR");
     return loglar.filter((l) => {
       if (modulFiltre !== "TÜMÜ" && l.modul_kodu !== modulFiltre) return false;
+      const etiket = getIslemEtiket(l);
+      if (islemFiltre !== "TÜMÜ" && etiket !== islemFiltre) return false;
       if (!q) return true;
       return (
         (l.kullanici_ad || "").toLocaleLowerCase("tr-TR").includes(q) ||
         (l.kullanici_eposta || "").toLocaleLowerCase("tr-TR").includes(q) ||
         l.modul_kodu.toLocaleLowerCase("tr-TR").includes(q) ||
+        etiket.toLocaleLowerCase("tr-TR").includes(q) ||
         l.islem_turu.toLocaleLowerCase("tr-TR").includes(q) ||
         formatDetay(l.yeni_deger).toLocaleLowerCase("tr-TR").includes(q)
       );
     });
-  }, [loglar, arama, modulFiltre]);
+  }, [loglar, arama, modulFiltre, islemFiltre]);
+
+  function excelIndir() {
+    if (filtreli.length === 0) return;
+    const tarihDamga = new Date().toISOString().slice(0, 10);
+    const headers = ["Tarih / Saat", "Kullanıcı", "E-posta", "Modül", "İşlem", "Kayıt ID", "Detay"];
+    const rows = filtreli.map((l) => [
+      formatTarih(l),
+      l.kullanici_ad || "Sistem / Silinmiş",
+      l.kullanici_eposta || "",
+      MODUL_ETIKET[l.modul_kodu] || l.modul_kodu.toUpperCase(),
+      getIslemEtiket(l),
+      l.kayit_id || "",
+      formatDetay(l.yeni_deger),
+    ]);
+    exportRowsToXlsx(`Islem_Gecmisi_${tarihDamga}.xlsx`, headers, rows, {
+      title: "SİSTEM İŞLETME PORTALI — İŞLEM GEÇMİŞİ",
+      subtitle: `Tarih: ${tarihDamga} • Kayıt Sayısı: ${rows.length} • Modül: ${modulFiltre} • İşlem: ${islemFiltre}`,
+      theme: "navy",
+      sheetName: "İşlem Geçmişi",
+      summaryRow: ["TOPLAM", `${rows.length} İşlem`, "", "", "", "", ""],
+    });
+  }
 
   return (
     <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
@@ -138,16 +170,42 @@ export default function IslemGecmisiTab() {
               </option>
             ))}
           </select>
+          <select
+            value={islemFiltre}
+            onChange={(e) => setIslemFiltre(e.target.value)}
+            className="px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg"
+          >
+            <option value="TÜMÜ">Tüm İşlemler</option>
+            {islemTurleri.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+          <span className="inline-flex items-center px-2.5 py-1.5 text-xs font-medium text-slate-600 bg-slate-100 rounded-lg">
+            {filtreli.length} kayıt
+          </span>
         </div>
-        <button
-          type="button"
-          onClick={yukle}
-          disabled={yukleniyor}
-          className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-slate-900 text-white rounded-lg hover:bg-slate-800 disabled:opacity-50"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${yukleniyor ? "animate-spin" : ""}`} />
-          Yenile
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={excelIndir}
+            disabled={filtreli.length === 0}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-lg disabled:opacity-40"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Excel&apos;e İndir
+          </button>
+          <button
+            type="button"
+            onClick={yukle}
+            disabled={yukleniyor}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-slate-900 text-white rounded-lg hover:bg-slate-800 disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${yukleniyor ? "animate-spin" : ""}`} />
+            Yenile
+          </button>
+        </div>
       </div>
 
       {hata && <div className="p-3 text-xs text-rose-700 bg-rose-50">{hata}</div>}

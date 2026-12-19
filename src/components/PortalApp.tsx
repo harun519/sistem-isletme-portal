@@ -400,12 +400,14 @@ export default function PortalApp() {
   const [dinamikExcelHedef, setDinamikExcelHedef] = useState<{ modul: string; ad: string; isBuiltin: boolean } | null>(null);
   const [ekAlanFiltre, setEkAlanFiltre] = useState<Record<string, string>>({});
   const [sutunFiltreler, setSutunFiltreler] = useState<Record<string, string[]>>({});
+  const [sutunAralikFiltreler, setSutunAralikFiltreler] = useState<Record<string, { min?: string; max?: string }>>({});
   const [acikSutunFiltre, setAcikSutunFiltre] = useState<{
     key: string;
     label: string;
     top: number;
     left: number;
     values: { val: string; count: number }[];
+    sayisalMod?: boolean;
     sortAsc?: () => void;
     sortDesc?: () => void;
     sortAscLabel?: string;
@@ -969,6 +971,44 @@ export default function PortalApp() {
     return secilen.includes(s === "" ? BOS_FILTRE : s);
   };
 
+  const sutunAralikUygun = (rawVal: unknown, aralik?: { min?: string; max?: string }) => {
+    if (!aralik) return true;
+    const minStr = (aralik.min ?? "").trim();
+    const maxStr = (aralik.max ?? "").trim();
+    if (!minStr && !maxStr) return true;
+    const minNum = minStr ? parseSayiDegeri(minStr) : null;
+    const maxNum = maxStr ? parseSayiDegeri(maxStr) : null;
+    if (minNum === null && maxNum === null) return true;
+    const valNum = parseSayiDegeri(rawVal);
+    if (valNum === null) return false;
+    if (minNum !== null && valNum < minNum) return false;
+    if (maxNum !== null && valNum > maxNum) return false;
+    return true;
+  };
+
+  const sutunOzetHesapla = (rawValues: unknown[]): { toplam: number; ort: number; adet: number } | null => {
+    if (!isSayisalSutun(rawValues)) return null;
+    let toplam = 0;
+    let adet = 0;
+    for (const rv of rawValues) {
+      const n = parseSayiDegeri(rv);
+      if (n !== null) {
+        toplam += n;
+        adet += 1;
+      }
+    }
+    if (adet === 0) return null;
+    return { toplam, ort: toplam / adet, adet };
+  };
+
+  const formatOzetSayi = (n: number): string => {
+    if (!Number.isFinite(n)) return "-";
+    if (Number.isInteger(n)) return n.toLocaleString("tr-TR");
+    const abs = Math.abs(n);
+    const digits = abs < 0.001 ? 6 : abs < 1 ? 4 : 2;
+    return n.toLocaleString("tr-TR", { minimumFractionDigits: 0, maximumFractionDigits: digits });
+  };
+
   const filtreliCrm = useMemo(() => {
     const q = arama.trim().toLowerCase();
     const aktifEkFiltreler = Object.entries(ekAlanFiltre).filter(([, v]) => v && v !== "TÜMÜ");
@@ -984,6 +1024,13 @@ export default function PortalApp() {
           ? r.ek_alanlar?.[fk.slice(3)]
           : (r as Record<string, unknown>)[fk];
         if (!sutunFiltreUygun(val, fArr)) return false;
+      }
+      for (const [fk, aralik] of Object.entries(sutunAralikFiltreler)) {
+        if (!aralik?.min && !aralik?.max) continue;
+        const val = fk.startsWith("ek:")
+          ? r.ek_alanlar?.[fk.slice(3)]
+          : (r as Record<string, unknown>)[fk];
+        if (!sutunAralikUygun(val, aralik)) return false;
       }
       if (!q) return true;
       return (
@@ -1003,7 +1050,7 @@ export default function PortalApp() {
       if (crmSirala === "talep_desc") return b.talep_no.localeCompare(a.talep_no, "tr-TR", { numeric: true });
       return 0;
     });
-  }, [crmler, arama, ilceFiltre, surecFiltre, crmSirala, ekAlanFiltre, sutunFiltreler]);
+  }, [crmler, arama, ilceFiltre, surecFiltre, crmSirala, ekAlanFiltre, sutunFiltreler, sutunAralikFiltreler]);
 
   const filtreliAydinlatma = useMemo(() => {
     const q = arama.trim().toLowerCase();
@@ -1021,6 +1068,13 @@ export default function PortalApp() {
           : (r as Record<string, unknown>)[fk];
         if (!sutunFiltreUygun(val, fArr)) return false;
       }
+      for (const [fk, aralik] of Object.entries(sutunAralikFiltreler)) {
+        if (!aralik?.min && !aralik?.max) continue;
+        const val = fk.startsWith("ek:")
+          ? r.ek_alanlar?.[fk.slice(3)]
+          : (r as Record<string, unknown>)[fk];
+        if (!sutunAralikUygun(val, aralik)) return false;
+      }
       if (!q) return true;
       return (
         r.is_emri_no.toLowerCase().includes(q) ||
@@ -1037,7 +1091,7 @@ export default function PortalApp() {
       if (aydSirala === "durum_asc") return a.durum.localeCompare(b.durum, "tr-TR");
       return 0;
     });
-  }, [aydinlatmalar, arama, ilceFiltre, aydDurumFiltre, aydSirala, ekAlanFiltre, sutunFiltreler]);
+  }, [aydinlatmalar, arama, ilceFiltre, aydDurumFiltre, aydSirala, ekAlanFiltre, sutunFiltreler, sutunAralikFiltreler]);
 
   const filtreliHucreler = useMemo(() => {
     const q = arama.trim().toLowerCase();
@@ -1054,6 +1108,13 @@ export default function PortalApp() {
           ? r.ek_alanlar?.[fk.slice(3)]
           : (r as Record<string, unknown>)[fk];
         if (!sutunFiltreUygun(val, fArr)) return false;
+      }
+      for (const [fk, aralik] of Object.entries(sutunAralikFiltreler)) {
+        if (!aralik?.min && !aralik?.max) continue;
+        const val = fk.startsWith("ek:")
+          ? r.ek_alanlar?.[fk.slice(3)]
+          : (r as Record<string, unknown>)[fk];
+        if (!sutunAralikUygun(val, aralik)) return false;
       }
       if (!q) return true;
       return (
@@ -1072,7 +1133,7 @@ export default function PortalApp() {
       if (hucreSirala === "durum_asc") return a.durum.localeCompare(b.durum, "tr-TR");
       return 0;
     });
-  }, [hucreler, arama, ilceFiltre, hucreDurumFiltre, hucreSirala, ekAlanFiltre, sutunFiltreler]);
+  }, [hucreler, arama, ilceFiltre, hucreDurumFiltre, hucreSirala, ekAlanFiltre, sutunFiltreler, sutunAralikFiltreler]);
 
   const filtreliDinamik = useMemo(() => {
     const q = arama.trim().toLowerCase();
@@ -1098,6 +1159,12 @@ export default function PortalApp() {
         if (fArr.length > 0 && fk.startsWith("dyn:")) {
           const val = r.veriler?.[fk.slice(4)];
           if (!sutunFiltreUygun(val, fArr)) return false;
+        }
+      }
+      for (const [fk, aralik] of Object.entries(sutunAralikFiltreler)) {
+        if (fk.startsWith("dyn:") && (aralik?.min || aralik?.max)) {
+          const val = r.veriler?.[fk.slice(4)];
+          if (!sutunAralikUygun(val, aralik)) return false;
         }
       }
       if (!q) return true;
@@ -1130,7 +1197,7 @@ export default function PortalApp() {
       }
       return dir * valA.localeCompare(valB, "tr-TR", { numeric: true });
     });
-  }, [dinamikKayitlar, dinamikAlanlar, aktifGorunum, arama, ilceFiltre, dinamikAlanFiltre, dinamikSirala, sutunFiltreler]);
+  }, [dinamikKayitlar, dinamikAlanlar, aktifGorunum, arama, ilceFiltre, dinamikAlanFiltre, dinamikSirala, sutunFiltreler, sutunAralikFiltreler]);
 
   async function guncelle(endpoint: string, payload: Record<string, unknown>) {
     try {
@@ -1306,11 +1373,18 @@ export default function PortalApp() {
       const headers = alanlar.map((a) => a.alan_adi);
       const kaynak = seciliMod ? filtreliDinamik.filter((r) => seciliSet.has(r.id)) : filtreliDinamik;
       const rows = kaynak.map((r) => alanlar.map((a) => r.veriler?.[a.alan_kodu] || ""));
+      const dynSummary = alanlar.map((a, idx) => {
+        const ozet = sutunOzetHesapla(kaynak.map((r) => r.veriler?.[a.alan_kodu]));
+        if (ozet) return `Σ ${formatOzetSayi(ozet.toplam)} (Ort: ${formatOzetSayi(ozet.ort)})`;
+        if (idx === 0) return `TOPLAM (${rows.length} kayıt)`;
+        return "";
+      });
       exportRowsToXlsx(`${(modObj?.ad || modul).replace(/\s+/g, "_")}${dosyaEk}_${tarihDamga}.xlsx`, headers, rows, {
         title: `SİSTEM İŞLETME PORTALI — ${(modObj?.ad || modul).toLocaleUpperCase("tr-TR")}`,
         subtitle: `Tarih: ${tarihDamga} • Kayıt Sayısı: ${rows.length} • ${kapsamEtiket}`,
         theme: "emerald",
         sheetName: (modObj?.ad || modul).slice(0, 31),
+        summaryRow: dynSummary,
       });
     }
   }
@@ -1716,6 +1790,7 @@ export default function PortalApp() {
             top: Math.max(8, top),
             left,
             values,
+            sayisalMod,
             sortAsc: sortOpts?.asc,
             sortDesc: sortOpts?.desc,
             sortAscLabel: autoAscLabel,
@@ -1731,16 +1806,19 @@ export default function PortalApp() {
     sortOpts?: { asc?: () => void; desc?: () => void; ascLabel?: string; descLabel?: string }
   ) => {
     const aktifSayi = (sutunFiltreler[key] || []).length;
+    const aralik = sutunAralikFiltreler[key];
+    const aralikAktif = Boolean(aralik?.min || aralik?.max);
+    const filtreAktif = aktifSayi > 0 || aralikAktif;
     return (
       <button
         type="button"
         onClick={(e) => sutunFiltreAc(e, key, label, rawValues, sortOpts)}
         className={`ml-1.5 inline-flex items-center justify-center p-1 rounded transition ${
-          aktifSayi > 0
+          filtreAktif
             ? "bg-amber-400/25 text-amber-300 hover:bg-amber-400/35"
             : "text-slate-400 hover:text-amber-300 hover:bg-slate-700"
         }`}
-        title={aktifSayi > 0 ? `${label} (${aktifSayi} filtre aktif)` : `${label} filtrele / sırala`}
+        title={filtreAktif ? `${label} (filtre aktif)` : `${label} filtrele / sırala`}
       >
         <Filter className="w-3 h-3" />
       </button>
@@ -1749,9 +1827,29 @@ export default function PortalApp() {
 
   function renderAktifFiltreRozetleri(labelResolver: (key: string) => string) {
     const aktif = Object.entries(sutunFiltreler).filter(([, arr]) => arr.length > 0);
-    if (aktif.length === 0) return null;
+    const aktifAralik = Object.entries(sutunAralikFiltreler).filter(([, r]) => r?.min || r?.max);
+    if (aktif.length === 0 && aktifAralik.length === 0) return null;
     return (
       <div className="flex flex-wrap items-center gap-1.5">
+        {aktifAralik.map(([k, r]) => (
+          <button
+            key={`range-${k}`}
+            type="button"
+            onClick={() =>
+              setSutunAralikFiltreler((p) => {
+                const n = { ...p };
+                delete n[k];
+                return n;
+              })
+            }
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-sky-50 text-sky-900 border border-sky-300 hover:bg-sky-100 transition"
+            title="Bu sayı aralığı filtresini kaldır"
+          >
+            <span>{labelResolver(k)}:</span>
+            <span className="tabular-nums">{r.min || "−∞"} – {r.max || "+∞"}</span>
+            <X className="w-3 h-3" />
+          </button>
+        ))}
         {aktif.map(([k, arr]) => (
           <button
             key={k}
@@ -1773,7 +1871,7 @@ export default function PortalApp() {
         ))}
         <button
           type="button"
-          onClick={() => setSutunFiltreler({})}
+          onClick={() => { setSutunFiltreler({}); setSutunAralikFiltreler({}); }}
           className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 bg-white border border-slate-300 hover:bg-slate-100 transition"
         >
           Filtreleri Temizle
@@ -1791,6 +1889,7 @@ export default function PortalApp() {
     setDinamikAlanFiltre({});
     setEkAlanFiltre({});
     setSutunFiltreler({});
+    setSutunAralikFiltreler({});
     setAcikSutunFiltre(null);
     setDinamikSirala({ alan: "__id", yon: "desc" });
     setSeciliIds([]);
@@ -2543,6 +2642,46 @@ export default function PortalApp() {
                         );
                       })}
                     </tbody>
+                    {filtreliCrm.length > 0 && (
+                      <tfoot className="sticky bottom-0 z-10 bg-slate-100 border-t-2 border-slate-300 text-xs font-semibold text-slate-700">
+                        <tr>
+                          <td className="px-3 py-2.5 text-center tabular-nums text-slate-900" title="Toplam talep">
+                            {filtreliCrm.length}
+                          </td>
+                          {siraliSabitSutunlar("crm")
+                            .filter((s) => sutunGorunurMu("crm", s.kod))
+                            .map((s, sIdx) => {
+                              const ozet = s.kod === "talep_no" ? null : sutunOzetHesapla(filtreliCrm.map((r) => (r as Record<string, unknown>)[s.kod]));
+                              return (
+                                <td key={`crm-sfoot-${s.kod}`} className="px-3 py-2 whitespace-nowrap tabular-nums">
+                                  {sIdx === 0 ? (
+                                    <span className="text-[11px] font-bold text-slate-600 uppercase">Özet ({filtreliCrm.length} talep)</span>
+                                  ) : ozet ? (
+                                    <div className="leading-tight">
+                                      <div className="text-slate-900">Σ {formatOzetSayi(ozet.toplam)}</div>
+                                      <div className="text-[10px] font-medium text-slate-500">Ort: {formatOzetSayi(ozet.ort)}</div>
+                                    </div>
+                                  ) : null}
+                                </td>
+                              );
+                            })}
+                          {modulAlanlari("crm").map((alan) => {
+                            const ozet = sutunOzetHesapla(filtreliCrm.map((r) => r.ek_alanlar?.[alan.alan_kodu]));
+                            return (
+                              <td key={`crm-foot-${alan.id}`} className="px-3 py-2 whitespace-nowrap tabular-nums">
+                                {ozet ? (
+                                  <div className="leading-tight">
+                                    <div className="text-slate-900">Σ {formatOzetSayi(ozet.toplam)}</div>
+                                    <div className="text-[10px] font-medium text-slate-500">Ort: {formatOzetSayi(ozet.ort)}</div>
+                                  </div>
+                                ) : null}
+                              </td>
+                            );
+                          })}
+                          <td className="px-3 py-2 sticky right-0 z-20 bg-slate-100" />
+                        </tr>
+                      </tfoot>
+                    )}
                   </table>
                 </div>
               </div>
@@ -2758,6 +2897,54 @@ export default function PortalApp() {
                         );
                       })}
                     </tbody>
+                    {filtreliAydinlatma.length > 0 && (
+                      <tfoot className="sticky bottom-0 z-10 bg-slate-100 border-t-2 border-slate-300 text-xs font-semibold text-slate-700">
+                        <tr>
+                          <td className="px-3 py-2.5 text-center tabular-nums text-slate-900" title="Toplam iş emri">
+                            {filtreliAydinlatma.length}
+                          </td>
+                          {siraliSabitSutunlar("aydinlatma")
+                            .filter((s) => sutunGorunurMu("aydinlatma", s.kod))
+                            .map((s, sIdx) => {
+                              const ozet = s.kod === "bekleme_suresi_gun"
+                                ? sutunOzetHesapla(filtreliAydinlatma.map((r) => r.bekleme_suresi_gun))
+                                : s.kod === "is_emri_no"
+                                ? null
+                                : sutunOzetHesapla(filtreliAydinlatma.map((r) => (r as Record<string, unknown>)[s.kod]));
+                              return (
+                                <td key={`ayd-sfoot-${s.kod}`} className="px-3 py-2 whitespace-nowrap tabular-nums">
+                                  {sIdx === 0 ? (
+                                    <span className="text-[11px] font-bold text-slate-600 uppercase">Özet ({filtreliAydinlatma.length} iş emri)</span>
+                                  ) : ozet ? (
+                                    <div className="leading-tight">
+                                      <div className="text-slate-900">
+                                        {s.kod === "bekleme_suresi_gun" ? `Ort: ${formatOzetSayi(ozet.ort)} gün` : `Σ ${formatOzetSayi(ozet.toplam)}`}
+                                      </div>
+                                      <div className="text-[10px] font-medium text-slate-500">
+                                        {s.kod === "bekleme_suresi_gun" ? `Σ ${formatOzetSayi(ozet.toplam)} gün` : `Ort: ${formatOzetSayi(ozet.ort)}`}
+                                      </div>
+                                    </div>
+                                  ) : null}
+                                </td>
+                              );
+                            })}
+                          {modulAlanlari("aydinlatma").map((alan) => {
+                            const ozet = sutunOzetHesapla(filtreliAydinlatma.map((r) => r.ek_alanlar?.[alan.alan_kodu]));
+                            return (
+                              <td key={`ayd-foot-${alan.id}`} className="px-3 py-2 whitespace-nowrap tabular-nums">
+                                {ozet ? (
+                                  <div className="leading-tight">
+                                    <div className="text-slate-900">Σ {formatOzetSayi(ozet.toplam)}</div>
+                                    <div className="text-[10px] font-medium text-slate-500">Ort: {formatOzetSayi(ozet.ort)}</div>
+                                  </div>
+                                ) : null}
+                              </td>
+                            );
+                          })}
+                          <td className="px-3 py-2 sticky right-0 z-20 bg-slate-100" />
+                        </tr>
+                      </tfoot>
+                    )}
                   </table>
                 </div>
               </div>
@@ -2989,6 +3176,48 @@ export default function PortalApp() {
                         </tr>
                       )}
                     </tbody>
+                    {filtreliHucreler.length > 0 && (
+                      <tfoot className="sticky bottom-0 z-10 bg-slate-100 border-t-2 border-slate-300 text-xs font-semibold text-slate-700">
+                        <tr>
+                          <td className="px-3 py-2.5 text-center tabular-nums text-slate-900" title="Toplam kayıt">
+                            {filtreliHucreler.length}
+                          </td>
+                          {siraliSabitSutunlar("hucreler")
+                            .filter((s) => sutunGorunurMu("hucreler", s.kod))
+                            .map((s, sIdx) => {
+                              const ozet = s.kod === "sira_no" || s.kod === "trafo_id"
+                                ? null
+                                : sutunOzetHesapla(filtreliHucreler.map((r) => (r as Record<string, unknown>)[s.kod]));
+                              return (
+                                <td key={`huc-sfoot-${s.kod}`} className="px-3 py-2 whitespace-nowrap tabular-nums">
+                                  {sIdx === 0 ? (
+                                    <span className="text-[11px] font-bold text-slate-600 uppercase">Özet ({filtreliHucreler.length})</span>
+                                  ) : ozet ? (
+                                    <div className="leading-tight">
+                                      <div className="text-slate-900">Σ {formatOzetSayi(ozet.toplam)}</div>
+                                      <div className="text-[10px] font-medium text-slate-500">Ort: {formatOzetSayi(ozet.ort)}</div>
+                                    </div>
+                                  ) : null}
+                                </td>
+                              );
+                            })}
+                          {modulAlanlari("hucreler").map((alan) => {
+                            const ozet = sutunOzetHesapla(filtreliHucreler.map((r) => r.ek_alanlar?.[alan.alan_kodu]));
+                            return (
+                              <td key={`huc-foot-${alan.id}`} className="px-3 py-2 whitespace-nowrap tabular-nums">
+                                {ozet ? (
+                                  <div className="leading-tight">
+                                    <div className="text-slate-900">Σ {formatOzetSayi(ozet.toplam)}</div>
+                                    <div className="text-[10px] font-medium text-slate-500">Ort: {formatOzetSayi(ozet.ort)}</div>
+                                  </div>
+                                ) : null}
+                              </td>
+                            );
+                          })}
+                          <td className="px-3 py-2 sticky right-0 z-20 bg-slate-100" />
+                        </tr>
+                      </tfoot>
+                    )}
                   </table>
                 </div>
               </div>
@@ -3703,6 +3932,31 @@ export default function PortalApp() {
                         </tr>
                       )}
                     </tbody>
+                    {filtreliDinamik.length > 0 && (
+                      <tfoot className="sticky bottom-0 z-10 bg-slate-100 border-t-2 border-slate-300 text-xs font-semibold text-slate-700">
+                        <tr>
+                          <td className="px-3 py-2.5 text-center tabular-nums text-slate-900" title="Toplam kayıt">
+                            {filtreliDinamik.length}
+                          </td>
+                          {modulAlanlari(ozelModulObj.modul_kodu).map((alan, aIdx) => {
+                            const ozet = sutunOzetHesapla(filtreliDinamik.map((r) => r.veriler?.[alan.alan_kodu]));
+                            return (
+                              <td key={`dyn-foot-${alan.id}`} className="px-3 py-2 whitespace-nowrap tabular-nums">
+                                {ozet ? (
+                                  <div className="leading-tight">
+                                    <div className="text-slate-900">Σ {formatOzetSayi(ozet.toplam)}</div>
+                                    <div className="text-[10px] font-medium text-slate-500">Ort: {formatOzetSayi(ozet.ort)}</div>
+                                  </div>
+                                ) : aIdx === 0 ? (
+                                  <span className="text-[11px] font-bold text-slate-600 uppercase">Özet ({filtreliDinamik.length})</span>
+                                ) : null}
+                              </td>
+                            );
+                          })}
+                          <td className="px-3 py-2 sticky right-0 z-20 bg-slate-100" />
+                        </tr>
+                      </tfoot>
+                    )}
                   </table>
                   </div>
                 </div>
@@ -5151,6 +5405,60 @@ export default function PortalApp() {
                     ↓ {acikSutunFiltre.sortDescLabel || "Z → A"}
                   </button>
                 )}
+              </div>
+            )}
+
+            {acikSutunFiltre.sayisalMod && (
+              <div className="px-2.5 py-2 border-b border-slate-100 bg-sky-50/50 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-sky-900">Sayı Aralığı (Min – Max)</span>
+                  {(sutunAralikFiltreler[acikSutunFiltre.key]?.min || sutunAralikFiltreler[acikSutunFiltre.key]?.max) && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSutunAralikFiltreler((prev) => {
+                          const copy = { ...prev };
+                          delete copy[acikSutunFiltre.key];
+                          return copy;
+                        })
+                      }
+                      className="text-[10px] font-medium text-sky-700 hover:underline"
+                    >
+                      Sıfırla
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="Min"
+                    value={sutunAralikFiltreler[acikSutunFiltre.key]?.min || ""}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSutunAralikFiltreler((prev) => ({
+                        ...prev,
+                        [acikSutunFiltre.key]: { ...prev[acikSutunFiltre.key], min: val },
+                      }));
+                    }}
+                    className="w-1/2 px-2 py-1 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-sky-400/50 tabular-nums"
+                  />
+                  <span className="text-slate-400">–</span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="Max"
+                    value={sutunAralikFiltreler[acikSutunFiltre.key]?.max || ""}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSutunAralikFiltreler((prev) => ({
+                        ...prev,
+                        [acikSutunFiltre.key]: { ...prev[acikSutunFiltre.key], max: val },
+                      }));
+                    }}
+                    className="w-1/2 px-2 py-1 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-sky-400/50 tabular-nums"
+                  />
+                </div>
               </div>
             )}
 
