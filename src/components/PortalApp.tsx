@@ -174,6 +174,48 @@ const HUCRE_TIPLERI = [
 ];
 const CRM_DURUMLAR = ["AÇIK", "İNCELEMEDE", "ONAYLANDI", "TAMAMLANDI", "İPTAL"];
 
+function parseSayiDegeri(raw: unknown): number | null {
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : null;
+  const s = String(raw).trim();
+  if (!s) return null;
+  // Tarih formatlarını sayı sanma (ör. 16.12.2026)
+  if (/^\d{1,2}\.\d{1,2}\.\d{4}$/.test(s)) return null;
+  // Bilimsel gösterim (ör. 2.55E-2, 1,71E-4)
+  if (/^[+-]?\d+(?:[.,]\d+)?[eE][+-]?\d+$/.test(s)) {
+    const n = Number(s.replace(",", "."));
+    return Number.isFinite(n) ? n : null;
+  }
+  // Türkçe binlik + ondalık (ör. 1.579,33)
+  if (/^[+-]?\d{1,3}(?:\.\d{3})+,\d+$/.test(s)) {
+    const n = Number(s.replace(/\./g, "").replace(",", "."));
+    return Number.isFinite(n) ? n : null;
+  }
+  // Tek virgüllü ondalık (ör. 0,0255)
+  if (/^[+-]?\d+,\d+$/.test(s)) {
+    const n = Number(s.replace(",", "."));
+    return Number.isFinite(n) ? n : null;
+  }
+  // İngilizce ondalık veya tam sayı (ör. 0.231179942, 459.47, 635)
+  if (/^[+-]?\d+(?:\.\d+)?$/.test(s)) {
+    const n = Number(s);
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
+function isSayisalSutun(rawValues: unknown[]): boolean {
+  let dolu = 0;
+  let sayisal = 0;
+  for (const rv of rawValues) {
+    const s = String(rv ?? "").trim();
+    if (!s) continue;
+    dolu++;
+    if (parseSayiDegeri(s) !== null) sayisal++;
+  }
+  return dolu > 0 && sayisal / dolu >= 0.8;
+}
+
 function formatSayiHucre(raw: unknown): string {
   if (raw === null || raw === undefined) return "-";
   const s = String(raw).trim();
@@ -1081,13 +1123,9 @@ export default function PortalApp() {
       if (seciliAlan?.alan_tipi === "date") {
         return dir * (parseTrDateNum(valA) - parseTrDateNum(valB));
       }
-      const numA = Number(valA.replace(/\./g, "").replace(",", "."));
-      const numB = Number(valB.replace(/\./g, "").replace(",", "."));
-      if (
-        (seciliAlan?.alan_tipi === "number" || isSiraAlani(seciliAlan || ({} as DinamikAlan))) &&
-        Number.isFinite(numA) &&
-        Number.isFinite(numB)
-      ) {
+      const numA = parseSayiDegeri(valA);
+      const numB = parseSayiDegeri(valB);
+      if (numA !== null && numB !== null) {
         return dir * (numA - numB);
       }
       return dir * valA.localeCompare(valB, "tr-TR", { numeric: true });
@@ -1645,13 +1683,24 @@ export default function PortalApp() {
       const v = s === "" ? BOS_FILTRE : s;
       map.set(v, (map.get(v) || 0) + 1);
     });
+    const sayisalMod = isSayisalSutun(rawValues);
     const values = Array.from(map.entries())
       .map(([val, count]) => ({ val, count }))
       .sort((a, b) => {
         if (a.val === BOS_FILTRE) return 1;
         if (b.val === BOS_FILTRE) return -1;
+        if (sayisalMod) {
+          const na = parseSayiDegeri(a.val);
+          const nb = parseSayiDegeri(b.val);
+          if (na !== null && nb !== null) return nb - na; // Büyükten küçüğe
+          if (na !== null) return -1;
+          if (nb !== null) return 1;
+        }
         return a.val.localeCompare(b.val, "tr-TR", { numeric: true });
       });
+
+    const autoAscLabel = sayisalMod ? "Küçük → Büyük" : sortOpts?.ascLabel;
+    const autoDescLabel = sayisalMod ? "Büyük → Küçük" : sortOpts?.descLabel;
 
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const popoverWidth = 264;
@@ -1669,8 +1718,8 @@ export default function PortalApp() {
             values,
             sortAsc: sortOpts?.asc,
             sortDesc: sortOpts?.desc,
-            sortAscLabel: sortOpts?.ascLabel,
-            sortDescLabel: sortOpts?.descLabel,
+            sortAscLabel: autoAscLabel,
+            sortDescLabel: autoDescLabel,
           }
     );
   }
@@ -5235,7 +5284,7 @@ export default function PortalApp() {
                         onChange={() => toggleVal(item.val)}
                         className="rounded border-slate-300 text-amber-600 focus:ring-amber-500"
                       />
-                      <span className="flex-1 truncate">{item.val}</span>
+                      <span className="flex-1 truncate tabular-nums" title={item.val}>{item.val === BOS_FILTRE ? item.val : formatSayiHucre(item.val)}</span>
                       <span className="text-[10px] text-slate-400 font-medium">{item.count}</span>
                     </label>
                   );
