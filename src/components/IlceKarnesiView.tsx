@@ -6,7 +6,6 @@ import {
   AlertTriangle,
   ArrowRight,
   Download,
-  Gauge,
   Layers,
   Lightbulb,
   MapPin,
@@ -175,29 +174,6 @@ export default function IlceKarnesiView({
     [ilceAyd]
   );
 
-  // SAİDİ / SAİFİ modülünü bul (3 ana karttan biri)
-  const saidiModul = useMemo(() => {
-    return (
-      dinamikModuller.find((m) => {
-        const key = norm(m.ad + " " + m.modul_kodu);
-        return key.includes("SAİDİ") || key.includes("SAIDI") || key.includes("SAİFİ") || key.includes("SAIFI");
-      }) || null
-    );
-  }, [dinamikModuller]);
-
-  const saidiBilgi = useMemo(() => {
-    if (!saidiModul) return { adet: 0, genelToplam: false };
-    const ilceRows = dinamikSayimlar.filter(
-      (s) => s.modul_kodu === saidiModul.modul_kodu && norm(s.ilce_ad) === hedefNorm
-    );
-    const ilceToplam = ilceRows.reduce((acc, s) => acc + Number(s.adet || 0), 0);
-    if (ilceToplam > 0) return { adet: ilceToplam, genelToplam: false };
-    const tumToplam = dinamikSayimlar
-      .filter((s) => s.modul_kodu === saidiModul.modul_kodu)
-      .reduce((acc, s) => acc + Number(s.adet || 0), 0);
-    return { adet: tumToplam, genelToplam: tumToplam > 0 };
-  }, [saidiModul, dinamikSayimlar, hedefNorm]);
-
   // Diğer tüm modüller (CRM, Arızalı Hücreler ve kalan dinamik modüller) — sadece veri varsa (> 0) göster
   const doluDigerModuller = useMemo(() => {
     const liste: Array<{ key: string; ad: string; adet: number; tip: "crm" | "hucreler" | "dinamik" }> = [];
@@ -208,7 +184,6 @@ export default function IlceKarnesiView({
       liste.push({ key: "hucreler", ad: "ARIZALI HÜCRELER", adet: ilceHuc.length, tip: "hucreler" });
     }
     dinamikModuller.forEach((m) => {
-      if (saidiModul && m.modul_kodu === saidiModul.modul_kodu) return;
       const sayim = dinamikSayimlar
         .filter((s) => s.modul_kodu === m.modul_kodu && norm(s.ilce_ad) === hedefNorm)
         .reduce((acc, s) => acc + Number(s.adet || 0), 0);
@@ -217,7 +192,7 @@ export default function IlceKarnesiView({
       }
     });
     return liste;
-  }, [ilceCrm.length, ilceHuc.length, dinamikModuller, dinamikSayimlar, hedefNorm, saidiModul]);
+  }, [ilceCrm.length, ilceHuc.length, dinamikModuller, dinamikSayimlar, hedefNorm]);
 
   function karnesiniIndir() {
     const tarihDamga = new Date().toISOString().slice(0, 10);
@@ -234,7 +209,6 @@ export default function IlceKarnesiView({
       ["GÖRÜNTÜLÜ TEYİT", "Uygun", gtBirim?.suitable ?? 0],
       ["GÖRÜNTÜLÜ TEYİT", "Uygunsuz", gtBirim?.unsuitable ?? 0],
       ["GÖRÜNTÜLÜ TEYİT", "Uygunluk %", gtToplam > 0 ? fmtPct(gtUygunluk) : "-"],
-      [saidiModul?.ad || "SAİDİ, SAİFİ, ODE", saidiBilgi.genelToplam ? "Genel Toplam Kayıt" : "Toplam Kayıt", saidiBilgi.adet],
       ...doluDigerModuller.map((d) => [d.ad, "Toplam Kayıt", d.adet]),
     ];
     exportRowsToXlsx(
@@ -296,8 +270,8 @@ export default function IlceKarnesiView({
         </div>
       )}
 
-      {/* 3 Ana KPI Kartı: Bekleyen Aydınlatma, Görüntülü Teyit, SAİDİ / SAİFİ */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      {/* 2 Ana KPI Kartı: Bekleyen Aydınlatma, Görüntülü Teyit */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <button
           type="button"
           onClick={() => onModuleOpen("aydinlatma", seciliIlceAd)}
@@ -332,27 +306,6 @@ export default function IlceKarnesiView({
           </p>
         </button>
 
-        <button
-          type="button"
-          onClick={() =>
-            saidiModul
-              ? onModuleOpen(saidiModul.modul_kodu, saidiBilgi.genelToplam ? "TÜMÜ" : seciliIlceAd)
-              : undefined
-          }
-          className="text-left bg-white border border-slate-200 border-t-4 border-t-sky-500 rounded-2xl p-5 shadow-sm hover:shadow-md transition"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-600 uppercase truncate">
-              {saidiModul?.ad || "SAİDİ, SAİFİ, ODE"}
-            </span>
-            <Gauge className="w-4 h-4 text-sky-600 shrink-0" />
-          </div>
-          <p className="text-4xl font-extrabold text-slate-900 mt-3">{saidiBilgi.adet}</p>
-          <p className="text-xs text-slate-500 mt-2 flex items-center justify-between">
-            <span>{saidiBilgi.genelToplam ? "Genel toplam kayıt" : "Detaya git"}</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </p>
-        </button>
       </div>
 
       {/* Tek Sade Görüntülü Teyit Şeridi */}
