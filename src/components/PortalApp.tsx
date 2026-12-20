@@ -2642,46 +2642,6 @@ export default function PortalApp() {
                         );
                       })}
                     </tbody>
-                    {filtreliCrm.length > 0 && (
-                      <tfoot className="sticky bottom-0 z-10 bg-slate-100 border-t-2 border-slate-300 text-xs font-semibold text-slate-700">
-                        <tr>
-                          <td className="px-3 py-2.5 text-center tabular-nums text-slate-900" title="Toplam talep">
-                            {filtreliCrm.length}
-                          </td>
-                          {siraliSabitSutunlar("crm")
-                            .filter((s) => sutunGorunurMu("crm", s.kod))
-                            .map((s, sIdx) => {
-                              const ozet = s.kod === "talep_no" ? null : sutunOzetHesapla(filtreliCrm.map((r) => (r as Record<string, unknown>)[s.kod]));
-                              return (
-                                <td key={`crm-sfoot-${s.kod}`} className="px-3 py-2 whitespace-nowrap tabular-nums">
-                                  {sIdx === 0 ? (
-                                    <span className="text-[11px] font-bold text-slate-600 uppercase">Özet ({filtreliCrm.length} talep)</span>
-                                  ) : ozet ? (
-                                    <div className="leading-tight">
-                                      <div className="text-slate-900">Σ {formatOzetSayi(ozet.toplam)}</div>
-                                      <div className="text-[10px] font-medium text-slate-500">Ort: {formatOzetSayi(ozet.ort)}</div>
-                                    </div>
-                                  ) : null}
-                                </td>
-                              );
-                            })}
-                          {modulAlanlari("crm").map((alan) => {
-                            const ozet = sutunOzetHesapla(filtreliCrm.map((r) => r.ek_alanlar?.[alan.alan_kodu]));
-                            return (
-                              <td key={`crm-foot-${alan.id}`} className="px-3 py-2 whitespace-nowrap tabular-nums">
-                                {ozet ? (
-                                  <div className="leading-tight">
-                                    <div className="text-slate-900">Σ {formatOzetSayi(ozet.toplam)}</div>
-                                    <div className="text-[10px] font-medium text-slate-500">Ort: {formatOzetSayi(ozet.ort)}</div>
-                                  </div>
-                                ) : null}
-                              </td>
-                            );
-                          })}
-                          <td className="px-3 py-2 sticky right-0 z-20 bg-slate-100" />
-                        </tr>
-                      </tfoot>
-                    )}
                   </table>
                 </div>
               </div>
@@ -2897,54 +2857,6 @@ export default function PortalApp() {
                         );
                       })}
                     </tbody>
-                    {filtreliAydinlatma.length > 0 && (
-                      <tfoot className="sticky bottom-0 z-10 bg-slate-100 border-t-2 border-slate-300 text-xs font-semibold text-slate-700">
-                        <tr>
-                          <td className="px-3 py-2.5 text-center tabular-nums text-slate-900" title="Toplam iş emri">
-                            {filtreliAydinlatma.length}
-                          </td>
-                          {siraliSabitSutunlar("aydinlatma")
-                            .filter((s) => sutunGorunurMu("aydinlatma", s.kod))
-                            .map((s, sIdx) => {
-                              const ozet = s.kod === "bekleme_suresi_gun"
-                                ? sutunOzetHesapla(filtreliAydinlatma.map((r) => r.bekleme_suresi_gun))
-                                : s.kod === "is_emri_no"
-                                ? null
-                                : sutunOzetHesapla(filtreliAydinlatma.map((r) => (r as Record<string, unknown>)[s.kod]));
-                              return (
-                                <td key={`ayd-sfoot-${s.kod}`} className="px-3 py-2 whitespace-nowrap tabular-nums">
-                                  {sIdx === 0 ? (
-                                    <span className="text-[11px] font-bold text-slate-600 uppercase">Özet ({filtreliAydinlatma.length} iş emri)</span>
-                                  ) : ozet ? (
-                                    <div className="leading-tight">
-                                      <div className="text-slate-900">
-                                        {s.kod === "bekleme_suresi_gun" ? `Ort: ${formatOzetSayi(ozet.ort)} gün` : `Σ ${formatOzetSayi(ozet.toplam)}`}
-                                      </div>
-                                      <div className="text-[10px] font-medium text-slate-500">
-                                        {s.kod === "bekleme_suresi_gun" ? `Σ ${formatOzetSayi(ozet.toplam)} gün` : `Ort: ${formatOzetSayi(ozet.ort)}`}
-                                      </div>
-                                    </div>
-                                  ) : null}
-                                </td>
-                              );
-                            })}
-                          {modulAlanlari("aydinlatma").map((alan) => {
-                            const ozet = sutunOzetHesapla(filtreliAydinlatma.map((r) => r.ek_alanlar?.[alan.alan_kodu]));
-                            return (
-                              <td key={`ayd-foot-${alan.id}`} className="px-3 py-2 whitespace-nowrap tabular-nums">
-                                {ozet ? (
-                                  <div className="leading-tight">
-                                    <div className="text-slate-900">Σ {formatOzetSayi(ozet.toplam)}</div>
-                                    <div className="text-[10px] font-medium text-slate-500">Ort: {formatOzetSayi(ozet.ort)}</div>
-                                  </div>
-                                ) : null}
-                              </td>
-                            );
-                          })}
-                          <td className="px-3 py-2 sticky right-0 z-20 bg-slate-100" />
-                        </tr>
-                      </tfoot>
-                    )}
                   </table>
                 </div>
               </div>
@@ -3176,48 +3088,6 @@ export default function PortalApp() {
                         </tr>
                       )}
                     </tbody>
-                    {filtreliHucreler.length > 0 && (
-                      <tfoot className="sticky bottom-0 z-10 bg-slate-100 border-t-2 border-slate-300 text-xs font-semibold text-slate-700">
-                        <tr>
-                          <td className="px-3 py-2.5 text-center tabular-nums text-slate-900" title="Toplam kayıt">
-                            {filtreliHucreler.length}
-                          </td>
-                          {siraliSabitSutunlar("hucreler")
-                            .filter((s) => sutunGorunurMu("hucreler", s.kod))
-                            .map((s, sIdx) => {
-                              const ozet = s.kod === "sira_no" || s.kod === "trafo_id"
-                                ? null
-                                : sutunOzetHesapla(filtreliHucreler.map((r) => (r as Record<string, unknown>)[s.kod]));
-                              return (
-                                <td key={`huc-sfoot-${s.kod}`} className="px-3 py-2 whitespace-nowrap tabular-nums">
-                                  {sIdx === 0 ? (
-                                    <span className="text-[11px] font-bold text-slate-600 uppercase">Özet ({filtreliHucreler.length})</span>
-                                  ) : ozet ? (
-                                    <div className="leading-tight">
-                                      <div className="text-slate-900">Σ {formatOzetSayi(ozet.toplam)}</div>
-                                      <div className="text-[10px] font-medium text-slate-500">Ort: {formatOzetSayi(ozet.ort)}</div>
-                                    </div>
-                                  ) : null}
-                                </td>
-                              );
-                            })}
-                          {modulAlanlari("hucreler").map((alan) => {
-                            const ozet = sutunOzetHesapla(filtreliHucreler.map((r) => r.ek_alanlar?.[alan.alan_kodu]));
-                            return (
-                              <td key={`huc-foot-${alan.id}`} className="px-3 py-2 whitespace-nowrap tabular-nums">
-                                {ozet ? (
-                                  <div className="leading-tight">
-                                    <div className="text-slate-900">Σ {formatOzetSayi(ozet.toplam)}</div>
-                                    <div className="text-[10px] font-medium text-slate-500">Ort: {formatOzetSayi(ozet.ort)}</div>
-                                  </div>
-                                ) : null}
-                              </td>
-                            );
-                          })}
-                          <td className="px-3 py-2 sticky right-0 z-20 bg-slate-100" />
-                        </tr>
-                      </tfoot>
-                    )}
                   </table>
                 </div>
               </div>
@@ -3932,31 +3802,6 @@ export default function PortalApp() {
                         </tr>
                       )}
                     </tbody>
-                    {filtreliDinamik.length > 0 && (
-                      <tfoot className="sticky bottom-0 z-10 bg-slate-100 border-t-2 border-slate-300 text-xs font-semibold text-slate-700">
-                        <tr>
-                          <td className="px-3 py-2.5 text-center tabular-nums text-slate-900" title="Toplam kayıt">
-                            {filtreliDinamik.length}
-                          </td>
-                          {modulAlanlari(ozelModulObj.modul_kodu).map((alan, aIdx) => {
-                            const ozet = sutunOzetHesapla(filtreliDinamik.map((r) => r.veriler?.[alan.alan_kodu]));
-                            return (
-                              <td key={`dyn-foot-${alan.id}`} className="px-3 py-2 whitespace-nowrap tabular-nums">
-                                {ozet ? (
-                                  <div className="leading-tight">
-                                    <div className="text-slate-900">Σ {formatOzetSayi(ozet.toplam)}</div>
-                                    <div className="text-[10px] font-medium text-slate-500">Ort: {formatOzetSayi(ozet.ort)}</div>
-                                  </div>
-                                ) : aIdx === 0 ? (
-                                  <span className="text-[11px] font-bold text-slate-600 uppercase">Özet ({filtreliDinamik.length})</span>
-                                ) : null}
-                              </td>
-                            );
-                          })}
-                          <td className="px-3 py-2 sticky right-0 z-20 bg-slate-100" />
-                        </tr>
-                      </tfoot>
-                    )}
                   </table>
                   </div>
                 </div>
