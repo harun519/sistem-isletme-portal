@@ -32,6 +32,9 @@ export async function POST() {
   try {
     const me = await getSessionUser();
     if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
+    if (me.rol !== "admin") {
+      return NextResponse.json({ error: "Senkronizasyon işlemi sadece admin tarafından yapılabilir." }, { status: 403 });
+    }
 
     let rawUrl = (
       process.env.GORUNTULU_TEYIT_SUPABASE_URL || "https://xyphsavbyhpwkcwmvzgw.supabase.co"

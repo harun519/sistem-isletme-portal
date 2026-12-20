@@ -26,6 +26,27 @@ export async function GET(req: NextRequest) {
     const modulKodu = MODUL_KODU_MAP[rawModul] || rawModul;
     const sql = getSql();
 
+    // İlçeye bağlı kullanıcı başka bir ilçenin kayıt geçmişini okuyamasın
+    if (me.sorumlu_ilce_id) {
+      let yetkili = false;
+      if (modulKodu === "crm_surecleri") {
+        const r = await sql`SELECT 1 FROM crm_surecleri WHERE id = ${kayitId} AND ilce_id = ${me.sorumlu_ilce_id} LIMIT 1`;
+        yetkili = r.length > 0;
+      } else if (modulKodu === "bekleyen_aydinlatmalar") {
+        const r = await sql`SELECT 1 FROM bekleyen_aydinlatmalar WHERE id = ${kayitId} AND ilce_id = ${me.sorumlu_ilce_id} LIMIT 1`;
+        yetkili = r.length > 0;
+      } else if (modulKodu === "arizali_hucreler") {
+        const r = await sql`SELECT 1 FROM arizali_hucreler WHERE id = ${kayitId} AND ilce_id = ${me.sorumlu_ilce_id} LIMIT 1`;
+        yetkili = r.length > 0;
+      } else {
+        const r = await sql`SELECT 1 FROM dinamik_kayitlar WHERE id = ${kayitId} AND modul_kodu = ${modulKodu} AND ilce_id = ${me.sorumlu_ilce_id} LIMIT 1`;
+        yetkili = r.length > 0;
+      }
+      if (!yetkili) {
+        return NextResponse.json({ error: "Bu kaydın geçmişini görüntüleme yetkiniz yok." }, { status: 403 });
+      }
+    }
+
     const rows = await sql`
       SELECT
         l.id,

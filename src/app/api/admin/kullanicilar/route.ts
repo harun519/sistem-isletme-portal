@@ -70,7 +70,10 @@ export async function PATCH(req: NextRequest) {
     if (!id) return NextResponse.json({ error: "Kullanıcı ID zorunludur." }, { status: 400 });
 
     const sql = getSql();
-    if (yeni_sifre && String(yeni_sifre).length >= 6) {
+    if (yeni_sifre !== undefined && yeni_sifre !== null && String(yeni_sifre).trim() !== "") {
+      if (String(yeni_sifre).length < 6) {
+        return NextResponse.json({ error: "Yeni şifre en az 6 karakter olmalıdır." }, { status: 400 });
+      }
       const sifre_hash = hashPassword(String(yeni_sifre));
       await sql`
         UPDATE kullanicilar
@@ -78,6 +81,18 @@ export async function PATCH(req: NextRequest) {
         WHERE id = ${id}
       `;
     }
+
+    // Son aktif admin hesabının pasife alınmasını veya rolünün düşürülmesini engelle
+    if ((rol !== undefined && rol !== "admin") || aktif === false) {
+      const hedef = await sql`SELECT rol, aktif FROM kullanicilar WHERE id = ${id} LIMIT 1`;
+      if (hedef.length > 0 && hedef[0].rol === "admin" && hedef[0].aktif) {
+        const sayim = await sql`SELECT COUNT(*)::int AS adet FROM kullanicilar WHERE rol = 'admin' AND aktif = TRUE`;
+        if (Number(sayim[0]?.adet || 0) <= 1) {
+          return NextResponse.json({ error: "Sistemde en az bir aktif admin hesabı kalmalıdır." }, { status: 400 });
+        }
+      }
+    }
+
     await sql`
       UPDATE kullanicilar
       SET rol = COALESCE(${rol ?? null}, rol),
@@ -105,12 +120,23 @@ export async function DELETE(req: NextRequest) {
     }
 
     const sql = getSql();
+    const hedef = await sql`SELECT rol, aktif FROM kullanicilar WHERE id = ${id} LIMIT 1`;
+    if (hedef.length > 0 && hedef[0].rol === "admin" && hedef[0].aktif) {
+      const sayim = await sql`SELECT COUNT(*)::int AS adet FROM kullanicilar WHERE rol = 'admin' AND aktif = TRUE`;
+      if (Number(sayim[0]?.adet || 0) <= 1) {
+        return NextResponse.json({ error: "Sistemdeki son aktif admin hesabı silinemez." }, { status: 400 });
+      }
+    }
+
+    // Kullanıcının eklediği/güncellediği hiçbir kayıt silinmez; yalnızca kullanıcı bağı NULL yapılır
     await sql`UPDATE bekleyen_aydinlatmalar SET olusturan_id = NULL WHERE olusturan_id = ${id}`;
     await sql`UPDATE bekleyen_aydinlatmalar SET guncelleyen_id = NULL WHERE guncelleyen_id = ${id}`;
     await sql`UPDATE arizali_hucreler SET olusturan_id = NULL WHERE olusturan_id = ${id}`;
     await sql`UPDATE arizali_hucreler SET guncelleyen_id = NULL WHERE guncelleyen_id = ${id}`;
     await sql`UPDATE crm_surecleri SET olusturan_id = NULL WHERE olusturan_id = ${id}`;
     await sql`UPDATE crm_surecleri SET guncelleyen_id = NULL WHERE guncelleyen_id = ${id}`;
+    await sql`UPDATE dinamik_kayitlar SET olusturan_id = NULL WHERE olusturan_id = ${id}`;
+    await sql`UPDATE dinamik_kayitlar SET guncelleyen_id = NULL WHERE guncelleyen_id = ${id}`;
     await sql`UPDATE islem_loglari SET kullanici_id = NULL WHERE kullanici_id = ${id}`;
     await sql`DELETE FROM kullanicilar WHERE id = ${id}`;
 

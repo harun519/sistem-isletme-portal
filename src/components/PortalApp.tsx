@@ -4218,7 +4218,7 @@ export default function PortalApp() {
                   <input required type="password" minLength={6} placeholder="Geçici Şifre" value={formData.sifre || ""} onChange={(e) => setFormData({ ...formData, sifre: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
                   <select value={formData.rol || "operator"} onChange={(e) => setFormData({ ...formData, rol: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">
                     <option value="operator">Operatör</option>
-                    <option value="izleyici">İzleyici</option>
+                    <option value="izleyici">Standart Kullanıcı (Ekleme / Düzenleme / Silme)</option>
                     <option value="admin">Admin</option>
                   </select>
                   <select value={formData.sorumlu_ilce_id || ""} onChange={(e) => setFormData({ ...formData, sorumlu_ilce_id: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">

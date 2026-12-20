@@ -48,6 +48,9 @@ export async function POST(req: NextRequest) {
   try {
     const me = await getSessionUser();
     if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
+    if (me.sorumlu_ilce_id) {
+      return NextResponse.json({ error: "Toplu Excel yükleme sadece tüm ilçelere yetkili kullanıcılar tarafından yapılabilir." }, { status: 403 });
+    }
 
     const body = await req.json();
     const modulKodu = String(body?.modul_kodu || "").trim();
