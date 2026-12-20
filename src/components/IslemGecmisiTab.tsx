@@ -29,6 +29,7 @@ function getIslemEtiket(l: LogRow): string {
   if (kaynak === "GERİ_YÜKLEME" || kaynak === "GERI_YUKLEME") return "GERİ YÜKLEME";
   if (kaynak === "EXCEL_YENILEME") return "EXCEL YENİLEME";
   if (kaynak === "MODUL_SILME") return "MODÜL SİLME";
+  if (kaynak === "WEBHOOK") return "OTOMATİK AKTARIM";
   return l.islem_turu;
 }
 
@@ -37,6 +38,7 @@ function islemRozetRenk(etiket: string): string {
   if (t.includes("SİLME") || t.includes("YENİLEME")) return "bg-rose-100 text-rose-800 border-rose-200";
   if (t.includes("GERİ")) return "bg-violet-100 text-violet-800 border-violet-200";
   if (t.includes("EXCEL")) return "bg-emerald-100 text-emerald-800 border-emerald-200";
+  if (t.includes("OTOMATİK")) return "bg-indigo-100 text-indigo-800 border-indigo-200";
   if (t.includes("EKLEME")) return "bg-sky-100 text-sky-800 border-sky-200";
   return "bg-amber-100 text-amber-800 border-amber-200";
 }
