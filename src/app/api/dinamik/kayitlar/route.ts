@@ -113,12 +113,19 @@ export async function PATCH(req: NextRequest) {
     const me = await getSessionUser();
     if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
 
-    const { id, ids, veriler } = await req.json();
+    const { id, ids, veriler, beklenen_guncelleme } = await req.json();
     const targetIds: number[] = Array.isArray(ids) ? ids.map(Number).filter(Boolean) : id ? [Number(id)] : [];
     if (targetIds.length === 0) return NextResponse.json({ error: "Kayıt ID zorunludur." }, { status: 400 });
 
     const sql = getSql();
-    const mevcut = await sql`SELECT modul_kodu FROM dinamik_kayitlar WHERE id = ${targetIds[0]}`;
+    const mevcut = await sql`SELECT modul_kodu, guncelleme_tarihi FROM dinamik_kayitlar WHERE id = ${targetIds[0]}`;
+    if (targetIds.length === 1 && beklenen_guncelleme && mevcut.length > 0 && mevcut[0].guncelleme_tarihi) {
+      const dbMs = new Date(String(mevcut[0].guncelleme_tarihi)).getTime();
+      const bekMs = new Date(String(beklenen_guncelleme)).getTime();
+      if (!Number.isNaN(dbMs) && !Number.isNaN(bekMs) && Math.abs(dbMs - bekMs) > 1000) {
+        return NextResponse.json({ error: "Bu kayıt siz açtıktan sonra başka bir kullanıcı tarafından güncellendi. Lütfen yenileyip tekrar deneyin." }, { status: 409 });
+      }
+    }
     const mk = mevcut[0]?.modul_kodu || "dinamik";
     let yeniIlce: number | null = null;
     if (!me.sorumlu_ilce_id && veriler) {

@@ -41,7 +41,7 @@ function normalizeTr(s: string): string {
 function corsHeaders() {
   return {
     "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Methods": "POST, DELETE, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, x-api-key, Authorization",
   };
 }
@@ -86,6 +86,14 @@ export async function POST(req: NextRequest) {
       );
     }
     const modulKodu = String(eslesenModul.modul_kodu);
+    const islemTipi = String(body?.islem || body?.action || body?.type || "").trim().toLowerCase();
+    if (["sil", "delete"].includes(islemTipi)) {
+      const silKaynakId = body?.kaynak_id ? String(body.kaynak_id).trim() : "";
+      if (!silKaynakId) {
+        return NextResponse.json({ error: "Silme işlemi için kaynak_id zorunludur." }, { status: 400, headers });
+      }
+      return await kayitSilWebhook(sql, modulKodu, silKaynakId, headers);
+    }
 
     const gelenVeri = (body?.veriler && typeof body.veriler === "object" ? body.veriler : {}) as Record<string, unknown>;
     const kayitVeri: Record<string, string> = {};
@@ -186,6 +194,111 @@ export async function POST(req: NextRequest) {
     console.error("dinamik webhook POST error:", err);
     return NextResponse.json(
       { error: "Kayıt işlenirken sunucu hatası oluştu." },
+      { status: 500, headers }
+    );
+  }
+}
+
+async function kayitSilWebhook(
+  sql: ReturnType<typeof getSql>,
+  modulKodu: string,
+  kaynakId: string,
+  headers: Record<string, string>
+) {
+  const mevcut = await sql`
+    SELECT * FROM dinamik_kayitlar
+    WHERE modul_kodu = ${modulKodu}
+      AND veriler->>'__kaynak_id' = ${kaynakId}
+  `;
+  if (mevcut.length === 0) {
+    return NextResponse.json(
+      { ok: true, mode: "not_found", modul_kodu: modulKodu, kaynak_id: kaynakId },
+      { status: 200, headers }
+    );
+  }
+  await sql`
+    INSERT INTO islem_loglari (modul_kodu, kayit_id, kullanici_id, islem_turu, yeni_deger)
+    VALUES (
+      ${modulKodu},
+      ${Number(mevcut[0].id)},
+      NULL,
+      'SİLME',
+      ${JSON.stringify({ kaynak: "WEBHOOK_SILME", kaynak_id: kaynakId, adet: mevcut.length, kayitlar: mevcut })}::jsonb
+    )
+  `;
+  const silinecekIds = mevcut.map((r) => Number(r.id));
+  await sql`
+    DELETE FROM dinamik_kayitlar
+    WHERE id = ANY(${silinecekIds}::int[])
+  `;
+  return NextResponse.json(
+    { ok: true, mode: "deleted", silinen: mevcut.length, ids: silinecekIds, modul_kodu: modulKodu, kaynak_id: kaynakId },
+    { status: 200, headers }
+  );
+}
+
+export async function DELETE(req: NextRequest) {
+  const headers = corsHeaders();
+  try {
+    const secret = process.env.WEBHOOK_SECRET;
+    if (!secret || secret.trim().length < 12) {
+      return NextResponse.json(
+        { error: "WEBHOOK_SECRET ortam değişkeni henüz tanımlı değil (en az 12 karakter)." },
+        { status: 503, headers }
+      );
+    }
+
+    const gelenAnahtar = extractApiKey(req);
+    if (!gelenAnahtar || !timingSafeMatch(gelenAnahtar, secret.trim())) {
+      return NextResponse.json({ error: "Geçersiz API anahtarı." }, { status: 401, headers });
+    }
+
+    let body: Record<string, unknown> = {};
+    try {
+      body = await req.json();
+    } catch {
+      body = {};
+    }
+
+    const rawModul = String(
+      body?.modul_kodu ||
+      body?.modul ||
+      req.nextUrl.searchParams.get("modul_kodu") ||
+      req.nextUrl.searchParams.get("modul") ||
+      ""
+    ).trim();
+    const kaynakId = String(
+      body?.kaynak_id ||
+      req.nextUrl.searchParams.get("kaynak_id") ||
+      ""
+    ).trim();
+
+    if (!rawModul) {
+      return NextResponse.json({ error: "modul_kodu (veya modul) zorunludur." }, { status: 400, headers });
+    }
+    if (!kaynakId) {
+      return NextResponse.json({ error: "Silme işlemi için kaynak_id zorunludur." }, { status: 400, headers });
+    }
+
+    const sql = getSql();
+    const moduller = await sql`SELECT modul_kodu, ad FROM dinamik_moduller WHERE aktif = TRUE`;
+    const eslesenModul = moduller.find(
+      (m) =>
+        String(m.modul_kodu) === rawModul ||
+        normalizeTr(String(m.ad || "")) === normalizeTr(rawModul)
+    );
+    if (!eslesenModul) {
+      return NextResponse.json(
+        { error: `Aktif modül bulunamadı: ${rawModul}` },
+        { status: 404, headers }
+      );
+    }
+
+    return await kayitSilWebhook(sql, String(eslesenModul.modul_kodu), kaynakId, headers);
+  } catch (err) {
+    console.error("dinamik webhook DELETE error:", err);
+    return NextResponse.json(
+      { error: "Kayıt silinirken sunucu hatası oluştu." },
       { status: 500, headers }
     );
   }

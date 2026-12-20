@@ -66,6 +66,7 @@ type DinamikKayit = {
   ilce_id: number | null;
   ilce: string | null;
   veriler: Record<string, string>;
+  guncelleme_tarihi?: string;
 };
 
 const LISTE_KATEGORILERI = [
@@ -104,6 +105,7 @@ type AydinlatmaRow = {
   durum: string;
   aciklama: string | null;
   ek_alanlar?: Record<string, string>;
+  guncelleme_tarihi?: string;
 };
 
 type HucreRow = {
@@ -117,6 +119,7 @@ type HucreRow = {
   durum: string;
   aciklama: string | null;
   ek_alanlar?: Record<string, string>;
+  guncelleme_tarihi?: string;
 };
 
 type CrmRow = {
@@ -131,6 +134,7 @@ type CrmRow = {
   durum: string;
   aciklama: string | null;
   ek_alanlar?: Record<string, string>;
+  guncelleme_tarihi?: string;
 };
 
 type GtPerson = { ok: number; nok: number; name: string; business: string; suitable: number; unsuitable: number };
@@ -367,6 +371,7 @@ export default function PortalApp() {
 
   const [modalAcik, setModalAcik] = useState(false);
   const [duzenlenenId, setDuzenlenenId] = useState<number | null>(null);
+  const [duzenlenenGuncellemeTarihi, setDuzenlenenGuncellemeTarihi] = useState<string | null>(null);
   const [formHata, setFormHata] = useState<string | null>(null);
   const [kaydediliyor, setKaydediliyor] = useState(false);
   const [formData, setFormData] = useState<Record<string, string>>({});
@@ -1557,12 +1562,12 @@ export default function PortalApp() {
     const isEdit = duzenlenenId !== null && aktifGorunum !== "admin";
     const bodyPayload = isOzelModul
       ? isEdit
-        ? { id: duzenlenenId, veriler: ekFormData }
+        ? { id: duzenlenenId, veriler: ekFormData, ...(duzenlenenGuncellemeTarihi ? { beklenen_guncelleme: duzenlenenGuncellemeTarihi } : {}) }
         : { modul_kodu: aktifGorunum, ilce_id: null, veriler: ekFormData }
       : aktifGorunum === "admin"
       ? formData
       : isEdit
-      ? { id: duzenlenenId, ...formData, ek_alanlar: ekFormData }
+      ? { id: duzenlenenId, ...formData, ek_alanlar: ekFormData, ...(duzenlenenGuncellemeTarihi ? { beklenen_guncelleme: duzenlenenGuncellemeTarihi } : {}) }
       : { ...formData, ek_alanlar: ekFormData };
 
     try {
@@ -1575,6 +1580,7 @@ export default function PortalApp() {
       if (!res.ok) throw new Error(json.error || (isEdit ? "Kayıt güncellenemedi." : "Kayıt eklenemedi."));
       setModalAcik(false);
       setDuzenlenenId(null);
+      setDuzenlenenGuncellemeTarihi(null);
       setFormData({});
       setEkFormData({});
       if (kullanici) await verileriYukle(kullanici);
@@ -1635,6 +1641,7 @@ export default function PortalApp() {
 
   function modalAc(hedef: string) {
     setDuzenlenenId(null);
+    setDuzenlenenGuncellemeTarihi(null);
     setAktifGorunum(hedef);
     setFormData({
       ilce_id: kullanici?.sorumlu_ilce_id
@@ -1654,6 +1661,7 @@ export default function PortalApp() {
 
   function duzenleAc(hedef: string, row: Record<string, unknown>) {
     setDuzenlenenId(Number(row.id));
+    setDuzenlenenGuncellemeTarihi(row.guncelleme_tarihi ? String(row.guncelleme_tarihi) : null);
     setAktifGorunum(hedef);
     const ilceObj = ilceler.find(
       (i) => i.ad.toLocaleUpperCase("tr-TR") === String(row.ilce || "").toLocaleUpperCase("tr-TR")
@@ -4409,6 +4417,49 @@ export default function PortalApp() {
             {excelHata && <div className="text-xs text-red-700 bg-red-50 border border-red-200 p-3 rounded-xl">{excelHata}</div>}
             {excelSonuc && <div className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 p-3 rounded-xl font-medium">{excelSonuc}</div>}
 
+            {excelSatirlar.length > 0 && (() => {
+              const mevcutNoSet = new Set(
+                aydinlatmalar
+                  .map((r) => String(r.is_emri_no || "").trim().toLocaleUpperCase("tr-TR"))
+                  .filter(Boolean)
+              );
+              const gorulen = new Set<string>();
+              let yeniSayi = 0;
+              let guncellenecekSayi = 0;
+              if (excelMod === "yenile") {
+                yeniSayi = excelSatirlar.length;
+              } else {
+                for (const r of excelSatirlar) {
+                  const anahtar = String(r.is_emri_no || "").trim().toLocaleUpperCase("tr-TR");
+                  if (anahtar && mevcutNoSet.has(anahtar)) {
+                    if (!gorulen.has(anahtar)) {
+                      guncellenecekSayi += 1;
+                      gorulen.add(anahtar);
+                    }
+                  } else {
+                    yeniSayi += 1;
+                  }
+                }
+              }
+              const silinecekSayi = excelMod === "yenile" ? aydinlatmalar.length : 0;
+              return (
+                <div className="grid grid-cols-3 gap-2.5 text-xs">
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2">
+                    <p className="text-[11px] font-medium text-emerald-700">Yeni eklenecek</p>
+                    <p className="text-lg font-extrabold text-emerald-900">{yeniSayi}</p>
+                  </div>
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2">
+                    <p className="text-[11px] font-medium text-amber-700">Güncellenecek</p>
+                    <p className="text-lg font-extrabold text-amber-900">{guncellenecekSayi}</p>
+                  </div>
+                  <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2">
+                    <p className="text-[11px] font-medium text-rose-700">Silinip değişecek</p>
+                    <p className="text-lg font-extrabold text-rose-900">{silinecekSayi}</p>
+                  </div>
+                </div>
+              );
+            })()}
+
             {excelSatirlar.length > 0 && (
               <div className="space-y-2">
                 <p className="text-xs font-semibold text-slate-700">
@@ -4536,6 +4587,41 @@ export default function PortalApp() {
 
             {dinamikExcelHata && <div className="text-xs text-red-700 bg-red-50 border border-red-200 p-3 rounded-xl">{dinamikExcelHata}</div>}
             {dinamikExcelSonuc && <div className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 p-3 rounded-xl font-medium">{dinamikExcelSonuc}</div>}
+
+            {dinamikExcelSatirlar.length > 0 && (() => {
+              const mevcutSayi =
+                hedefExcel.modul === "crm"
+                  ? crmler.length
+                  : hedefExcel.modul === "hucreler"
+                  ? hucreler.length
+                  : dinamikKayitlar.filter((r) => r.modul_kodu === hedefExcel.modul).length;
+              const yeniSayi = dinamikExcelSatirlar.length;
+              const guncellenecekSayi = 0;
+              const silinecekSayi = dinamikExcelMod === "yenile" ? mevcutSayi : 0;
+              return (
+                <div className="space-y-2">
+                  <div className="grid grid-cols-3 gap-2.5 text-xs">
+                    <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2">
+                      <p className="text-[11px] font-medium text-emerald-700">Yeni eklenecek</p>
+                      <p className="text-lg font-extrabold text-emerald-900">{yeniSayi}</p>
+                    </div>
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2">
+                      <p className="text-[11px] font-medium text-amber-700">Güncellenecek</p>
+                      <p className="text-lg font-extrabold text-amber-900">{guncellenecekSayi}</p>
+                    </div>
+                    <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2">
+                      <p className="text-[11px] font-medium text-rose-700">Yedeklenip değişecek</p>
+                      <p className="text-lg font-extrabold text-rose-900">{silinecekSayi}</p>
+                    </div>
+                  </div>
+                  {silinecekSayi > 0 && (
+                    <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-1.5">
+                      Mevcut {silinecekSayi} kayıt silinmeden önce Çöp Kutusu&apos;na yedeklenir (30 gün geri yüklenebilir).
+                    </p>
+                  )}
+                </div>
+              );
+            })()}
 
             {dinamikExcelSatirlar.length > 0 && (
               <div className="border border-slate-200 rounded-xl overflow-hidden">

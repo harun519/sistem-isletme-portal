@@ -71,11 +71,21 @@ export async function PATCH(req: NextRequest) {
     if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
 
     const body = await req.json();
-    const { id, ids, ilce_id, trafo_id, trafo_adi, ek_alanlar, hucre_tipi, durum, aciklama } = body;
+    const { id, ids, ilce_id, trafo_id, trafo_adi, ek_alanlar, hucre_tipi, durum, aciklama, beklenen_guncelleme } = body;
     const targetIds: number[] = Array.isArray(ids) ? ids.map(Number).filter(Boolean) : id ? [Number(id)] : [];
     if (targetIds.length === 0) return NextResponse.json({ error: "Kayıt ID zorunludur." }, { status: 400 });
 
     const sql = getSql();
+    if (targetIds.length === 1 && beklenen_guncelleme) {
+      const kontrol = await sql`SELECT guncelleme_tarihi FROM arizali_hucreler WHERE id = ${targetIds[0]}`;
+      if (kontrol.length > 0 && kontrol[0].guncelleme_tarihi) {
+        const dbMs = new Date(String(kontrol[0].guncelleme_tarihi)).getTime();
+        const bekMs = new Date(String(beklenen_guncelleme)).getTime();
+        if (!Number.isNaN(dbMs) && !Number.isNaN(bekMs) && Math.abs(dbMs - bekMs) > 1000) {
+          return NextResponse.json({ error: "Bu kayıt siz açtıktan sonra başka bir kullanıcı tarafından güncellendi. Lütfen yenileyip tekrar deneyin." }, { status: 409 });
+        }
+      }
+    }
     const yeniIlce = !me.sorumlu_ilce_id && ilce_id ? Number(ilce_id) : null;
     if (me.sorumlu_ilce_id) {
       await sql`
@@ -86,7 +96,8 @@ export async function PATCH(req: NextRequest) {
             durum = COALESCE(${durum ?? null}, durum),
             aciklama = COALESCE(${aciklama ?? null}, aciklama),
             ek_alanlar = COALESCE(arizali_hucreler.ek_alanlar, '{}'::jsonb) || ${JSON.stringify(ek_alanlar || {})}::jsonb,
-            guncelleyen_id = ${me.id}
+            guncelleyen_id = ${me.id},
+            guncelleme_tarihi = NOW()
         WHERE id = ANY(${targetIds}::int[]) AND ilce_id = ${me.sorumlu_ilce_id}
       `;
     } else {
@@ -99,7 +110,8 @@ export async function PATCH(req: NextRequest) {
             durum = COALESCE(${durum ?? null}, durum),
             aciklama = COALESCE(${aciklama ?? null}, aciklama),
             ek_alanlar = COALESCE(arizali_hucreler.ek_alanlar, '{}'::jsonb) || ${JSON.stringify(ek_alanlar || {})}::jsonb,
-            guncelleyen_id = ${me.id}
+            guncelleyen_id = ${me.id},
+            guncelleme_tarihi = NOW()
         WHERE id = ANY(${targetIds}::int[])
       `;
     }
