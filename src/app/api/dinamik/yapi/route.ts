@@ -166,7 +166,7 @@ export async function DELETE(req: NextRequest) {
       if (snapshots.length > 0) {
         await sql`
           INSERT INTO islem_loglari (modul_kodu, kayit_id, kullanici_id, islem_turu, yeni_deger)
-          VALUES (${mk}, ${Number(snapshots[0].id)}, ${me.id}, 'TOPLU_SİLME', ${JSON.stringify({ kaynak: "MODUL_SILME", adet: snapshots.length, kayitlar: snapshots })}::jsonb)
+          VALUES (${mk}, ${Number(snapshots[0].id)}, ${me.id}, 'SİLME', ${JSON.stringify({ kaynak: "MODUL_SILME", adet: snapshots.length, kayitlar: snapshots })}::jsonb)
         `;
       }
       await sql`DELETE FROM dinamik_kayitlar WHERE modul_kodu = ${mk}`;

@@ -30,6 +30,7 @@ function getIslemEtiket(l: LogRow): string {
   if (kaynak === "EXCEL_YENILEME") return "EXCEL YENİLEME";
   if (kaynak === "MODUL_SILME") return "MODÜL SİLME";
   if (kaynak === "WEBHOOK") return "OTOMATİK AKTARIM";
+  if (kaynak === "TOPLU_SİLME" || kaynak === "TOPLU_SILME") return "TOPLU SİLME";
   return l.islem_turu;
 }
 

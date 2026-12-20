@@ -164,7 +164,7 @@ export async function POST(req: NextRequest) {
       if (snapshots.length > 0) {
         await sql`
           INSERT INTO islem_loglari (modul_kodu, kayit_id, kullanici_id, islem_turu, yeni_deger)
-          VALUES (${modulKodu}, ${Number(snapshots[0].id)}, ${me.id}, 'TOPLU_SİLME', ${JSON.stringify({ kaynak: "EXCEL_YENILEME", adet: snapshots.length, kayitlar: snapshots })}::jsonb)
+          VALUES (${modulKodu}, ${Number(snapshots[0].id)}, ${me.id}, 'SİLME', ${JSON.stringify({ kaynak: "EXCEL_YENILEME", adet: snapshots.length, kayitlar: snapshots })}::jsonb)
         `;
         if (me.sorumlu_ilce_id) {
           await sql`DELETE FROM dinamik_kayitlar WHERE modul_kodu = ${modulKodu} AND ilce_id = ${me.sorumlu_ilce_id}`;

@@ -146,7 +146,7 @@ export async function DELETE(req: NextRequest) {
     }
     await sql`
       INSERT INTO islem_loglari (modul_kodu, kayit_id, kullanici_id, islem_turu, yeni_deger)
-      VALUES ('crm_surecleri', ${Number(snapshots[0].id)}, ${me.id}, ${snapshots.length > 1 ? "TOPLU_SİLME" : "SİLME"}, ${JSON.stringify({ adet: snapshots.length, kayitlar: snapshots })}::jsonb)
+      VALUES ('crm_surecleri', ${Number(snapshots[0].id)}, ${me.id}, 'SİLME', ${JSON.stringify({ kaynak: snapshots.length > 1 ? "TOPLU_SİLME" : "SİLME", adet: snapshots.length, kayitlar: snapshots })}::jsonb)
     `;
     if (me.sorumlu_ilce_id) {
       await sql`DELETE FROM crm_surecleri WHERE id = ANY(${targetIds}::int[]) AND ilce_id = ${me.sorumlu_ilce_id}`;
@@ -156,6 +156,6 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error("crm DELETE error:", err);
-    return NextResponse.json({ error: "Kayıt silinemedi." }, { status: 500 });
+    return NextResponse.json({ error: err instanceof Error ? `Kayıt silinemedi: ${err.message}` : "Kayıt silinemedi." }, { status: 500 });
   }
 }

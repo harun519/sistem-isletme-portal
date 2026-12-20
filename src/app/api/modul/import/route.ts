@@ -210,7 +210,7 @@ export async function POST(req: NextRequest) {
         if (snaps.length > 0) {
           await sql`
             INSERT INTO islem_loglari (modul_kodu, kayit_id, kullanici_id, islem_turu, yeni_deger)
-            VALUES (${logTbl}, ${Number(snaps[0].id)}, ${me.id}, 'TOPLU_SİLME', ${JSON.stringify({ kaynak: "EXCEL_YENILEME", adet: snaps.length, kayitlar: snaps })}::jsonb)
+            VALUES (${logTbl}, ${Number(snaps[0].id)}, ${me.id}, 'SİLME', ${JSON.stringify({ kaynak: "EXCEL_YENILEME", adet: snaps.length, kayitlar: snaps })}::jsonb)
           `;
           if (me.sorumlu_ilce_id) await sql`DELETE FROM crm_surecleri WHERE ilce_id = ${me.sorumlu_ilce_id}`;
           else await sql`DELETE FROM crm_surecleri`;
@@ -223,7 +223,7 @@ export async function POST(req: NextRequest) {
         if (snaps.length > 0) {
           await sql`
             INSERT INTO islem_loglari (modul_kodu, kayit_id, kullanici_id, islem_turu, yeni_deger)
-            VALUES (${logTbl}, ${Number(snaps[0].id)}, ${me.id}, 'TOPLU_SİLME', ${JSON.stringify({ kaynak: "EXCEL_YENILEME", adet: snaps.length, kayitlar: snaps })}::jsonb)
+            VALUES (${logTbl}, ${Number(snaps[0].id)}, ${me.id}, 'SİLME', ${JSON.stringify({ kaynak: "EXCEL_YENILEME", adet: snaps.length, kayitlar: snaps })}::jsonb)
           `;
           if (me.sorumlu_ilce_id) await sql`DELETE FROM bekleyen_aydinlatmalar WHERE ilce_id = ${me.sorumlu_ilce_id}`;
           else await sql`DELETE FROM bekleyen_aydinlatmalar`;
@@ -236,7 +236,7 @@ export async function POST(req: NextRequest) {
         if (snaps.length > 0) {
           await sql`
             INSERT INTO islem_loglari (modul_kodu, kayit_id, kullanici_id, islem_turu, yeni_deger)
-            VALUES (${logTbl}, ${Number(snaps[0].id)}, ${me.id}, 'TOPLU_SİLME', ${JSON.stringify({ kaynak: "EXCEL_YENILEME", adet: snaps.length, kayitlar: snaps })}::jsonb)
+            VALUES (${logTbl}, ${Number(snaps[0].id)}, ${me.id}, 'SİLME', ${JSON.stringify({ kaynak: "EXCEL_YENILEME", adet: snaps.length, kayitlar: snaps })}::jsonb)
           `;
           if (me.sorumlu_ilce_id) await sql`DELETE FROM arizali_hucreler WHERE ilce_id = ${me.sorumlu_ilce_id}`;
           else await sql`DELETE FROM arizali_hucreler`;
