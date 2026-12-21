@@ -26,7 +26,24 @@ function slugify(text: string): string {
     .slice(0, 50);
 }
 
-export async function GET() {
+function extractYear(raw: unknown): string | null {
+  if (raw === null || raw === undefined) return null;
+  const s = String(raw).trim();
+  if (!s) return null;
+  const mIso = s.match(/^(\d{4})[-/.]/);
+  if (mIso) {
+    const y = Number(mIso[1]);
+    if (y >= 2000 && y <= 2100) return String(y);
+  }
+  const mTr = s.match(/\b(\d{4})\b/);
+  if (mTr) {
+    const y = Number(mTr[1]);
+    if (y >= 2000 && y <= 2100) return String(y);
+  }
+  return null;
+}
+
+export async function GET(req: NextRequest) {
   try {
     const me = await getSessionUser();
     if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
@@ -44,22 +61,67 @@ export async function GET() {
       WHERE aktif = TRUE
       ORDER BY sira ASC, id ASC
     `;
-    const sayimRows = me.sorumlu_ilce_id
-      ? await sql`
-          SELECT modul_kodu, COUNT(*)::int AS adet
-          FROM dinamik_kayitlar
-          WHERE ilce_id = ${me.sorumlu_ilce_id}
-          GROUP BY modul_kodu
-        `
-      : await sql`
-          SELECT modul_kodu, COUNT(*)::int AS adet
-          FROM dinamik_kayitlar
-          GROUP BY modul_kodu
-        `;
+    const yilParam = (req.nextUrl.searchParams.get("yil") || "").trim();
+    const yilFiltreli = /^\d{4}$/.test(yilParam) ? yilParam : "";
     const kayitSayilari: Record<string, number> = {};
-    sayimRows.forEach((r) => {
-      kayitSayilari[String(r.modul_kodu)] = Number(r.adet || 0);
-    });
+
+    if (yilFiltreli) {
+      const tarihKodMap: Record<string, string[]> = {};
+      alanlar.forEach((a) => {
+        const mk = String(a.modul_kodu || "");
+        const kod = String(a.alan_kodu || "").toLowerCase();
+        const ad = String(a.alan_adi || "").toLocaleLowerCase("tr-TR");
+        if (
+          a.alan_tipi === "date" ||
+          kod.includes("tarih") ||
+          kod.includes("yil") ||
+          ad.includes("tarih") ||
+          ad.includes("yıl") ||
+          ad.includes("yil")
+        ) {
+          if (!tarihKodMap[mk]) tarihKodMap[mk] = [];
+          tarihKodMap[mk].push(String(a.alan_kodu));
+        }
+      });
+
+      const rows = me.sorumlu_ilce_id
+        ? await sql`
+            SELECT modul_kodu, veriler, olusturma_tarihi, guncelleme_tarihi
+            FROM dinamik_kayitlar
+            WHERE ilce_id = ${me.sorumlu_ilce_id}
+          `
+        : await sql`
+            SELECT modul_kodu, veriler, olusturma_tarihi, guncelleme_tarihi
+            FROM dinamik_kayitlar
+          `;
+
+      rows.forEach((r) => {
+        const mk = String(r.modul_kodu || "");
+        const veriler = (r.veriler || {}) as Record<string, unknown>;
+        const kodlar = tarihKodMap[mk] || [];
+        const val = kodlar.map((k) => veriler[k]).find((v) => v !== null && v !== undefined && String(v).trim() !== "");
+        const y = extractYear(val) || extractYear(r.olusturma_tarihi) || extractYear(r.guncelleme_tarihi);
+        if (y === yilFiltreli) {
+          kayitSayilari[mk] = (kayitSayilari[mk] || 0) + 1;
+        }
+      });
+    } else {
+      const sayimRows = me.sorumlu_ilce_id
+        ? await sql`
+            SELECT modul_kodu, COUNT(*)::int AS adet
+            FROM dinamik_kayitlar
+            WHERE ilce_id = ${me.sorumlu_ilce_id}
+            GROUP BY modul_kodu
+          `
+        : await sql`
+            SELECT modul_kodu, COUNT(*)::int AS adet
+            FROM dinamik_kayitlar
+            GROUP BY modul_kodu
+          `;
+      sayimRows.forEach((r) => {
+        kayitSayilari[String(r.modul_kodu)] = Number(r.adet || 0);
+      });
+    }
     return NextResponse.json({ moduller, alanlar, kayitSayilari });
   } catch (err) {
     console.error("dinamik yapi GET error:", err);

@@ -990,6 +990,17 @@ export default function PortalApp() {
     });
   }, [hucreler, yilFiltre]);
 
+  useEffect(() => {
+    if (!kullanici) return;
+    const qs = yilFiltre !== "TÜMÜ" ? `?yil=${encodeURIComponent(yilFiltre)}` : "";
+    fetch(`/api/dinamik/yapi${qs}`, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (json?.kayitSayilari) setDinamikKayitSayilari(json.kayitSayilari);
+      })
+      .catch(() => {});
+  }, [yilFiltre, kullanici]);
+
   const yilGoruntuluTeyitler = useMemo(() => {
     if (yilFiltre === "TÜMÜ") return goruntuluTeyitler;
     return goruntuluTeyitler.filter((h) => String(h.yil) === yilFiltre);
@@ -2342,32 +2353,32 @@ export default function PortalApp() {
                     id: "crm",
                     label: "CRM SÜREÇLERİ",
                     icon: <Activity className="w-4 h-4 shrink-0" />,
-                    badge: crmler.filter((r) => (ilceFiltre === "TÜMÜ" || r.ilce === ilceFiltre) && !["TAMAMLANDI", "İPTAL"].includes(r.durum)).length,
-                    toplam: crmler.filter((r) => ilceFiltre === "TÜMÜ" || r.ilce === ilceFiltre).length,
+                    badge: yilCrmler.filter((r) => (ilceFiltre === "TÜMÜ" || r.ilce === ilceFiltre) && !["TAMAMLANDI", "İPTAL"].includes(r.durum)).length,
+                    toplam: yilCrmler.filter((r) => ilceFiltre === "TÜMÜ" || r.ilce === ilceFiltre).length,
                     renk: "bg-sky-100 text-sky-800",
                   },
                   {
                     id: "aydinlatma",
                     label: "BEKLEYEN AYDINLATMALAR",
                     icon: <Lightbulb className="w-4 h-4 shrink-0" />,
-                    badge: aydinlatmalar.filter((r) => (ilceFiltre === "TÜMÜ" || r.ilce === ilceFiltre) && !["TAMAMLANDI", "İPTAL"].includes(r.durum)).length,
-                    toplam: aydinlatmalar.filter((r) => ilceFiltre === "TÜMÜ" || r.ilce === ilceFiltre).length,
+                    badge: yilAydinlatmalar.filter((r) => (ilceFiltre === "TÜMÜ" || r.ilce === ilceFiltre) && !["TAMAMLANDI", "İPTAL"].includes(r.durum)).length,
+                    toplam: yilAydinlatmalar.filter((r) => ilceFiltre === "TÜMÜ" || r.ilce === ilceFiltre).length,
                     renk: "bg-amber-100 text-amber-800",
                   },
                   {
                     id: "hucreler",
                     label: "ARIZALI HÜCRELER",
                     icon: <AlertTriangle className="w-4 h-4 shrink-0" />,
-                    badge: hucreler.filter((r) => (ilceFiltre === "TÜMÜ" || r.ilce === ilceFiltre) && r.durum !== "GİDERİLDİ").length,
-                    toplam: hucreler.filter((r) => ilceFiltre === "TÜMÜ" || r.ilce === ilceFiltre).length,
+                    badge: yilHucreler.filter((r) => (ilceFiltre === "TÜMÜ" || r.ilce === ilceFiltre) && r.durum !== "GİDERİLDİ").length,
+                    toplam: yilHucreler.filter((r) => ilceFiltre === "TÜMÜ" || r.ilce === ilceFiltre).length,
                     renk: "bg-rose-100 text-rose-800",
                   },
                   {
                     id: "goruntulu_teyit",
                     label: "GÖRÜNTÜLÜ TEYİT",
                     icon: <Video className="w-4 h-4 shrink-0" />,
-                    badge: goruntuluTeyitler.length,
-                    toplam: goruntuluTeyitler.length,
+                    badge: yilGoruntuluTeyitler.length,
+                    toplam: yilGoruntuluTeyitler.length,
                     renk: "bg-violet-100 text-violet-800",
                   },
                   ...dinamikModuller.map((m) => ({
