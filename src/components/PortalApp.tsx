@@ -8,6 +8,7 @@ import {
   ArrowUpDown,
   Calendar,
   Check,
+  ChevronDown,
   Copy,
   Database,
   Download,
@@ -442,6 +443,7 @@ export default function PortalApp() {
     sortDescLabel?: string;
   } | null>(null);
   const [sutunFiltreArama, setSutunFiltreArama] = useState("");
+  const [detayGecmisAcik, setDetayGecmisAcik] = useState(false);
   const [detayLoglar, setDetayLoglar] = useState<
     { id: number; islem_turu: string; kullanici_adi: string | null; tarih: string; yeni_deger: unknown }[]
   >([]);
@@ -5086,7 +5088,7 @@ export default function PortalApp() {
                 { label: "İş Emri No", value: aydRow.is_emri_no },
                 { label: "İlçe", value: aydRow.ilce },
                 { label: "Mahalle / Köy / Adres", value: aydRow.adres || "-" },
-                { label: "Bekleme Süresi", value: `${aydRow.bekleme_suresi_gun} gün` },
+                { label: "Bekleme Süresi", value: `${Number(aydRow.bekleme_suresi_gun || 0).toLocaleString("tr-TR", { maximumFractionDigits: 2 })} gün` },
                 { label: "Durum", value: aydRow.durum },
                 { label: "Açıklama", value: aydRow.aciklama || "-" },
               ]
@@ -5121,35 +5123,71 @@ export default function PortalApp() {
 
         const aktifSatirObj = (crmRow || aydRow || hucRow || dynRow) as unknown as Record<string, unknown>;
 
+        const detayIlce = crmRow?.ilce || aydRow?.ilce || hucRow?.ilce || dynRow?.ilce || "";
+        const detayDurum = crmRow?.durum || aydRow?.durum || hucRow?.durum || "";
+        const accentRozet = crmRow
+          ? "bg-sky-500/20 text-sky-200 border-sky-400/40"
+          : aydRow
+            ? "bg-amber-500/20 text-amber-200 border-amber-400/40"
+            : hucRow
+              ? "bg-rose-500/20 text-rose-200 border-rose-400/40"
+              : "bg-emerald-500/20 text-emerald-200 border-emerald-400/40";
+        const accentSerit = crmRow
+          ? "border-b-sky-500"
+          : aydRow
+            ? "border-b-amber-500"
+            : hucRow
+              ? "border-b-rose-500"
+              : "border-b-emerald-500";
+        void renkTema;
+
         return (
           <div
-            className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-[1px] flex justify-end"
+            className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] flex justify-end"
             onClick={() => setDetayHedef(null)}
           >
             <div
-              className="bg-white w-full max-w-md h-full shadow-2xl border-l border-slate-200 flex flex-col overflow-hidden"
+              className="bg-slate-50/90 w-full max-w-md h-full shadow-2xl border-l border-slate-200/80 flex flex-col overflow-hidden"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className={`px-5 py-4 flex items-start justify-between gap-3 ${renkTema}`}>
+              <div className={`px-5 py-4 bg-slate-900 text-white border-b-2 ${accentSerit} flex items-start justify-between gap-3`}>
                 <div className="min-w-0">
-                  <p className="text-[10px] font-bold uppercase tracking-wider opacity-85">{modulBaslik}</p>
-                  <h3 className="text-base font-bold truncate mt-0.5">{kayitBaslik}</h3>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className={`inline-flex items-center text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md border ${accentRozet}`}>
+                      {modulBaslik}
+                    </span>
+                    {detayIlce && (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md bg-white/10 text-slate-200">
+                        <MapPin className="w-2.5 h-2.5 text-amber-400" />
+                        {detayIlce}
+                      </span>
+                    )}
+                    {detayDurum && (
+                      <span className="inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-md bg-white/10 text-white">
+                        {detayDurum}
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="text-lg font-extrabold tracking-tight truncate mt-2 text-white">{kayitBaslik}</h3>
                 </div>
                 <button
                   onClick={() => setDetayHedef(null)}
-                  className="p-1.5 rounded-lg bg-black/15 hover:bg-black/25 transition shrink-0"
+                  className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 hover:text-white transition shrink-0"
                   title="Kapat (ESC)"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <div className="flex-1 overflow-y-auto p-5 space-y-5">
+              <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
                 {duzenlemeYetkili && (crmRow || aydRow || hucRow) && (
-                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-3">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                      Hızlı Durum Güncelle
-                    </p>
+                  <div className="bg-white border border-slate-200/90 shadow-sm rounded-2xl p-4 space-y-3">
+                    <div className="flex items-center gap-2">
+                      <span className="w-2 h-2 rounded-full bg-amber-500" />
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        Hızlı Durum Güncelle
+                      </p>
+                    </div>
                     {crmRow && (
                       <div className="grid grid-cols-2 gap-2.5">
                         <div>
@@ -5231,16 +5269,16 @@ export default function PortalApp() {
                     {temelAlanlar.map((alan, idx) => (
                       <div
                         key={`${alan.label}-${idx}`}
-                        className={`bg-white border border-slate-200 rounded-xl p-3 ${
+                        className={`bg-white border border-slate-200/90 shadow-[0_1px_2px_rgba(15,23,42,0.03)] rounded-xl px-3.5 py-2.5 ${
                           alan.label === "Açıklama" || alan.label === "Mahalle / Köy / Adres" || alan.value.length > 35
                             ? "col-span-2"
                             : ""
                         }`}
                       >
-                        <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                           {alan.label}
                         </p>
-                        <p className="text-xs font-semibold text-slate-800 mt-1 break-words whitespace-pre-wrap">
+                        <p className="text-[13px] font-semibold text-slate-800 mt-1 break-words whitespace-pre-wrap leading-snug">
                           {alan.value}
                         </p>
                       </div>
@@ -5268,13 +5306,28 @@ export default function PortalApp() {
                   </div>
                 )}
 
-                <div className="space-y-2.5 pt-2 border-t border-slate-100">
-                  <div className="flex items-center gap-1.5">
-                    <History className="w-3.5 h-3.5 text-slate-400" />
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                      Değişiklik Geçmişi
-                    </p>
-                  </div>
+                <div className="pt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setDetayGecmisAcik((prev) => !prev)}
+                    className="w-full flex items-center justify-between gap-2 px-3.5 py-3 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/90 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition text-left"
+                    aria-expanded={detayGecmisAcik}
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <History className="w-3.5 h-3.5 text-slate-500" />
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                        Değişiklik Geçmişi
+                      </span>
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-white border border-slate-200 text-slate-600">
+                        {detayLogYukleniyor ? "..." : detayLoglar.length}
+                      </span>
+                    </span>
+                    <ChevronDown
+                      className={`w-4 h-4 text-slate-500 transition-transform ${detayGecmisAcik ? "rotate-180" : ""}`}
+                    />
+                  </button>
+                  {detayGecmisAcik && (
+                    <div className="mt-2.5">
                   {detayLogYukleniyor ? (
                     <div className="text-xs text-slate-400 bg-slate-50 border border-slate-200 rounded-xl p-3">
                       Geçmiş yükleniyor...
@@ -5284,7 +5337,7 @@ export default function PortalApp() {
                       Bu kayıt için henüz işlem geçmişi yok.
                     </div>
                   ) : (
-                    <div className="space-y-2">
+                    <div className="space-y-2 max-h-60 overflow-y-auto pr-0.5">
                       {detayLoglar.map((log) => {
                         const tur = String(log.islem_turu || "").toLocaleUpperCase("tr-TR");
                         const badgeSinif = tur.includes("EKLE")
@@ -5324,10 +5377,12 @@ export default function PortalApp() {
                       })}
                     </div>
                   )}
+                    </div>
+                  )}
                 </div>
               </div>
 
-              <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
+              <div className="px-5 py-3.5 border-t border-slate-200/90 bg-white shadow-[0_-4px_12px_rgba(15,23,42,0.04)] flex items-center justify-between gap-2">
                 <button
                   onClick={async () => {
                     try {
@@ -5383,6 +5438,7 @@ export default function PortalApp() {
             onClick={() => {
               const target = acikIslemMenu;
               setAcikIslemMenu(null);
+              setDetayGecmisAcik(false);
               setDetayHedef({ modul: target.modul, id: target.id });
             }}
             className="w-full text-left flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
