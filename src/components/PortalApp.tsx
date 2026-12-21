@@ -2746,17 +2746,55 @@ export default function PortalApp() {
                               if (s.kod === "talep_tarihi") return <td key={s.kod} className="px-4 py-2.5 text-slate-500 whitespace-nowrap">{r.talep_tarihi || "-"}</td>;
                               if (s.kod === "surec")
                                 return (
-                                  <td key={s.kod} className="px-4 py-2.5 whitespace-nowrap">
-                                    <span className={`inline-flex items-center text-xs font-semibold border rounded-full px-2.5 py-0.5 ${surecRenkSinifi(r.surec)}`}>
-                                      {r.surec}
-                                    </span>
+                                  <td key={s.kod} className="px-4 py-2.5 whitespace-nowrap" onClick={(e) => duzenlemeYetkili && e.stopPropagation()}>
+                                    {duzenlemeYetkili ? (
+                                      <select
+                                        value={r.surec}
+                                        title="Süreci hızlı değiştirmek için tıklayın"
+                                        onChange={(e) =>
+                                          guncelle("/api/crm", {
+                                            id: r.id,
+                                            surec: e.target.value,
+                                            ...(r.guncelleme_tarihi ? { beklenen_guncelleme: r.guncelleme_tarihi } : {}),
+                                          })
+                                        }
+                                        className={`text-xs font-semibold border rounded-full px-2.5 py-0.5 cursor-pointer outline-none hover:ring-2 hover:ring-slate-300/70 transition ${surecRenkSinifi(r.surec)}`}
+                                      >
+                                        {Array.from(new Set([r.surec, ...crmSurecListesi].filter(Boolean))).map((opt) => (
+                                          <option key={opt} value={opt} className="bg-white text-slate-800">{opt}</option>
+                                        ))}
+                                      </select>
+                                    ) : (
+                                      <span className={`inline-flex items-center text-xs font-semibold border rounded-full px-2.5 py-0.5 ${surecRenkSinifi(r.surec)}`}>
+                                        {r.surec}
+                                      </span>
+                                    )}
                                   </td>
                                 );
                               return (
-                                <td key={s.kod} className="px-4 py-2.5 whitespace-nowrap">
-                                  <span className={`inline-flex items-center text-xs font-semibold border rounded-full px-2.5 py-0.5 ${durumRenkSinifi(r.durum)}`}>
-                                    {r.durum}
-                                  </span>
+                                <td key={s.kod} className="px-4 py-2.5 whitespace-nowrap" onClick={(e) => duzenlemeYetkili && e.stopPropagation()}>
+                                  {duzenlemeYetkili ? (
+                                    <select
+                                      value={r.durum}
+                                      title="Durumu hızlı değiştirmek için tıklayın"
+                                      onChange={(e) =>
+                                        guncelle("/api/crm", {
+                                          id: r.id,
+                                          durum: e.target.value,
+                                          ...(r.guncelleme_tarihi ? { beklenen_guncelleme: r.guncelleme_tarihi } : {}),
+                                        })
+                                      }
+                                      className={`text-xs font-semibold border rounded-full px-2.5 py-0.5 cursor-pointer outline-none hover:ring-2 hover:ring-slate-300/70 transition ${durumRenkSinifi(r.durum)}`}
+                                    >
+                                      {Array.from(new Set([r.durum, ...crmDurumListesi].filter(Boolean))).map((opt) => (
+                                        <option key={opt} value={opt} className="bg-white text-slate-800">{opt}</option>
+                                      ))}
+                                    </select>
+                                  ) : (
+                                    <span className={`inline-flex items-center text-xs font-semibold border rounded-full px-2.5 py-0.5 ${durumRenkSinifi(r.durum)}`}>
+                                      {r.durum}
+                                    </span>
+                                  )}
                                 </td>
                               );
                             })}
@@ -2968,10 +3006,29 @@ export default function PortalApp() {
                               if (s.kod === "adres") return <td key={s.kod} className="px-4 py-2.5 text-slate-600">{r.adres || "-"}</td>;
                               if (s.kod === "bekleme_suresi_gun") return <td key={s.kod} className="px-4 py-2.5 font-semibold text-amber-700">{Number(r.bekleme_suresi_gun).toLocaleString("tr-TR")}</td>;
                               return (
-                                <td key={s.kod} className="px-4 py-2.5 whitespace-nowrap">
-                                  <span className={`inline-flex items-center text-xs font-semibold border rounded-full px-2.5 py-0.5 ${durumRenkSinifi(r.durum)}`}>
-                                    {r.durum}
-                                  </span>
+                                <td key={s.kod} className="px-4 py-2.5 whitespace-nowrap" onClick={(e) => duzenlemeYetkili && e.stopPropagation()}>
+                                  {duzenlemeYetkili ? (
+                                    <select
+                                      value={r.durum}
+                                      title="Durumu hızlı değiştirmek için tıklayın"
+                                      onChange={(e) =>
+                                        guncelle("/api/aydinlatma", {
+                                          id: r.id,
+                                          durum: e.target.value,
+                                          ...(r.guncelleme_tarihi ? { beklenen_guncelleme: r.guncelleme_tarihi } : {}),
+                                        })
+                                      }
+                                      className={`text-xs font-semibold border rounded-full px-2.5 py-0.5 cursor-pointer outline-none hover:ring-2 hover:ring-slate-300/70 transition ${durumRenkSinifi(r.durum)}`}
+                                    >
+                                      {Array.from(new Set([r.durum, ...aydDurumListesi].filter(Boolean))).map((opt) => (
+                                        <option key={opt} value={opt} className="bg-white text-slate-800">{opt}</option>
+                                      ))}
+                                    </select>
+                                  ) : (
+                                    <span className={`inline-flex items-center text-xs font-semibold border rounded-full px-2.5 py-0.5 ${durumRenkSinifi(r.durum)}`}>
+                                      {r.durum}
+                                    </span>
+                                  )}
                                 </td>
                               );
                             })}
@@ -3185,17 +3242,55 @@ export default function PortalApp() {
                               if (s.kod === "trafo_adi") return <td key={s.kod} className="px-4 py-2.5">{r.trafo_adi}</td>;
                               if (s.kod === "hucre_tipi")
                                 return (
-                                  <td key={s.kod} className="px-4 py-2.5 whitespace-nowrap">
-                                    <span className="inline-flex items-center text-xs font-medium text-slate-700 bg-slate-100 border border-slate-200 rounded-full px-2.5 py-0.5">
-                                      {r.hucre_tipi}
-                                    </span>
+                                  <td key={s.kod} className="px-4 py-2.5 whitespace-nowrap" onClick={(e) => duzenlemeYetkili && e.stopPropagation()}>
+                                    {duzenlemeYetkili ? (
+                                      <select
+                                        value={r.hucre_tipi}
+                                        title="Hücre tipini hızlı değiştirmek için tıklayın"
+                                        onChange={(e) =>
+                                          guncelle("/api/hucreler", {
+                                            id: r.id,
+                                            hucre_tipi: e.target.value,
+                                            ...(r.guncelleme_tarihi ? { beklenen_guncelleme: r.guncelleme_tarihi } : {}),
+                                          })
+                                        }
+                                        className="text-xs font-medium text-slate-700 bg-slate-100 border border-slate-200 rounded-full px-2.5 py-0.5 cursor-pointer outline-none hover:ring-2 hover:ring-slate-300/70 transition"
+                                      >
+                                        {Array.from(new Set([r.hucre_tipi, ...hucreTipListesi].filter(Boolean))).map((opt) => (
+                                          <option key={opt} value={opt} className="bg-white text-slate-800">{opt}</option>
+                                        ))}
+                                      </select>
+                                    ) : (
+                                      <span className="inline-flex items-center text-xs font-medium text-slate-700 bg-slate-100 border border-slate-200 rounded-full px-2.5 py-0.5">
+                                        {r.hucre_tipi}
+                                      </span>
+                                    )}
                                   </td>
                                 );
                               return (
-                                <td key={s.kod} className="px-4 py-2.5 whitespace-nowrap">
-                                  <span className={`inline-flex items-center text-xs font-semibold border rounded-full px-2.5 py-0.5 ${durumRenkSinifi(r.durum)}`}>
-                                    {r.durum}
-                                  </span>
+                                <td key={s.kod} className="px-4 py-2.5 whitespace-nowrap" onClick={(e) => duzenlemeYetkili && e.stopPropagation()}>
+                                  {duzenlemeYetkili ? (
+                                    <select
+                                      value={r.durum}
+                                      title="Durumu hızlı değiştirmek için tıklayın"
+                                      onChange={(e) =>
+                                        guncelle("/api/hucreler", {
+                                          id: r.id,
+                                          durum: e.target.value,
+                                          ...(r.guncelleme_tarihi ? { beklenen_guncelleme: r.guncelleme_tarihi } : {}),
+                                        })
+                                      }
+                                      className={`text-xs font-semibold border rounded-full px-2.5 py-0.5 cursor-pointer outline-none hover:ring-2 hover:ring-slate-300/70 transition ${durumRenkSinifi(r.durum)}`}
+                                    >
+                                      {Array.from(new Set([r.durum, ...hucreDurumListesi].filter(Boolean))).map((opt) => (
+                                        <option key={opt} value={opt} className="bg-white text-slate-800">{opt}</option>
+                                      ))}
+                                    </select>
+                                  ) : (
+                                    <span className={`inline-flex items-center text-xs font-semibold border rounded-full px-2.5 py-0.5 ${durumRenkSinifi(r.durum)}`}>
+                                      {r.durum}
+                                    </span>
+                                  )}
                                 </td>
                               );
                             })}
@@ -3908,16 +4003,55 @@ export default function PortalApp() {
                               />
                             </td>
                           )}
-                          {modulAlanlari(ozelModulObj.modul_kodu).map((a, aIdx) => (
-                            <td key={a.alan_kodu} className="px-3 py-2.5 max-w-[260px]">
-                              <span
-                                className="text-xs text-slate-700 font-medium tabular-nums block truncate"
-                                title={r.veriler?.[a.alan_kodu] ? String(r.veriler?.[a.alan_kodu]) : undefined}
-                              >
-                                {formatSayiHucre(r.veriler?.[a.alan_kodu])}
-                              </span>
-                            </td>
-                          ))}
+                          {modulAlanlari(ozelModulObj.modul_kodu).map((a) => {
+                            const hucreVal = String(r.veriler?.[a.alan_kodu] || "");
+                            const isSelect = a.alan_tipi === "select" && a.secenekler.length > 0;
+                            const isDurumAlan =
+                              a.alan_kodu.toLowerCase().includes("durum") ||
+                              a.alan_adi.toLocaleLowerCase("tr-TR").includes("durum");
+                            if (isSelect && duzenlemeYetkili) {
+                              const secenekListesi = Array.from(new Set([hucreVal, ...a.secenekler].filter(Boolean)));
+                              return (
+                                <td
+                                  key={a.alan_kodu}
+                                  className="px-3 py-2.5 whitespace-nowrap"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <select
+                                    value={hucreVal}
+                                    title={`${a.alan_adi} değerini hızlı değiştirmek için tıklayın`}
+                                    onChange={(e) =>
+                                      guncelle("/api/dinamik/kayitlar", {
+                                        id: r.id,
+                                        veriler: { [a.alan_kodu]: e.target.value },
+                                        ...(r.guncelleme_tarihi ? { beklenen_guncelleme: r.guncelleme_tarihi } : {}),
+                                      })
+                                    }
+                                    className={`text-xs font-semibold border rounded-full px-2.5 py-0.5 cursor-pointer outline-none hover:ring-2 hover:ring-slate-300/70 transition ${
+                                      isDurumAlan && hucreVal
+                                        ? durumRenkSinifi(hucreVal)
+                                        : "bg-slate-100 text-slate-700 border-slate-200"
+                                    }`}
+                                  >
+                                    {!hucreVal && <option value="" className="bg-white text-slate-500">-</option>}
+                                    {secenekListesi.map((opt) => (
+                                      <option key={opt} value={opt} className="bg-white text-slate-800">{opt}</option>
+                                    ))}
+                                  </select>
+                                </td>
+                              );
+                            }
+                            return (
+                              <td key={a.alan_kodu} className="px-3 py-2.5 max-w-[260px]">
+                                <span
+                                  className="text-xs text-slate-700 font-medium tabular-nums block truncate"
+                                  title={hucreVal || undefined}
+                                >
+                                  {formatSayiHucre(r.veriler?.[a.alan_kodu])}
+                                </span>
+                              </td>
+                            );
+                          })}
                           <td className={`px-3 py-2.5 text-right whitespace-nowrap sticky right-0 z-10 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.08)] ${sel ? "bg-amber-50" : isOdd ? "bg-slate-50" : "bg-white"}`}>
                             <button
                               onClick={(e) =>
