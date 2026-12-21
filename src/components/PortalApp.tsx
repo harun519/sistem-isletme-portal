@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   ArrowRight,
   ArrowUpDown,
+  Calendar,
   Check,
   Copy,
   Database,
@@ -66,6 +67,7 @@ type DinamikKayit = {
   ilce_id: number | null;
   ilce: string | null;
   veriler: Record<string, string>;
+  olusturma_tarihi?: string;
   guncelleme_tarihi?: string;
 };
 
@@ -105,6 +107,7 @@ type AydinlatmaRow = {
   durum: string;
   aciklama: string | null;
   ek_alanlar?: Record<string, string>;
+  olusturma_tarihi?: string;
   guncelleme_tarihi?: string;
 };
 
@@ -119,6 +122,7 @@ type HucreRow = {
   durum: string;
   aciklama: string | null;
   ek_alanlar?: Record<string, string>;
+  olusturma_tarihi?: string;
   guncelleme_tarihi?: string;
 };
 
@@ -134,6 +138,7 @@ type CrmRow = {
   durum: string;
   aciklama: string | null;
   ek_alanlar?: Record<string, string>;
+  olusturma_tarihi?: string;
   guncelleme_tarihi?: string;
 };
 
@@ -274,6 +279,23 @@ function surecRenkSinifi(surec: string): string {
   return "bg-indigo-50 text-indigo-800 border-indigo-200";
 }
 
+function extractYear(raw: unknown): string | null {
+  if (raw === null || raw === undefined) return null;
+  const s = String(raw).trim();
+  if (!s) return null;
+  const mIso = s.match(/^(\d{4})[-/.]/);
+  if (mIso) {
+    const y = Number(mIso[1]);
+    if (y >= 2000 && y <= 2100) return String(y);
+  }
+  const mTr = s.match(/\b(\d{4})\b/);
+  if (mTr) {
+    const y = Number(mTr[1]);
+    if (y >= 2000 && y <= 2100) return String(y);
+  }
+  return null;
+}
+
 export default function PortalApp() {
   const [oturumKontrol, setOturumKontrol] = useState(true);
   const [kullanici, setKullanici] = useState<SessionUser | null>(null);
@@ -351,6 +373,7 @@ export default function PortalApp() {
     etiket?: string;
   } | null>(null);
   const [ilceFiltre, setIlceFiltre] = useState("TÜMÜ");
+  const [yilFiltre, setYilFiltre] = useState("TÜMÜ");
   const [surecFiltre, setSurecFiltre] = useState("TÜMÜ");
   const [crmSirala, setCrmSirala] = useState<
     "tarih_desc" | "tarih_asc" | "ilce_asc" | "surec_asc" | "durum_asc" | "talep_asc" | "talep_desc"
@@ -905,22 +928,89 @@ export default function PortalApp() {
     if (res.ok && kullanici) await verileriYukle(kullanici);
   }
 
-  const crmOzet = useMemo(() => {
-    const guc = crmler.filter((r) => r.surec === "GÜÇ ARTIŞI").length;
-    const ilave = crmler.filter((r) => r.surec === "İLAVE TRAFO").length;
-    const ag = crmler.filter((r) => r.surec.startsWith("AG KOL")).length;
-    const emniyet = crmler.filter((r) => r.surec === "EMNİYET MESAFESİ").length;
-    const ilceSayilari: Record<string, number> = {};
+  const getDinamikTarihKodlari = (modulKodu: string) =>
+    dinamikAlanlar
+      .filter((a) => {
+        if (a.modul_kodu !== modulKodu) return false;
+        if (a.alan_tipi === "date") return true;
+        const kod = String(a.alan_kodu || "").toLowerCase();
+        const ad = String(a.alan_adi || "").toLocaleLowerCase("tr-TR");
+        return kod.includes("tarih") || kod.includes("yil") || ad.includes("tarih") || ad.includes("yıl") || ad.includes("yil");
+      })
+      .map((a) => a.alan_kodu);
+
+  const yilSecenekleri = useMemo(() => {
+    const simdi = new Date().getFullYear();
+    const set = new Set<string>([String(simdi), String(simdi + 1)]);
     crmler.forEach((r) => {
+      const y = extractYear(r.talep_tarihi) || extractYear(r.olusturma_tarihi) || extractYear(r.guncelleme_tarihi);
+      if (y) set.add(y);
+    });
+    aydinlatmalar.forEach((r) => {
+      const y = extractYear(r.olusturma_tarihi) || extractYear(r.guncelleme_tarihi);
+      if (y) set.add(y);
+    });
+    hucreler.forEach((r) => {
+      const y = extractYear(r.olusturma_tarihi) || extractYear(r.guncelleme_tarihi);
+      if (y) set.add(y);
+    });
+    goruntuluTeyitler.forEach((h) => {
+      if (h.yil && h.yil >= 2000 && h.yil <= 2100) set.add(String(h.yil));
+    });
+    dinamikKayitlar.forEach((r) => {
+      const tKodlar = getDinamikTarihKodlari(r.modul_kodu);
+      const val = tKodlar.map((k) => r.veriler?.[k]).find((v) => v && String(v).trim() !== "");
+      const y = extractYear(val) || extractYear(r.olusturma_tarihi) || extractYear(r.guncelleme_tarihi);
+      if (y) set.add(y);
+    });
+    return Array.from(set).sort((a, b) => Number(b) - Number(a));
+  }, [crmler, aydinlatmalar, hucreler, goruntuluTeyitler, dinamikKayitlar, dinamikAlanlar]);
+
+  const yilCrmler = useMemo(() => {
+    if (yilFiltre === "TÜMÜ") return crmler;
+    return crmler.filter((r) => {
+      const y = extractYear(r.talep_tarihi) || extractYear(r.olusturma_tarihi) || extractYear(r.guncelleme_tarihi);
+      return y === yilFiltre;
+    });
+  }, [crmler, yilFiltre]);
+
+  const yilAydinlatmalar = useMemo(() => {
+    if (yilFiltre === "TÜMÜ") return aydinlatmalar;
+    return aydinlatmalar.filter((r) => {
+      const y = extractYear(r.olusturma_tarihi) || extractYear(r.guncelleme_tarihi);
+      return y === yilFiltre;
+    });
+  }, [aydinlatmalar, yilFiltre]);
+
+  const yilHucreler = useMemo(() => {
+    if (yilFiltre === "TÜMÜ") return hucreler;
+    return hucreler.filter((r) => {
+      const y = extractYear(r.olusturma_tarihi) || extractYear(r.guncelleme_tarihi);
+      return y === yilFiltre;
+    });
+  }, [hucreler, yilFiltre]);
+
+  const yilGoruntuluTeyitler = useMemo(() => {
+    if (yilFiltre === "TÜMÜ") return goruntuluTeyitler;
+    return goruntuluTeyitler.filter((h) => String(h.yil) === yilFiltre);
+  }, [goruntuluTeyitler, yilFiltre]);
+
+  const crmOzet = useMemo(() => {
+    const guc = yilCrmler.filter((r) => r.surec === "GÜÇ ARTIŞI").length;
+    const ilave = yilCrmler.filter((r) => r.surec === "İLAVE TRAFO").length;
+    const ag = yilCrmler.filter((r) => r.surec.startsWith("AG KOL")).length;
+    const emniyet = yilCrmler.filter((r) => r.surec === "EMNİYET MESAFESİ").length;
+    const ilceSayilari: Record<string, number> = {};
+    yilCrmler.forEach((r) => {
       ilceSayilari[r.ilce] = (ilceSayilari[r.ilce] || 0) + 1;
     });
     const topIlceler = Object.entries(ilceSayilari).sort((a, b) => b[1] - a[1]);
     return { guc, ilave, ag, emniyet, topIlceler };
-  }, [crmler]);
+  }, [yilCrmler]);
 
   const aydOzet = useMemo(() => {
-    const bekleyen = aydinlatmalar.filter((r) => r.durum === "BEKLEMEDE");
-    const list = bekleyen.length > 0 ? bekleyen : aydinlatmalar;
+    const bekleyen = yilAydinlatmalar.filter((r) => r.durum === "BEKLEMEDE");
+    const list = bekleyen.length > 0 ? bekleyen : yilAydinlatmalar;
     const sureler = list.map((r) => Number(r.bekleme_suresi_gun || 0));
     const ort = sureler.length ? sureler.reduce((a, b) => a + b, 0) / sureler.length : 0;
     const maks = sureler.length ? Math.max(...sureler) : 0;
@@ -935,18 +1025,18 @@ export default function PortalApp() {
     const ilceSatirlari = Object.entries(ilceMap)
       .map(([ilce, v]) => ({ ilce, adet: v.adet, ort: v.toplam / v.adet, maks: v.maks }))
       .sort((a, b) => b.adet - a.adet);
-    return { toplam: aydinlatmalar.length, ort, maks, ilceSayisi: ilceSatirlari.length, ilceSatirlari };
-  }, [aydinlatmalar]);
+    return { toplam: yilAydinlatmalar.length, ort, maks, ilceSayisi: ilceSatirlari.length, ilceSatirlari };
+  }, [yilAydinlatmalar]);
 
   const hucreOzet = useMemo(() => {
     return {
-      toplam: hucreler.length,
-      arizali: hucreler.filter((r) => r.durum === "ARIZALI").length,
-      parca: hucreler.filter((r) => r.durum === "PARÇA BEKLİYOR").length,
-      onarim: hucreler.filter((r) => r.durum === "ONARIMDA").length,
-      giderildi: hucreler.filter((r) => r.durum === "GİDERİLDİ").length,
+      toplam: yilHucreler.length,
+      arizali: yilHucreler.filter((r) => r.durum === "ARIZALI").length,
+      parca: yilHucreler.filter((r) => r.durum === "PARÇA BEKLİYOR").length,
+      onarim: yilHucreler.filter((r) => r.durum === "ONARIMDA").length,
+      giderildi: yilHucreler.filter((r) => r.durum === "GİDERİLDİ").length,
     };
-  }, [hucreler]);
+  }, [yilHucreler]);
 
   const toplamDinamikKayit = useMemo(
     () => Object.values(dinamikKayitSayilari).reduce((acc, v) => acc + Number(v || 0), 0),
@@ -1018,7 +1108,7 @@ export default function PortalApp() {
     const q = arama.trim().toLowerCase();
     const aktifEkFiltreler = Object.entries(ekAlanFiltre).filter(([, v]) => v && v !== "TÜMÜ");
     const aktifSutunlar = Object.entries(sutunFiltreler).filter(([, arr]) => arr.length > 0);
-    const list = crmler.filter((r) => {
+    const list = yilCrmler.filter((r) => {
       if (ilceFiltre !== "TÜMÜ" && r.ilce !== ilceFiltre) return false;
       if (surecFiltre !== "TÜMÜ" && r.surec !== surecFiltre) return false;
       for (const [k, v] of aktifEkFiltreler) {
@@ -1055,13 +1145,13 @@ export default function PortalApp() {
       if (crmSirala === "talep_desc") return b.talep_no.localeCompare(a.talep_no, "tr-TR", { numeric: true });
       return 0;
     });
-  }, [crmler, arama, ilceFiltre, surecFiltre, crmSirala, ekAlanFiltre, sutunFiltreler, sutunAralikFiltreler]);
+  }, [yilCrmler, arama, ilceFiltre, surecFiltre, crmSirala, ekAlanFiltre, sutunFiltreler, sutunAralikFiltreler]);
 
   const filtreliAydinlatma = useMemo(() => {
     const q = arama.trim().toLowerCase();
     const aktifEkFiltreler = Object.entries(ekAlanFiltre).filter(([, v]) => v && v !== "TÜMÜ");
     const aktifSutunlar = Object.entries(sutunFiltreler).filter(([, arr]) => arr.length > 0);
-    const list = aydinlatmalar.filter((r) => {
+    const list = yilAydinlatmalar.filter((r) => {
       if (ilceFiltre !== "TÜMÜ" && r.ilce !== ilceFiltre) return false;
       if (aydDurumFiltre !== "TÜMÜ" && r.durum !== aydDurumFiltre) return false;
       for (const [k, v] of aktifEkFiltreler) {
@@ -1096,13 +1186,13 @@ export default function PortalApp() {
       if (aydSirala === "durum_asc") return a.durum.localeCompare(b.durum, "tr-TR");
       return 0;
     });
-  }, [aydinlatmalar, arama, ilceFiltre, aydDurumFiltre, aydSirala, ekAlanFiltre, sutunFiltreler, sutunAralikFiltreler]);
+  }, [yilAydinlatmalar, arama, ilceFiltre, aydDurumFiltre, aydSirala, ekAlanFiltre, sutunFiltreler, sutunAralikFiltreler]);
 
   const filtreliHucreler = useMemo(() => {
     const q = arama.trim().toLowerCase();
     const aktifEkFiltreler = Object.entries(ekAlanFiltre).filter(([, v]) => v && v !== "TÜMÜ");
     const aktifSutunlar = Object.entries(sutunFiltreler).filter(([, arr]) => arr.length > 0);
-    const list = hucreler.filter((r) => {
+    const list = yilHucreler.filter((r) => {
       if (ilceFiltre !== "TÜMÜ" && r.ilce !== ilceFiltre) return false;
       if (hucreDurumFiltre !== "TÜMÜ" && r.durum !== hucreDurumFiltre) return false;
       for (const [k, v] of aktifEkFiltreler) {
@@ -1138,14 +1228,20 @@ export default function PortalApp() {
       if (hucreSirala === "durum_asc") return a.durum.localeCompare(b.durum, "tr-TR");
       return 0;
     });
-  }, [hucreler, arama, ilceFiltre, hucreDurumFiltre, hucreSirala, ekAlanFiltre, sutunFiltreler, sutunAralikFiltreler]);
+  }, [yilHucreler, arama, ilceFiltre, hucreDurumFiltre, hucreSirala, ekAlanFiltre, sutunFiltreler, sutunAralikFiltreler]);
 
   const filtreliDinamik = useMemo(() => {
     const q = arama.trim().toLowerCase();
     const alanlar = dinamikAlanlar.filter((a) => a.modul_kodu === aktifGorunum);
     const ilceAlanKodlari = alanlar.filter((a) => isIlceAlani(a)).map((a) => a.alan_kodu);
+    const tarihAlanKodlari = getDinamikTarihKodlari(aktifGorunum);
 
     const list = dinamikKayitlar.filter((r) => {
+      if (yilFiltre !== "TÜMÜ") {
+        const val = tarihAlanKodlari.map((k) => r.veriler?.[k]).find((v) => v && String(v).trim() !== "");
+        const y = extractYear(val) || extractYear(r.olusturma_tarihi) || extractYear(r.guncelleme_tarihi);
+        if (y !== yilFiltre) return false;
+      }
       if (ilceFiltre !== "TÜMÜ") {
         const satirIlce =
           r.ilce ||
@@ -1202,7 +1298,7 @@ export default function PortalApp() {
       }
       return dir * valA.localeCompare(valB, "tr-TR", { numeric: true });
     });
-  }, [dinamikKayitlar, dinamikAlanlar, aktifGorunum, arama, ilceFiltre, dinamikAlanFiltre, dinamikSirala, sutunFiltreler, sutunAralikFiltreler]);
+  }, [dinamikKayitlar, dinamikAlanlar, aktifGorunum, arama, ilceFiltre, yilFiltre, dinamikAlanFiltre, dinamikSirala, sutunFiltreler, sutunAralikFiltreler]);
 
   async function guncelle(endpoint: string, payload: Record<string, unknown>) {
     try {
@@ -2069,6 +2165,38 @@ export default function PortalApp() {
 
           <div className="flex items-center gap-2">
             <div
+              className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg border transition ${
+                yilFiltre !== "TÜMÜ"
+                  ? "bg-sky-500/20 border-sky-400/60 text-sky-200"
+                  : "bg-slate-800 border-slate-700 text-slate-300"
+              }`}
+              title="Tüm modüller için global yıl filtresi"
+            >
+              <Calendar className={`w-3.5 h-3.5 shrink-0 ${yilFiltre !== "TÜMÜ" ? "text-sky-300" : "text-slate-400"}`} />
+              <select
+                value={yilFiltre}
+                onChange={(e) => setYilFiltre(e.target.value)}
+                className="bg-transparent outline-none font-medium text-xs cursor-pointer pr-1"
+              >
+                <option value="TÜMÜ" className="bg-slate-900 text-slate-100">Tüm Yıllar</option>
+                {yilSecenekleri.map((y) => (
+                  <option key={y} value={y} className="bg-slate-900 text-slate-100">
+                    {y}
+                  </option>
+                ))}
+              </select>
+              {yilFiltre !== "TÜMÜ" && (
+                <button
+                  onClick={() => setYilFiltre("TÜMÜ")}
+                  className="hover:text-white p-0.5 rounded transition"
+                  title="Yıl filtresini temizle"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+
+            <div
               className={`hidden sm:inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg border transition ${
                 ilceFiltre !== "TÜMÜ"
                   ? "bg-amber-500/20 border-amber-400/60 text-amber-200"
@@ -2329,7 +2457,7 @@ export default function PortalApp() {
                       {
                         id: "crm",
                         ad: "CRM SÜREÇLERİ",
-                        adet: crmler.length,
+                        adet: yilCrmler.length,
                         ozet: `Güç Artışı: ${crmOzet.guc} • İlave Trafo: ${crmOzet.ilave}`,
                         renk: "border-t-blue-500 hover:border-blue-400",
                         ikonBg: "bg-blue-50 text-blue-600",
@@ -2338,7 +2466,7 @@ export default function PortalApp() {
                       {
                         id: "aydinlatma",
                         ad: "BEKLEYEN AYDINLATMALAR",
-                        adet: aydinlatmalar.length,
+                        adet: yilAydinlatmalar.length,
                         ozet: `Ort: ${aydOzet.ort.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} gün • Maks: ${aydOzet.maks.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} gün`,
                         renk: "border-t-amber-500 hover:border-amber-400",
                         ikonBg: "bg-amber-50 text-amber-600",
@@ -2347,7 +2475,7 @@ export default function PortalApp() {
                       {
                         id: "hucreler",
                         ad: "ARIZALI HÜCRELER",
-                        adet: hucreler.length,
+                        adet: yilHucreler.length,
                         ozet: `Arızalı: ${hucreOzet.arizali} • Onarımda: ${hucreOzet.onarim}`,
                         renk: "border-t-rose-500 hover:border-rose-400",
                         ikonBg: "bg-rose-50 text-rose-600",
@@ -2356,9 +2484,9 @@ export default function PortalApp() {
                       {
                         id: "goruntulu_teyit",
                         ad: "GÖRÜNTÜLÜ TEYİT",
-                        adet: goruntuluTeyitler.length,
-                        ozet: goruntuluTeyitler[0]
-                          ? `Son: ${goruntuluTeyitler[0].etiket}`
+                        adet: yilGoruntuluTeyitler.length,
+                        ozet: yilGoruntuluTeyitler[0]
+                          ? `Son: ${yilGoruntuluTeyitler[0].etiket}`
                           : "Supabase haftalık raporları",
                         renk: "border-t-violet-500 hover:border-violet-400",
                         ikonBg: "bg-violet-50 text-violet-600",
@@ -2413,11 +2541,11 @@ export default function PortalApp() {
             <IlceKarnesiView
               ilceler={ilceler}
               sorumluIlceAd={kullanici.sorumlu_ilce_ad}
-              crmler={crmler}
-              aydinlatmalar={aydinlatmalar}
-              hucreler={hucreler}
+              crmler={yilCrmler}
+              aydinlatmalar={yilAydinlatmalar}
+              hucreler={yilHucreler}
               dinamikModuller={dinamikModuller}
-              goruntuluTeyitler={goruntuluTeyitler}
+              goruntuluTeyitler={yilGoruntuluTeyitler}
               focusedIlce={ilceFiltre !== "TÜMÜ" ? ilceFiltre : undefined}
               onModuleOpen={async (view, ilceAd) => {
                 setAktifGorunum(view);
@@ -3104,7 +3232,7 @@ export default function PortalApp() {
 
           {aktifGorunum === "goruntulu_teyit" && (() => {
             const aktifHafta =
-              goruntuluTeyitler.find((h) => h.week_id === seciliGtHafta) || goruntuluTeyitler[0] || null;
+              yilGoruntuluTeyitler.find((h) => h.week_id === seciliGtHafta) || yilGoruntuluTeyitler[0] || null;
             const pl = aktifHafta?.payload || {};
             const totals = pl.totals || { ok: 0, nok: 0, total: 0, suitable: 0, unsuitable: 0 };
             const eslesmeOran = totals.total > 0 ? Math.round((totals.ok / totals.total) * 10000) / 100 : 0;
@@ -3212,13 +3340,13 @@ export default function PortalApp() {
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    {goruntuluTeyitler.length > 0 && (
+                    {yilGoruntuluTeyitler.length > 0 && (
                       <select
                         value={aktifHafta?.week_id || ""}
                         onChange={(e) => setSeciliGtHafta(e.target.value)}
                         className="px-3 py-2 text-xs font-semibold bg-white border border-slate-300 rounded-xl"
                       >
-                        {goruntuluTeyitler.map((h) => (
+                        {yilGoruntuluTeyitler.map((h) => (
                           <option key={h.week_id} value={h.week_id}>
                             {h.etiket}
                           </option>

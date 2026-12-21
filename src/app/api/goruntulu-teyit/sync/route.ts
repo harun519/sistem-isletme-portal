@@ -122,7 +122,7 @@ export async function POST() {
       const weekId = String(part.week_id || payload.id || "").trim();
       if (!weekId) continue;
 
-      const yil = Number(payload.year || 2026);
+      const yil = Number(payload.year || new Date().getFullYear());
       const hafta = Number(payload.week || 0);
       const etiket = String(payload.label || weekId);
       const tarihAraligi = String(payload.range || "");
