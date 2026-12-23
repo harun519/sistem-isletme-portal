@@ -317,6 +317,10 @@ export default function PortalApp() {
   const [adminUsers, setAdminUsers] = useState<AdminUserRow[]>([]);
   const [secenekler, setSecenekler] = useState<SecenekRow[]>([]);
   const [dinamikModuller, setDinamikModuller] = useState<DinamikModul[]>([]);
+  const [modulSirasi, setModulSirasi] = useState<string[]>([]);
+  const [suruklenenModul, setSuruklenenModul] = useState<string | null>(null);
+  const [hedefModul, setHedefModul] = useState<string | null>(null);
+  const [modulSiraKaydediliyor, setModulSiraKaydediliyor] = useState(false);
   const [dinamikAlanlar, setDinamikAlanlar] = useState<DinamikAlan[]>([]);
   const [dinamikKayitlar, setDinamikKayitlar] = useState<DinamikKayit[]>([]);
   const [dinamikKayitSayilari, setDinamikKayitSayilari] = useState<Record<string, number>>({});
@@ -486,6 +490,7 @@ export default function PortalApp() {
         fetch("/api/secenekler", { cache: "no-store" }),
         fetch("/api/dinamik/yapi", { cache: "no-store" }),
         fetch("/api/goruntulu-teyit", { cache: "no-store" }),
+        fetch("/api/modul/sirala", { cache: "no-store" }),
       ];
       if (me.rol === "admin") {
         reqs.push(fetch("/api/admin/kullanicilar", { cache: "no-store" }));
@@ -495,7 +500,7 @@ export default function PortalApp() {
         setKullanici(null);
         return;
       }
-      const [ilceJson, aydJson, hucJson, crmJson, secJson, yapiJson, gtJson, adminJson] = await Promise.all(
+      const [ilceJson, aydJson, hucJson, crmJson, secJson, yapiJson, gtJson, siraJson, adminJson] = await Promise.all(
         responses.map((r) => r.json())
       );
       setIlceler(ilceJson.ilceler || []);
@@ -508,6 +513,7 @@ export default function PortalApp() {
       setDinamikKayitSayilari(yapiJson?.kayitSayilari || {});
       const gtRows: GoruntuluTeyitHafta[] = gtJson?.rows || [];
       setGoruntuluTeyitler(gtRows);
+      setModulSirasi(Array.isArray(siraJson?.sira) ? siraJson.sira : []);
       if (gtRows.length > 0 && !seciliGtHafta) {
         setSeciliGtHafta(gtRows[0].week_id);
       }
@@ -521,6 +527,51 @@ export default function PortalApp() {
       setHata("Veriler alınırken bağlantı hatası oluştu.");
     } finally {
       setYukleniyor(false);
+    }
+  }
+
+  function siraliModulleriGetir<T extends { id: string }>(liste: T[]): T[] {
+    if (!modulSirasi || modulSirasi.length === 0) return liste;
+    const siraMap = new Map<string, number>();
+    modulSirasi.forEach((id, idx) => siraMap.set(id, idx));
+    return [...liste].sort((a, b) => {
+      const ia = siraMap.get(a.id);
+      const ib = siraMap.get(b.id);
+      if (ia !== undefined && ib !== undefined) return ia - ib;
+      if (ia !== undefined) return -1;
+      if (ib !== undefined) return 1;
+      return 0;
+    });
+  }
+
+  async function modulBirak(tumIds: string[], kaynakId: string, hedefId: string) {
+    if (kullanici?.rol !== "admin" || !kaynakId || !hedefId || kaynakId === hedefId) return;
+    const mevcut = siraliModulleriGetir(tumIds.map((id) => ({ id }))).map((x) => x.id);
+    const kaynakIdx = mevcut.indexOf(kaynakId);
+    const hedefIdx = mevcut.indexOf(hedefId);
+    if (kaynakIdx === -1 || hedefIdx === -1) return;
+    const onceki = modulSirasi;
+    const yeni = [...mevcut];
+    const [tasinan] = yeni.splice(kaynakIdx, 1);
+    yeni.splice(hedefIdx, 0, tasinan);
+    setModulSirasi(yeni);
+    setModulSiraKaydediliyor(true);
+    try {
+      const res = await fetch("/api/modul/sirala", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sira: yeni }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setModulSirasi(onceki);
+        setHata(err.error || "Modül sırası kaydedilemedi.");
+      }
+    } catch {
+      setModulSirasi(onceki);
+      setHata("Modül sırası kaydedilirken bağlantı hatası oluştu.");
+    } finally {
+      setModulSiraKaydediliyor(false);
     }
   }
 
@@ -2346,11 +2397,20 @@ export default function PortalApp() {
 
             {/* MODÜLLER (ALT GRUP) */}
             <div className="space-y-1">
-              <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Modüller
-              </p>
-              {(
-                [
+              <div className="px-3 pb-1 flex items-center justify-between">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Modüller
+                </p>
+                {kullanici?.rol === "admin" && (
+                  <span className="text-[10px] text-slate-400">
+                    {modulSiraKaydediliyor ? "Kaydediliyor..." : "Sürükle-sırala"}
+                  </span>
+                )}
+              </div>
+              {(() => {
+                const tumModulOgeleri = siraliModulleriGetir<
+                  { id: string; label: string; icon: React.ReactNode; badge?: number; toplam?: number; renk?: string }
+                >([
                   {
                     id: "crm",
                     label: "CRM SÜREÇLERİ",
@@ -2391,21 +2451,62 @@ export default function PortalApp() {
                     toplam: dinamikKayitSayilari[m.modul_kodu] ?? 0,
                     renk: "bg-emerald-100 text-emerald-800",
                   })),
-                ] as Array<{ id: string; label: string; icon: React.ReactNode; badge?: number; toplam?: number; renk?: string }>
-              ).map((item) => {
-                const aktif = aktifGorunum === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    onClick={() => sekmeSec(item.id)}
-                    className={`w-full text-left flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-[13px] font-medium transition ${
-                      aktif ? "bg-slate-900 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                    }`}
-                  >
-                    <span className="flex items-center gap-2.5 min-w-0">
-                      {item.icon}
-                      <span className="truncate">{item.label}</span>
-                    </span>
+                ]);
+                const tumModulIds = tumModulOgeleri.map((x) => x.id);
+                const adminMi = kullanici?.rol === "admin";
+                return tumModulOgeleri.map((item) => {
+                  const aktif = aktifGorunum === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      draggable={adminMi}
+                      onDragStart={() => {
+                        if (adminMi) setSuruklenenModul(item.id);
+                      }}
+                      onDragOver={(e) => {
+                        if (!adminMi) return;
+                        e.preventDefault();
+                        if (suruklenenModul && suruklenenModul !== item.id) setHedefModul(item.id);
+                      }}
+                      onDragLeave={() => {
+                        if (hedefModul === item.id) setHedefModul(null);
+                      }}
+                      onDrop={async (e) => {
+                        if (!adminMi) return;
+                        e.preventDefault();
+                        const kaynak = suruklenenModul;
+                        setSuruklenenModul(null);
+                        setHedefModul(null);
+                        if (kaynak && kaynak !== item.id) {
+                          await modulBirak(tumModulIds, kaynak, item.id);
+                        }
+                      }}
+                      onDragEnd={() => {
+                        setSuruklenenModul(null);
+                        setHedefModul(null);
+                      }}
+                      onClick={() => sekmeSec(item.id)}
+                      className={`w-full text-left flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-[13px] font-medium transition ${
+                        aktif ? "bg-slate-900 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                      } ${
+                        suruklenenModul === item.id
+                          ? "opacity-40"
+                          : hedefModul === item.id
+                            ? "border-t-2 border-amber-500"
+                            : ""
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        {adminMi && (
+                          <GripVertical
+                            className={`w-3.5 h-3.5 shrink-0 cursor-grab active:cursor-grabbing ${
+                              aktif ? "text-slate-400" : "text-slate-300 hover:text-slate-500"
+                            }`}
+                          />
+                        )}
+                        {item.icon}
+                        <span className="truncate">{item.label}</span>
+                      </span>
                     {item.badge !== undefined && (
                       <span
                         title={
