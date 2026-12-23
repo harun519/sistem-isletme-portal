@@ -1932,8 +1932,8 @@ export default function PortalApp() {
       }
     } else if (!["genel", "ilce_karnesi", "goruntulu_teyit"].includes(aktifGorunum)) {
       const alanlar = modulAlanlari(aktifGorunum);
-      const idRegex = /(talep[\s_]*no|is[\s_]*emri|iş[\s_]*emri|trafo[\s_]*id|direk[\s_]*id|abone[\s_]*no|kaynak[\s_]*id|kayıt[\s_]*no|kayit[\s_]*no|seri[\s_]*no|hesap[\s_]*no|saya[cç][\s_]*no|barkod|\bid\b)/i;
-      const dislaRegex = /(ilce|ilçe|tarih|durum|mahalle|sokak|cadde|aciklama|açıklama|not\b|sira|sıra)/i;
+      const idRegex = /(\bno\b|_no\b|numara|numarası|numarasi|\bid\b|_id\b|\bkod\b|kodu|kofra|direk|abone|talep|iş[\s_]*emri|is[\s_]*emri|tesisat|saya[cç]|sayac|seri|barkod|ihbar|cbs|fider|hat[\s_]*id)/i;
+      const dislaRegex = /(ilce|ilçe|tarih|durum|mahalle|sokak|cadde|aciklama|açıklama|\bnot\b|sira|sıra|telefon|tel\b|iletisim|iletişim|ad[\s_]*soyad|isim|bölge|bolge|isletme|işletme|tipi|cinsi|sonuc|sonuç|nedeni|sebep)/i;
       for (const a of alanlar) {
         const birlesik = `${a.alan_adi} ${a.alan_kodu}`;
         if (!idRegex.test(birlesik) || dislaRegex.test(birlesik)) continue;
