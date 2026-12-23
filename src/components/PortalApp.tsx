@@ -713,21 +713,37 @@ export default function PortalApp() {
   }
 
   function siralaModuller<T extends { id: string }>(liste: T[]): T[] {
-    const prefix = "SIDEBAR:";
-    const rec = secenekler.find(
-      (s) => s.kategori === "MODUL_SIRA" && s.deger.toLocaleUpperCase("tr-TR").startsWith(prefix)
-    );
-    if (!rec) return liste;
-    const sira = rec.deger
-      .slice(prefix.length)
-      .split(",")
-      .map((x) => x.trim().toLocaleUpperCase("tr-TR"))
-      .filter(Boolean);
-    if (sira.length === 0) return liste;
+    const kayitlar = secenekler.filter((s) => s.kategori === "MODUL_SIRA");
+    if (kayitlar.length === 0) return liste;
+    const siraMap = new Map<string, number>();
+    // Yeni kısa format: "00:CRM", "01:AYDINLATMA" ...
+    for (const k of kayitlar) {
+      const val = String(k.deger || "").trim();
+      const m = val.match(/^(\d+):(.+)$/);
+      if (m && m[2].trim().toLocaleUpperCase("tr-TR") !== "") {
+        const key = m[2].trim().toLocaleUpperCase("tr-TR");
+        if (!key.includes(",")) {
+          siraMap.set(key, Number(m[1]));
+        }
+      }
+    }
+    // Eski SIDEBAR: virgüllü format desteği
+    if (siraMap.size === 0) {
+      const rec = kayitlar.find((s) => s.deger.toLocaleUpperCase("tr-TR").startsWith("SIDEBAR:"));
+      if (rec) {
+        rec.deger
+          .slice("SIDEBAR:".length)
+          .split(",")
+          .map((x) => x.trim().toLocaleUpperCase("tr-TR"))
+          .filter(Boolean)
+          .forEach((id, idx) => siraMap.set(id, idx));
+      }
+    }
+    if (siraMap.size === 0) return liste;
     return [...liste].sort((a, b) => {
-      const ia = sira.indexOf(a.id.toLocaleUpperCase("tr-TR"));
-      const ib = sira.indexOf(b.id.toLocaleUpperCase("tr-TR"));
-      return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
+      const ia = siraMap.get(a.id.toLocaleUpperCase("tr-TR")) ?? 9999;
+      const ib = siraMap.get(b.id.toLocaleUpperCase("tr-TR")) ?? 9999;
+      return ia - ib;
     });
   }
 
@@ -741,24 +757,43 @@ export default function PortalApp() {
     const [tasinan] = kopya.splice(fromIdx, 1);
     kopya.splice(toIdx, 0, tasinan);
 
-    const prefix = "SIDEBAR:";
-    const eskiler = secenekler.filter(
-      (s) => s.kategori === "MODUL_SIRA" && s.deger.toLocaleUpperCase("tr-TR").startsWith(prefix)
-    );
-    for (const e of eskiler) {
-      await fetch("/api/secenekler", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: e.id }),
-      });
+    // Anında ekranda göster (optimistik güncelleme)
+    const digerSecenekler = secenekler.filter((s) => s.kategori !== "MODUL_SIRA");
+    const geciciYeni = kopya.map((id, idx) => ({
+      id: -(idx + 1),
+      kategori: "MODUL_SIRA",
+      deger: `${String(idx).padStart(2, "0")}:${id.toLocaleUpperCase("tr-TR")}`,
+    }));
+    const eskiKayitlar = secenekler.filter((s) => s.kategori === "MODUL_SIRA");
+    setSecenekler([...digerSecenekler, ...geciciYeni]);
+
+    try {
+      for (const e of eskiKayitlar) {
+        if (e.id > 0) {
+          await fetch("/api/secenekler", {
+            method: "DELETE",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id: e.id }),
+          });
+        }
+      }
+      for (let i = 0; i < kopya.length; i++) {
+        const deger = `${String(i).padStart(2, "0")}:${kopya[i].toLocaleUpperCase("tr-TR")}`;
+        const res = await fetch("/api/secenekler", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ kategori: "MODUL_SIRA", deger }),
+        });
+        if (!res.ok) {
+          const j = await res.json().catch(() => ({}));
+          throw new Error(j.error || "Sıralama kaydedilemedi.");
+        }
+      }
+      await verileriYukle(kullanici);
+    } catch (err: unknown) {
+      setSecenekler(secenekler);
+      alert(err instanceof Error ? err.message : "Modül sıralaması kaydedilirken hata oluştu.");
     }
-    const yeniDeger = `${prefix}${kopya.join(",")}`;
-    const res = await fetch("/api/secenekler", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ kategori: "MODUL_SIRA", deger: yeniDeger }),
-    });
-    if (res.ok) await verileriYukle(kullanici);
   }
 
   function modulAlanlari(kod: string): DinamikAlan[] {
@@ -4214,16 +4249,29 @@ export default function PortalApp() {
                             })),
                           ]);
                           const siraIds = tumModuller.map((x) => x.id);
-                          return tumModuller.map((m) => {
+                          return tumModuller.map((m, idx) => {
                             const surukleniyor = suruklenenModul === m.id;
                             const hedefMi = hedefModul === m.id && suruklenenModul !== m.id;
                             return (
                               <div
                                 key={m.id}
                                 draggable
-                                onDragStart={() => setSuruklenenModul(m.id)}
+                                onDragStart={(e) => {
+                                  setSuruklenenModul(m.id);
+                                  try {
+                                    e.dataTransfer.setData("text/plain", m.id);
+                                    e.dataTransfer.effectAllowed = "move";
+                                  } catch {
+                                    /* sessiz */
+                                  }
+                                }}
                                 onDragOver={(e) => {
                                   e.preventDefault();
+                                  try {
+                                    e.dataTransfer.dropEffect = "move";
+                                  } catch {
+                                    /* sessiz */
+                                  }
                                   if (hedefModul !== m.id) setHedefModul(m.id);
                                 }}
                                 onDragLeave={() => {
@@ -4231,7 +4279,13 @@ export default function PortalApp() {
                                 }}
                                 onDrop={async (e) => {
                                   e.preventDefault();
-                                  const kaynak = suruklenenModul;
+                                  let kaynak = suruklenenModul;
+                                  try {
+                                    const dt = e.dataTransfer.getData("text/plain");
+                                    if (dt) kaynak = dt;
+                                  } catch {
+                                    /* sessiz */
+                                  }
                                   setSuruklenenModul(null);
                                   setHedefModul(null);
                                   if (kaynak && kaynak !== m.id) {
@@ -4242,28 +4296,49 @@ export default function PortalApp() {
                                   setSuruklenenModul(null);
                                   setHedefModul(null);
                                 }}
-                                title="Sıralamayı değiştirmek için sürükle-bırak"
-                                className={`flex items-center justify-between gap-2 px-3 py-2.5 text-sm bg-white hover:bg-slate-50 cursor-grab active:cursor-grabbing transition ${
+                                title="Sıralamayı değiştirmek için sürükle-bırak veya ok tuşlarını kullanın"
+                                className={`flex items-center justify-between gap-2 px-3 py-2.5 text-sm bg-white hover:bg-slate-50 cursor-grab active:cursor-grabbing transition select-none ${
                                   surukleniyor ? "opacity-50" : ""
                                 } ${hedefMi ? "ring-2 ring-inset ring-amber-400 bg-amber-50/40" : ""}`}
                               >
                                 <span className="flex items-center gap-2 min-w-0">
                                   <GripVertical className="w-4 h-4 text-slate-400 shrink-0" />
+                                  <span className="text-[11px] font-bold text-slate-400 w-4 shrink-0">{idx + 1}.</span>
                                   <span className="font-medium text-slate-800 truncate">{m.ad}</span>
                                 </span>
-                                {m.sabit ? (
-                                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200 shrink-0">
-                                    Sabit
-                                  </span>
-                                ) : (
+                                <span className="flex items-center gap-1.5 shrink-0">
                                   <button
                                     type="button"
-                                    onClick={() => yapiSil("modul", m.id)}
-                                    className="text-xs font-medium text-rose-600 hover:underline shrink-0"
+                                    disabled={idx === 0}
+                                    onClick={() => idx > 0 && modulSirasiKaydet(siraIds, m.id, siraIds[idx - 1])}
+                                    className="w-6 h-6 inline-flex items-center justify-center rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs text-slate-600 disabled:opacity-30"
+                                    title="Yukarı taşı"
                                   >
-                                    Sil
+                                    ↑
                                   </button>
-                                )}
+                                  <button
+                                    type="button"
+                                    disabled={idx === tumModuller.length - 1}
+                                    onClick={() => idx < tumModuller.length - 1 && modulSirasiKaydet(siraIds, m.id, siraIds[idx + 1])}
+                                    className="w-6 h-6 inline-flex items-center justify-center rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs text-slate-600 disabled:opacity-30"
+                                    title="Aşağı taşı"
+                                  >
+                                    ↓
+                                  </button>
+                                  {m.sabit ? (
+                                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200 ml-1">
+                                      Sabit
+                                    </span>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => yapiSil("modul", m.id)}
+                                      className="text-xs font-medium text-rose-600 hover:underline ml-1"
+                                    >
+                                      Sil
+                                    </button>
+                                  )}
+                                </span>
                               </div>
                             );
                           });
