@@ -4662,7 +4662,7 @@ export default function PortalApp() {
                                   </button>
                                   <button
                                     type="button"
-                                    onClick={() => (m.sabit ? sabitModulKaldir(m.id, m.ad) : yapiSil("modul", m.id))}
+                                    onClick={() => sabitModulKaldir(m.id, m.ad)}
                                     className="text-xs font-medium text-rose-600 hover:underline ml-1"
                                   >
                                     Sil
@@ -4673,22 +4673,50 @@ export default function PortalApp() {
                           });
                         })()}
                       </div>
-                      {kaldirilanModulIdSet.size > 0 && (
-                        <div className="pt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
-                          <span className="font-semibold">Kaldırılanlar:</span>
-                          {SABIT_MODULLER.filter((m) => modulKaldirildiMi(m.id)).map((m) => (
-                            <button
-                              key={m.id}
-                              type="button"
-                              onClick={() => sabitModulGeriGetir(m.id)}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition"
-                              title="Modülü geri yükle"
-                            >
-                              {m.label} <span className="text-emerald-700 font-bold">+</span>
-                            </button>
-                          ))}
-                        </div>
-                      )}
+                      {(() => {
+                        const kaldirilanSabit = SABIT_MODULLER.filter((m) => modulKaldirildiMi(m.id));
+                        const kaldirilanDinamik = dinamikModuller.filter((m) => modulKaldirildiMi(m.modul_kodu));
+                        if (kaldirilanSabit.length === 0 && kaldirilanDinamik.length === 0) return null;
+                        return (
+                          <div className="pt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                            <span className="font-semibold">Kaldırılanlar:</span>
+                            {kaldirilanSabit.map((m) => (
+                              <button
+                                key={m.id}
+                                type="button"
+                                onClick={() => sabitModulGeriGetir(m.id)}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition"
+                                title="Modülü geri yükle"
+                              >
+                                {m.label} <span className="text-emerald-700 font-bold">+</span>
+                              </button>
+                            ))}
+                            {kaldirilanDinamik.map((m) => (
+                              <span
+                                key={m.modul_kodu}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-medium"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => sabitModulGeriGetir(m.modul_kodu)}
+                                  className="inline-flex items-center gap-1 hover:text-emerald-700 transition"
+                                  title="Modülü geri yükle"
+                                >
+                                  {m.ad} <span className="text-emerald-700 font-bold">+</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => yapiSil("modul", m.modul_kodu)}
+                                  className="text-rose-500 hover:text-rose-700 font-bold pl-1 border-l border-slate-300"
+                                  title="Kalıcı olarak sil"
+                                >
+                                  ×
+                                </button>
+                              </span>
+                            ))}
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
 
@@ -4700,7 +4728,7 @@ export default function PortalApp() {
                     <form onSubmit={alanOlustur} className="space-y-3 text-sm">
                       <select value={tasarimModul} onChange={(e) => setTasarimModul(e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2">
                         {SABIT_MODULLER.filter((m) => !modulKaldirildiMi(m.id)).map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-                        {dinamikModuller.map((m) => <option key={m.modul_kodu} value={m.modul_kodu}>{m.ad}</option>)}
+                        {dinamikModuller.filter((m) => !modulKaldirildiMi(m.modul_kodu)).map((m) => <option key={m.modul_kodu} value={m.modul_kodu}>{m.ad}</option>)}
                       </select>
                       <input required value={yeniAlanAd} onChange={(e) => setYeniAlanAd(e.target.value)} placeholder="Sütun Adı (örn: ARIZA NEDENİ, SORUMLU EKİP)" className="w-full border border-slate-300 rounded-lg px-3 py-2" />
                       <select value={yeniAlanTip} onChange={(e) => setYeniAlanTip(e.target.value as "text" | "number" | "date" | "select")} className="w-full border border-slate-300 rounded-lg px-3 py-2">
