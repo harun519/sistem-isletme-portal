@@ -26,6 +26,11 @@ const DISTRICT_CACHE: { ts: number; list: Array<{ id: number; name: string }> } 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 const HALF_DAY_MS = 12 * 60 * 60 * 1000;
 
+const OVERPASS_MIRRORS = [
+  "https://overpass-api.de/api/interpreter",
+  "https://overpass.kumi.systems/api/interpreter",
+];
+
 function normalizeTr(s: string): string {
   return s.trim().toLocaleUpperCase("tr-TR");
 }
@@ -92,7 +97,6 @@ async function fetchMahalleler(ilceUpper: string): Promise<string[]> {
     `https://turkiyeapi.dev/api/v1/districts/${match.id}`,
   ];
 
-  // Önce v2 uç noktalarını dene
   try {
     const [nRes, vRes] = await Promise.all([
       fetch(endpoints[0], { signal: AbortSignal.timeout(6000) }).catch(() => null),
@@ -149,51 +153,87 @@ function escapeOverpass(s: string): string {
   return s.replace(/["\\]/g, "").trim();
 }
 
+async function runOverpass(query: string): Promise<string[]> {
+  for (const endpoint of OVERPASS_MIRRORS) {
+    try {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+          "User-Agent": "SistemIsletmePortali/1.0",
+        },
+        body: `data=${encodeURIComponent(query)}`,
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) continue;
+      const json = await res.json();
+      const elements = Array.isArray(json?.elements) ? json.elements : [];
+      const names: string[] = [];
+      for (const el of elements) {
+        if (el?.tags?.name) names.push(String(el.tags.name));
+      }
+      if (names.length > 0) return uniqSortedTr(names);
+    } catch {
+      // Diğer mirror'ı dene
+    }
+  }
+  return [];
+}
+
 async function fetchSokaklar(ilceName: string, mahalleName: string): Promise<string[]> {
   const ilceUpper = normalizeTr(ilceName);
-  const mahClean = escapeOverpass(mahalleName.replace(/\bMAH\.?\b|\bMAHALLESİ\b|\bKÖYÜ\b/gi, "").trim());
+  const mahClean = escapeOverpass(
+    mahalleName.replace(/\bMAH\.?\b|\bMAHALLESİ\b|\bKÖYÜ\b/gi, "").trim()
+  );
   const cacheKey = `${ilceUpper}::${normalizeTr(mahClean)}`;
   const cached = SOKAK_CACHE.get(cacheKey);
   if (cached && Date.now() - cached.ts < HALF_DAY_MS) return cached.items;
 
   const ilceEsc = escapeOverpass(ilceName);
-  const query = `
-[out:json][timeout:6];
+
+  // 1) Önce mahalle sınır (area) veya merkez nokta (node) çevresindeki 1.2 km sokakları ara
+  if (mahClean) {
+    const mahQuery = `
+[out:json][timeout:8];
 area["name"="Balıkesir"]["admin_level"="4"]->.il;
-area["name"="${ilceEsc}"]["admin_level"="6"](area.il)->.ilce;
-${
-  mahClean
-    ? `(
-  area["name"~"${mahClean}",i](area.ilce)->.mah;
-  way["highway"]["name"](area.mah);
-);`
-    : `way["highway"]["name"](area.ilce);`
-}
+area["name"~"${ilceEsc}",i]["admin_level"="6"](area.il)->.ilce;
+(
+  node["name"~"${mahClean}",i]["place"](area.ilce);
+  way["name"~"${mahClean}",i]["place"](area.ilce);
+  relation["name"~"${mahClean}",i]["boundary"="administrative"](area.ilce);
+)->.mah;
+(
+  way["highway"]["name"](area.ilce)(around.mah:1200);
+);
+out tags 300;
+`;
+    const mahResult = await runOverpass(mahQuery);
+    if (mahResult.length > 0) {
+      SOKAK_CACHE.set(cacheKey, { ts: Date.now(), items: mahResult });
+      return mahResult;
+    }
+  }
+
+  // 2) Mahalle noktası bulunamazsa ilçe genelindeki cadde/sokakları getir (önbellekli)
+  const ilceCacheKey = `${ilceUpper}::__ALL__`;
+  const cachedIlce = SOKAK_CACHE.get(ilceCacheKey);
+  if (cachedIlce && Date.now() - cachedIlce.ts < HALF_DAY_MS) {
+    return cachedIlce.items;
+  }
+
+  const ilceQuery = `
+[out:json][timeout:8];
+area["name"="Balıkesir"]["admin_level"="4"]->.il;
+area["name"~"${ilceEsc}",i]["admin_level"="6"](area.il)->.ilce;
+way["highway"]["name"](area.ilce);
 out tags 400;
 `;
-
-  try {
-    const res = await fetch("https://overpass-api.de/api/interpreter", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
-      body: `data=${encodeURIComponent(query)}`,
-      signal: AbortSignal.timeout(6500),
-    });
-    if (!res.ok) return [];
-    const json = await res.json();
-    const elements = Array.isArray(json?.elements) ? json.elements : [];
-    const names: string[] = [];
-    for (const el of elements) {
-      if (el?.tags?.name) names.push(String(el.tags.name));
-    }
-    const finalList = uniqSortedTr(names);
-    if (finalList.length > 0) {
-      SOKAK_CACHE.set(cacheKey, { ts: Date.now(), items: finalList });
-    }
-    return finalList;
-  } catch {
-    return [];
+  const ilceResult = await runOverpass(ilceQuery);
+  if (ilceResult.length > 0) {
+    SOKAK_CACHE.set(ilceCacheKey, { ts: Date.now(), items: ilceResult });
+    SOKAK_CACHE.set(cacheKey, { ts: Date.now(), items: ilceResult });
   }
+  return ilceResult;
 }
 
 export async function GET(req: NextRequest) {
