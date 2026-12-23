@@ -4806,7 +4806,7 @@ export default function PortalApp() {
                         <input required placeholder="Talep No" value={formData.talep_no || ""} onChange={(e) => setFormData({ ...formData, talep_no: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
                       )}
                       {sutunGorunurMu("crm", "mahalle") && (
-                        {mahalleOnerileri.length > 0 ? (
+                        mahalleOnerileri.length > 0 ? (
                           <select
                             value={formData.mahalle || ""}
                             onChange={(e) => setFormData({ ...formData, mahalle: e.target.value })}
@@ -4819,7 +4819,7 @@ export default function PortalApp() {
                           </select>
                         ) : (
                           <input placeholder={mahalleYukleniyor ? "Mahalleler yükleniyor..." : "Mahalle"} value={formData.mahalle || ""} onChange={(e) => setFormData({ ...formData, mahalle: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
-                        )}
+                        )
                       )}
                       {sutunGorunurMu("crm", "trafo_adi") && (
                         <input placeholder="Trafo / Tesis" value={formData.trafo_adi || ""} onChange={(e) => setFormData({ ...formData, trafo_adi: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
@@ -4840,7 +4840,7 @@ export default function PortalApp() {
                         <input required placeholder="İş Emri No" value={formData.is_emri_no || ""} onChange={(e) => setFormData({ ...formData, is_emri_no: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
                       )}
                       {sutunGorunurMu("aydinlatma", "adres") && (
-                        {mahalleOnerileri.length > 0 ? (
+                        mahalleOnerileri.length > 0 ? (
                           <select
                             value={formData.adres || ""}
                             onChange={(e) => setFormData({ ...formData, adres: e.target.value })}
@@ -4853,7 +4853,7 @@ export default function PortalApp() {
                           </select>
                         ) : (
                           <input placeholder={mahalleYukleniyor ? "Mahalleler yükleniyor..." : "Mahalle / Köy"} value={formData.adres || ""} onChange={(e) => setFormData({ ...formData, adres: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
-                        )}
+                        )
                       )}
                       {sutunGorunurMu("aydinlatma", "bekleme_suresi_gun") && (
                         <input type="number" step="0.01" placeholder="Bekleme Süresi (Gün)" value={formData.bekleme_suresi_gun || ""} onChange={(e) => setFormData({ ...formData, bekleme_suresi_gun: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
