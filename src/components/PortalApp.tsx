@@ -828,6 +828,78 @@ export default function PortalApp() {
     return gizliModulIdSet.has(id.toLocaleUpperCase("tr-TR"));
   }
 
+  const kaldirilanModulIdSet = useMemo(() => {
+    const set = new Set<string>();
+    for (const s of secenekler) {
+      if (s.kategori === "MODUL_KALDIRILDI") {
+        const key = String(s.deger || "").trim().toLocaleUpperCase("tr-TR");
+        if (key) set.add(key);
+      }
+    }
+    return set;
+  }, [secenekler]);
+
+  function modulKaldirildiMi(id: string): boolean {
+    return kaldirilanModulIdSet.has(id.toLocaleUpperCase("tr-TR"));
+  }
+
+  async function sabitModulKaldir(id: string, ad: string) {
+    if (!kullanici || kullanici.rol !== "admin") return;
+    if (!confirm(`"${ad}" modülünü kaldırmak istediğinize emin misiniz?\n\nNot: Kayıtlı verileriniz veritabanında korunur, isterseniz daha sonra geri açabilirsiniz.`)) {
+      return;
+    }
+    const key = id.toLocaleUpperCase("tr-TR");
+    const onceki = secenekler;
+    setSecenekler([
+      ...secenekler,
+      { id: -Date.now(), kategori: "MODUL_KALDIRILDI", deger: key, sira: secenekler.length },
+    ]);
+    if (aktifGorunum === id) setAktifGorunum("genel");
+    try {
+      const res = await fetch("/api/secenekler", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kategori: "MODUL_KALDIRILDI", deger: key }),
+      });
+      if (!res.ok) {
+        const j = await res.json().catch(() => ({}));
+        throw new Error(j.error || "Modül kaldırılamadı.");
+      }
+      await verileriYukle(kullanici);
+    } catch (err: unknown) {
+      setSecenekler(onceki);
+      alert(err instanceof Error ? err.message : "Modül kaldırılırken hata oluştu.");
+    }
+  }
+
+  async function sabitModulGeriGetir(id: string) {
+    if (!kullanici || kullanici.rol !== "admin") return;
+    const key = id.toLocaleUpperCase("tr-TR");
+    const mevcut = secenekler.find(
+      (s) => s.kategori === "MODUL_KALDIRILDI" && String(s.deger || "").trim().toLocaleUpperCase("tr-TR") === key
+    );
+    if (!mevcut) return;
+    const onceki = secenekler;
+    setSecenekler(secenekler.filter((s) => s.id !== mevcut.id));
+    try {
+      if (mevcut.id > 0) {
+        const res = await fetch("/api/secenekler", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: mevcut.id }),
+        });
+        if (!res.ok) {
+          const j = await res.json().catch(() => ({}));
+          throw new Error(j.error || "Modül geri getirilemedi.");
+        }
+      }
+      await verileriYukle(kullanici);
+    } catch (err: unknown) {
+      setSecenekler(onceki);
+      alert(err instanceof Error ? err.message : "Modül geri getirilirken hata oluştu.");
+    }
+  }
+
   async function modulGorunurlukDegistir(id: string) {
     if (!kullanici || kullanici.rol !== "admin") return;
     const key = id.toLocaleUpperCase("tr-TR");
@@ -2326,7 +2398,7 @@ export default function PortalApp() {
 
   async function sekmeSec(view: string) {
     const modulMi = !["genel", "ilce_karnesi", "admin"].includes(view);
-    if (modulMi && kullanici?.rol !== "admin" && modulGizliMi(view)) {
+    if (modulMi && (modulKaldirildiMi(view) || (kullanici?.rol !== "admin" && modulGizliMi(view)))) {
       setAktifGorunum("genel");
       return;
     }
@@ -2725,7 +2797,7 @@ export default function PortalApp() {
                   })),
                 ] as Array<{ id: string; label: string; icon: React.ReactNode; badge?: number; toplam?: number; renk?: string }>);
                 return sirali
-                  .filter((item) => kullanici.rol === "admin" || !modulGizliMi(item.id))
+                  .filter((item) => !modulKaldirildiMi(item.id) && (kullanici.rol === "admin" || !modulGizliMi(item.id)))
                   .map((item) => {
                   const aktif = aktifGorunum === item.id;
                   const gizli = modulGizliMi(item.id);
@@ -2865,7 +2937,7 @@ export default function PortalApp() {
                       ikon: React.ReactNode;
                     }>
                   )
-                    .filter((m) => (kullanici.rol === "admin" || !modulGizliMi(m.id)) && (!modulArama.trim() || m.ad.toLocaleLowerCase("tr-TR").includes(modulArama.trim().toLocaleLowerCase("tr-TR"))))
+                    .filter((m) => !modulKaldirildiMi(m.id) && (kullanici.rol === "admin" || !modulGizliMi(m.id)) && (!modulArama.trim() || m.ad.toLocaleLowerCase("tr-TR").includes(modulArama.trim().toLocaleLowerCase("tr-TR"))))
                     .map((m) => {
                       const gizliKart = modulGizliMi(m.id);
                       return (
@@ -4511,7 +4583,7 @@ export default function PortalApp() {
                               ad: m.ad.toLocaleUpperCase("tr-TR"),
                               sabit: false,
                             })),
-                          ]);
+                          ].filter((x) => !modulKaldirildiMi(x.id)));
                           const siraIds = tumModuller.map((x) => x.id);
                           return tumModuller.map((m, idx) => {
                             const surukleniyor = suruklenenModul === m.id;
@@ -4588,21 +4660,35 @@ export default function PortalApp() {
                                   >
                                     {modulGizliMi(m.id) ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                                   </button>
-                                  {!m.sabit && (
-                                    <button
-                                      type="button"
-                                      onClick={() => yapiSil("modul", m.id)}
-                                      className="text-xs font-medium text-rose-600 hover:underline ml-1"
-                                    >
-                                      Sil
-                                    </button>
-                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => (m.sabit ? sabitModulKaldir(m.id, m.ad) : yapiSil("modul", m.id))}
+                                    className="text-xs font-medium text-rose-600 hover:underline ml-1"
+                                  >
+                                    Sil
+                                  </button>
                                 </span>
                               </div>
                             );
                           });
                         })()}
                       </div>
+                      {kaldirilanModulIdSet.size > 0 && (
+                        <div className="pt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                          <span className="font-semibold">Kaldırılanlar:</span>
+                          {SABIT_MODULLER.filter((m) => modulKaldirildiMi(m.id)).map((m) => (
+                            <button
+                              key={m.id}
+                              type="button"
+                              onClick={() => sabitModulGeriGetir(m.id)}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition"
+                              title="Modülü geri yükle"
+                            >
+                              {m.label} <span className="text-emerald-700 font-bold">+</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -4613,7 +4699,7 @@ export default function PortalApp() {
                     </h3>
                     <form onSubmit={alanOlustur} className="space-y-3 text-sm">
                       <select value={tasarimModul} onChange={(e) => setTasarimModul(e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2">
-                        {SABIT_MODULLER.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+                        {SABIT_MODULLER.filter((m) => !modulKaldirildiMi(m.id)).map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
                         {dinamikModuller.map((m) => <option key={m.modul_kodu} value={m.modul_kodu}>{m.ad}</option>)}
                       </select>
                       <input required value={yeniAlanAd} onChange={(e) => setYeniAlanAd(e.target.value)} placeholder="Sütun Adı (örn: ARIZA NEDENİ, SORUMLU EKİP)" className="w-full border border-slate-300 rounded-lg px-3 py-2" />
