@@ -4560,7 +4560,7 @@ export default function PortalApp() {
                                   setSuruklenenModul(null);
                                   setHedefModul(null);
                                 }}
-                                title="Sıralamayı değiştirmek için sürükle-bırak veya ok tuşlarını kullanın"
+                                title="Sıralamayı değiştirmek için sürükle-bırak yapın"
                                 className={`flex items-center justify-between gap-2 px-3 py-2.5 text-sm bg-white hover:bg-slate-50 cursor-grab active:cursor-grabbing transition select-none ${
                                   surukleniyor ? "opacity-50" : ""
                                 } ${hedefMi ? "ring-2 ring-inset ring-amber-400 bg-amber-50/40" : ""}`}
@@ -4588,29 +4588,7 @@ export default function PortalApp() {
                                   >
                                     {modulGizliMi(m.id) ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                                   </button>
-                                  <button
-                                    type="button"
-                                    disabled={idx === 0}
-                                    onClick={() => idx > 0 && modulSirasiKaydet(siraIds, m.id, siraIds[idx - 1])}
-                                    className="w-6 h-6 inline-flex items-center justify-center rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs text-slate-600 disabled:opacity-30"
-                                    title="Yukarı taşı"
-                                  >
-                                    ↑
-                                  </button>
-                                  <button
-                                    type="button"
-                                    disabled={idx === tumModuller.length - 1}
-                                    onClick={() => idx < tumModuller.length - 1 && modulSirasiKaydet(siraIds, m.id, siraIds[idx + 1])}
-                                    className="w-6 h-6 inline-flex items-center justify-center rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs text-slate-600 disabled:opacity-30"
-                                    title="Aşağı taşı"
-                                  >
-                                    ↓
-                                  </button>
-                                  {m.sabit ? (
-                                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200 ml-1">
-                                      Sabit
-                                    </span>
-                                  ) : (
+                                  {!m.sabit && (
                                     <button
                                       type="button"
                                       onClick={() => yapiSil("modul", m.id)}
