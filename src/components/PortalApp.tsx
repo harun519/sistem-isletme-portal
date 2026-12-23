@@ -1935,7 +1935,7 @@ export default function PortalApp() {
       const idRegex = /(talep[\s_]*no|is[\s_]*emri|iş[\s_]*emri|trafo[\s_]*id|direk[\s_]*id|abone[\s_]*no|kaynak[\s_]*id|kayıt[\s_]*no|kayit[\s_]*no|seri[\s_]*no|hesap[\s_]*no|saya[cç][\s_]*no|barkod|\bid\b)/i;
       const dislaRegex = /(ilce|ilçe|tarih|durum|mahalle|sokak|cadde|aciklama|açıklama|not\b|sira|sıra)/i;
       for (const a of alanlar) {
-        const birlesik = `${a.ad} ${a.alan_kodu}`;
+        const birlesik = `${a.alan_adi} ${a.alan_kodu}`;
         if (!idRegex.test(birlesik) || dislaRegex.test(birlesik)) continue;
         const raw = String(ekFormData[a.alan_kodu] ?? "").trim();
         const val = norm(raw);
@@ -1948,10 +1948,10 @@ export default function PortalApp() {
         );
         if (eslesen.length > 0) {
           const ilkV = eslesen[0].veriler || {};
-          const ilkIlce = alanlar.find((x) => /il[cç]e/i.test(`${x.ad} ${x.alan_kodu}`));
-          const ilkDurum = alanlar.find((x) => /durum/i.test(`${x.ad} ${x.alan_kodu}`));
+          const ilkIlce = alanlar.find((x) => /il[cç]e/i.test(`${x.alan_adi} ${x.alan_kodu}`));
+          const ilkDurum = alanlar.find((x) => /durum/i.test(`${x.alan_adi} ${x.alan_kodu}`));
           sonuclar.push({
-            alan: a.ad,
+            alan: a.alan_adi,
             deger: raw,
             adet: eslesen.length,
             ornek: [
