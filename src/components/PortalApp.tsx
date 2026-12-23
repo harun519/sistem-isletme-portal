@@ -2397,16 +2397,9 @@ export default function PortalApp() {
 
             {/* MODÜLLER (ALT GRUP) */}
             <div className="space-y-1">
-              <div className="px-3 pb-1 flex items-center justify-between gap-2">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  Modüller
-                </p>
-                {kullanici.rol === "admin" && (
-                  <span className="text-[10px] text-slate-400 font-medium" title="Yönetici olarak modülleri sürükleyip sıralayabilirsiniz">
-                    Sürükle-sırala
-                  </span>
-                )}
-              </div>
+              <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Modüller
+              </p>
               {(() => {
                 const sirali = siralaModuller([
                   {
@@ -2450,53 +2443,17 @@ export default function PortalApp() {
                     renk: "bg-emerald-100 text-emerald-800",
                   })),
                 ] as Array<{ id: string; label: string; icon: React.ReactNode; badge?: number; toplam?: number; renk?: string }>);
-                const siraIds = sirali.map((x) => x.id);
-                const adminMi = kullanici.rol === "admin";
                 return sirali.map((item) => {
                   const aktif = aktifGorunum === item.id;
-                  const surukleniyor = adminMi && suruklenenModul === item.id;
-                  const hedefMi = adminMi && hedefModul === item.id && suruklenenModul !== item.id;
                   return (
                     <button
                       key={item.id}
-                      draggable={adminMi}
-                      onDragStart={() => adminMi && setSuruklenenModul(item.id)}
-                      onDragOver={(e) => {
-                        if (!adminMi) return;
-                        e.preventDefault();
-                        if (hedefModul !== item.id) setHedefModul(item.id);
-                      }}
-                      onDragLeave={() => {
-                        if (hedefModul === item.id) setHedefModul(null);
-                      }}
-                      onDrop={async (e) => {
-                        if (!adminMi) return;
-                        e.preventDefault();
-                        const kaynak = suruklenenModul;
-                        setSuruklenenModul(null);
-                        setHedefModul(null);
-                        if (kaynak && kaynak !== item.id) {
-                          await modulSirasiKaydet(siraIds, kaynak, item.id);
-                        }
-                      }}
-                      onDragEnd={() => {
-                        setSuruklenenModul(null);
-                        setHedefModul(null);
-                      }}
                       onClick={() => sekmeSec(item.id)}
-                      title={adminMi ? "Sıralamayı değiştirmek için sürükle-bırak" : undefined}
-                      className={`group w-full text-left flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-[13px] font-medium transition ${
+                      className={`w-full text-left flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-[13px] font-medium transition ${
                         aktif ? "bg-slate-900 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                      } ${surukleniyor ? "opacity-50" : ""} ${hedefMi ? "ring-2 ring-amber-400" : ""} ${adminMi ? "cursor-grab active:cursor-grabbing" : ""}`}
+                      }`}
                     >
-                      <span className="flex items-center gap-2 min-w-0">
-                        {adminMi && (
-                          <GripVertical
-                            className={`w-3.5 h-3.5 shrink-0 transition ${
-                              aktif ? "text-slate-500 group-hover:text-slate-300" : "text-slate-300 group-hover:text-slate-500"
-                            }`}
-                          />
-                        )}
+                      <span className="flex items-center gap-2.5 min-w-0">
                         {item.icon}
                         <span className="truncate">{item.label}</span>
                       </span>
@@ -4236,14 +4193,82 @@ export default function PortalApp() {
                         Modülü Oluştur
                       </button>
                     </form>
-                    <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl">
-                      {dinamikModuller.map((m) => (
-                        <div key={m.modul_kodu} className="flex items-center justify-between px-3.5 py-2.5 text-sm">
-                          <span className="font-medium">{m.ad}</span>
-                          <button onClick={() => yapiSil("modul", m.modul_kodu)} className="text-xs text-rose-600 hover:underline">Sil</button>
-                        </div>
-                      ))}
-                      {dinamikModuller.length === 0 && <p className="p-4 text-xs text-slate-400 text-center">Henüz özel modül oluşturulmadı.</p>}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                          Modül Sıralaması (Sol Menü &amp; Genel Bakış)
+                        </p>
+                        <span className="text-[10px] text-slate-400 font-medium">Sürükle-bırak</span>
+                      </div>
+                      <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden">
+                        {(() => {
+                          const tumModuller = siralaModuller([
+                            { id: "crm", ad: "CRM SÜREÇLERİ", sabit: true },
+                            { id: "aydinlatma", ad: "BEKLEYEN AYDINLATMALAR", sabit: true },
+                            { id: "hucreler", ad: "ARIZALI HÜCRELER", sabit: true },
+                            { id: "goruntulu_teyit", ad: "GÖRÜNTÜLÜ TEYİT", sabit: true },
+                            ...dinamikModuller.map((m) => ({
+                              id: m.modul_kodu,
+                              ad: m.ad.toLocaleUpperCase("tr-TR"),
+                              sabit: false,
+                            })),
+                          ]);
+                          const siraIds = tumModuller.map((x) => x.id);
+                          return tumModuller.map((m) => {
+                            const surukleniyor = suruklenenModul === m.id;
+                            const hedefMi = hedefModul === m.id && suruklenenModul !== m.id;
+                            return (
+                              <div
+                                key={m.id}
+                                draggable
+                                onDragStart={() => setSuruklenenModul(m.id)}
+                                onDragOver={(e) => {
+                                  e.preventDefault();
+                                  if (hedefModul !== m.id) setHedefModul(m.id);
+                                }}
+                                onDragLeave={() => {
+                                  if (hedefModul === m.id) setHedefModul(null);
+                                }}
+                                onDrop={async (e) => {
+                                  e.preventDefault();
+                                  const kaynak = suruklenenModul;
+                                  setSuruklenenModul(null);
+                                  setHedefModul(null);
+                                  if (kaynak && kaynak !== m.id) {
+                                    await modulSirasiKaydet(siraIds, kaynak, m.id);
+                                  }
+                                }}
+                                onDragEnd={() => {
+                                  setSuruklenenModul(null);
+                                  setHedefModul(null);
+                                }}
+                                title="Sıralamayı değiştirmek için sürükle-bırak"
+                                className={`flex items-center justify-between gap-2 px-3 py-2.5 text-sm bg-white hover:bg-slate-50 cursor-grab active:cursor-grabbing transition ${
+                                  surukleniyor ? "opacity-50" : ""
+                                } ${hedefMi ? "ring-2 ring-inset ring-amber-400 bg-amber-50/40" : ""}`}
+                              >
+                                <span className="flex items-center gap-2 min-w-0">
+                                  <GripVertical className="w-4 h-4 text-slate-400 shrink-0" />
+                                  <span className="font-medium text-slate-800 truncate">{m.ad}</span>
+                                </span>
+                                {m.sabit ? (
+                                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200 shrink-0">
+                                    Sabit
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => yapiSil("modul", m.id)}
+                                    className="text-xs font-medium text-rose-600 hover:underline shrink-0"
+                                  >
+                                    Sil
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          });
+                        })()}
+                      </div>
                     </div>
                   </div>
 
