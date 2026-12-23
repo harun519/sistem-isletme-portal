@@ -763,6 +763,7 @@ export default function PortalApp() {
       id: -(idx + 1),
       kategori: "MODUL_SIRA",
       deger: `${String(idx).padStart(2, "0")}:${id.toLocaleUpperCase("tr-TR")}`,
+      sira: idx,
     }));
     const eskiKayitlar = secenekler.filter((s) => s.kategori === "MODUL_SIRA");
     setSecenekler([...digerSecenekler, ...geciciYeni]);
