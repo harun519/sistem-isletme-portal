@@ -297,6 +297,18 @@ function extractYear(raw: unknown): string | null {
   return null;
 }
 
+function isMahalleAlani(a: { alan_kodu?: string; alan_adi?: string }): boolean {
+  const kod = String(a.alan_kodu || "").toLocaleLowerCase("tr-TR");
+  const ad = String(a.alan_adi || "").toLocaleLowerCase("tr-TR");
+  return kod.includes("mahalle") || kod.includes("koy") || ad.includes("mahalle") || ad.includes("köy") || ad.includes("koy");
+}
+
+function isSokakAlani(a: { alan_kodu?: string; alan_adi?: string }): boolean {
+  const kod = String(a.alan_kodu || "").toLocaleLowerCase("tr-TR");
+  const ad = String(a.alan_adi || "").toLocaleLowerCase("tr-TR");
+  return kod.includes("sokak") || kod.includes("cadde") || kod.includes("bulvar") || ad.includes("sokak") || ad.includes("cadde") || ad.includes("bulvar");
+}
+
 export default function PortalApp() {
   const [oturumKontrol, setOturumKontrol] = useState(true);
   const [kullanici, setKullanici] = useState<SessionUser | null>(null);
@@ -402,6 +414,10 @@ export default function PortalApp() {
   const [kaydediliyor, setKaydediliyor] = useState(false);
   const [formData, setFormData] = useState<Record<string, string>>({});
   const [ekFormData, setEkFormData] = useState<Record<string, string>>({});
+  const [mahalleOnerileri, setMahalleOnerileri] = useState<string[]>([]);
+  const [sokakOnerileri, setSokakOnerileri] = useState<string[]>([]);
+  const [mahalleYukleniyor, setMahalleYukleniyor] = useState(false);
+  const [sokakYukleniyor, setSokakYukleniyor] = useState(false);
 
   const [sifreModalAcik, setSifreModalAcik] = useState(false);
   const [mevcutSifre, setMevcutSifre] = useState("");
@@ -1078,6 +1094,78 @@ export default function PortalApp() {
       return y === yilFiltre;
     });
   }, [hucreler, yilFiltre]);
+
+  const modalSeciliIlce = useMemo(() => {
+    if (!modalAcik || aktifGorunum === "admin") return "";
+    if (["crm", "aydinlatma", "hucreler"].includes(aktifGorunum)) {
+      const idStr = formData.ilce_id || (kullanici?.sorumlu_ilce_id ? String(kullanici.sorumlu_ilce_id) : "");
+      const obj = ilceler.find((i) => String(i.id) === String(idStr));
+      return obj?.ad || kullanici?.sorumlu_ilce_ad || "";
+    }
+    const alanlar = dinamikAlanlar.filter((a) => a.modul_kodu === aktifGorunum);
+    const ilceAlan = alanlar.find((a) => isIlceAlani(a));
+    return (ilceAlan ? ekFormData[ilceAlan.alan_kodu] : "") || kullanici?.sorumlu_ilce_ad || "";
+  }, [modalAcik, aktifGorunum, formData.ilce_id, ekFormData, ilceler, dinamikAlanlar, kullanici]);
+
+  const modalSeciliMahalle = useMemo(() => {
+    if (!modalAcik || aktifGorunum === "admin") return "";
+    if (aktifGorunum === "crm" && formData.mahalle) return formData.mahalle;
+    if (aktifGorunum === "aydinlatma" && formData.adres) return formData.adres;
+    const alanlar = dinamikAlanlar.filter((a) => a.modul_kodu === aktifGorunum);
+    const mahAlan = alanlar.find((a) => isMahalleAlani(a));
+    return mahAlan ? ekFormData[mahAlan.alan_kodu] || "" : "";
+  }, [modalAcik, aktifGorunum, formData.mahalle, formData.adres, ekFormData, dinamikAlanlar]);
+
+  useEffect(() => {
+    if (!modalAcik || !modalSeciliIlce) {
+      setMahalleOnerileri([]);
+      return;
+    }
+    let iptal = false;
+    setMahalleYukleniyor(true);
+    fetch(`/api/adres-oner?tur=mahalle&ilce=${encodeURIComponent(modalSeciliIlce)}`)
+      .then((r) => (r.ok ? r.json() : { mahalleler: [] }))
+      .then((j) => {
+        if (!iptal) setMahalleOnerileri(Array.isArray(j.mahalleler) ? j.mahalleler : []);
+      })
+      .catch(() => {
+        if (!iptal) setMahalleOnerileri([]);
+      })
+      .finally(() => {
+        if (!iptal) setMahalleYukleniyor(false);
+      });
+    return () => {
+      iptal = true;
+    };
+  }, [modalAcik, modalSeciliIlce]);
+
+  useEffect(() => {
+    if (!modalAcik || !modalSeciliIlce || modalSeciliMahalle.trim().length < 2) {
+      setSokakOnerileri([]);
+      return;
+    }
+    let iptal = false;
+    const timer = setTimeout(() => {
+      setSokakYukleniyor(true);
+      fetch(
+        `/api/adres-oner?tur=sokak&ilce=${encodeURIComponent(modalSeciliIlce)}&mahalle=${encodeURIComponent(modalSeciliMahalle)}`
+      )
+        .then((r) => (r.ok ? r.json() : { sokaklar: [] }))
+        .then((j) => {
+          if (!iptal) setSokakOnerileri(Array.isArray(j.sokaklar) ? j.sokaklar : []);
+        })
+        .catch(() => {
+          if (!iptal) setSokakOnerileri([]);
+        })
+        .finally(() => {
+          if (!iptal) setSokakYukleniyor(false);
+        });
+    }, 350);
+    return () => {
+      iptal = true;
+      clearTimeout(timer);
+    };
+  }, [modalAcik, modalSeciliIlce, modalSeciliMahalle]);
 
   useEffect(() => {
     if (!kullanici) return;
@@ -4718,7 +4806,7 @@ export default function PortalApp() {
                         <input required placeholder="Talep No" value={formData.talep_no || ""} onChange={(e) => setFormData({ ...formData, talep_no: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
                       )}
                       {sutunGorunurMu("crm", "mahalle") && (
-                        <input placeholder="Mahalle" value={formData.mahalle || ""} onChange={(e) => setFormData({ ...formData, mahalle: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                        <input list="portal-mahalle-onerileri" placeholder={mahalleYukleniyor ? "Mahalleler yükleniyor..." : "Mahalle (seçin veya yazın)"} value={formData.mahalle || ""} onChange={(e) => setFormData({ ...formData, mahalle: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
                       )}
                       {sutunGorunurMu("crm", "trafo_adi") && (
                         <input placeholder="Trafo / Tesis" value={formData.trafo_adi || ""} onChange={(e) => setFormData({ ...formData, trafo_adi: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
@@ -4739,7 +4827,7 @@ export default function PortalApp() {
                         <input required placeholder="İş Emri No" value={formData.is_emri_no || ""} onChange={(e) => setFormData({ ...formData, is_emri_no: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
                       )}
                       {sutunGorunurMu("aydinlatma", "adres") && (
-                        <input placeholder="Mahalle / Köy" value={formData.adres || ""} onChange={(e) => setFormData({ ...formData, adres: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                        <input list="portal-mahalle-onerileri" placeholder={mahalleYukleniyor ? "Mahalleler yükleniyor..." : "Mahalle / Köy (seçin veya yazın)"} value={formData.adres || ""} onChange={(e) => setFormData({ ...formData, adres: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
                       )}
                       {sutunGorunurMu("aydinlatma", "bekleme_suresi_gun") && (
                         <input type="number" step="0.01" placeholder="Bekleme Süresi (Gün)" value={formData.bekleme_suresi_gun || ""} onChange={(e) => setFormData({ ...formData, bekleme_suresi_gun: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
@@ -4769,10 +4857,24 @@ export default function PortalApp() {
                   )}
                   {modulAlanlari(aktifGorunum).map((a) => {
                     const isIlce = isIlceAlani(a);
+                    const isMah = a.alan_tipi === "text" && isMahalleAlani(a);
+                    const isSok = a.alan_tipi === "text" && isSokakAlani(a);
                     const secenekListesi = isIlce && a.secenekler.length === 0 ? ilceler.map((i) => i.ad) : a.secenekler;
                     return (
                       <div key={a.alan_kodu}>
-                        <label className="block text-xs font-medium text-slate-600 mb-1">{a.alan_adi}</label>
+                        <label className="block text-xs font-medium text-slate-600 mb-1">
+                          {a.alan_adi}
+                          {isMah && (
+                            <span className="ml-1.5 text-[10px] font-normal text-slate-400">
+                              {mahalleYukleniyor ? "· yükleniyor..." : mahalleOnerileri.length > 0 ? `· ${mahalleOnerileri.length} öneri` : ""}
+                            </span>
+                          )}
+                          {isSok && (
+                            <span className="ml-1.5 text-[10px] font-normal text-slate-400">
+                              {sokakYukleniyor ? "· yükleniyor..." : sokakOnerileri.length > 0 ? `· ${sokakOnerileri.length} öneri` : ""}
+                            </span>
+                          )}
+                        </label>
                         {a.alan_tipi === "select" || isIlce ? (
                           <select
                             value={ekFormData[a.alan_kodu] || (isIlce && kullanici.sorumlu_ilce_ad ? kullanici.sorumlu_ilce_ad : "")}
@@ -4790,13 +4892,44 @@ export default function PortalApp() {
                             className="w-full border border-slate-200 bg-slate-50 text-slate-500 rounded-lg px-3 py-2 text-xs"
                           />
                         ) : (
-                          <input type={a.alan_tipi} value={ekFormData[a.alan_kodu] || ""} onChange={(e) => setEkFormData({ ...ekFormData, [a.alan_kodu]: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
+                          <input
+                            type={a.alan_tipi}
+                            list={isMah ? "portal-mahalle-onerileri" : isSok ? "portal-sokak-onerileri" : undefined}
+                            placeholder={
+                              isMah
+                                ? mahalleYukleniyor
+                                  ? "Mahalleler yükleniyor..."
+                                  : modalSeciliIlce
+                                    ? "Mahalle seçin veya yazın"
+                                    : "Önce ilçe seçin"
+                                : isSok
+                                  ? sokakYukleniyor
+                                    ? "Sokaklar yükleniyor..."
+                                    : modalSeciliMahalle
+                                      ? "Sokak / cadde seçin veya yazın"
+                                      : "Önce mahalle seçin"
+                                  : undefined
+                            }
+                            value={ekFormData[a.alan_kodu] || ""}
+                            onChange={(e) => setEkFormData({ ...ekFormData, [a.alan_kodu]: e.target.value })}
+                            className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                          />
                         )}
                       </div>
                     );
                   })}
                 </>
               )}
+                  <datalist id="portal-mahalle-onerileri">
+                    {mahalleOnerileri.map((m) => (
+                      <option key={m} value={m} />
+                    ))}
+                  </datalist>
+                  <datalist id="portal-sokak-onerileri">
+                    {sokakOnerileri.map((s) => (
+                      <option key={s} value={s} />
+                    ))}
+                  </datalist>
                 </div>
               </div>
               <div className="shrink-0 border-t border-slate-200 bg-slate-50 px-5 py-3.5 flex items-center justify-between gap-2">
