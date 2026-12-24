@@ -1976,7 +1976,7 @@ export default function PortalApp() {
     if (arama.trim()) filtreOzet.push(`Arama: "${arama.trim()}"`);
     if (seciliMod) filtreOzet.push(`Sadece Seçili (${seciliSet.size} kayıt)`);
 
-    const hazirlayan = kullanici?.ad_soyad || kullanici?.kullanici_adi || "Sistem Kullanıcısı";
+    const hazirlayan = kullanici?.ad_soyad || kullanici?.eposta || "Sistem Kullanıcısı";
 
     let data: RaporPreviewData;
     if (modul === "crm") {
