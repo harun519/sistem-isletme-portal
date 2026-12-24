@@ -400,11 +400,11 @@ export default function PortalApp() {
   const [hucreDurumFiltre, setHucreDurumFiltre] = useState("TÜMÜ");
   const [hucreSirala, setHucreSirala] = useState<
     "id_desc" | "id_asc" | "ilce_asc" | "trafo_asc" | "tip_asc" | "durum_asc"
-  >("id_desc");
+  >("id_asc");
   const [dinamikAlanFiltre, setDinamikAlanFiltre] = useState<Record<string, string>>({});
   const [dinamikSirala, setDinamikSirala] = useState<{ alan: string; yon: "asc" | "desc" }>({
     alan: "__id",
-    yon: "desc",
+    yon: "asc",
   });
 
   const [modalAcik, setModalAcik] = useState(false);
@@ -2412,7 +2412,7 @@ export default function PortalApp() {
     setSutunFiltreler({});
     setSutunAralikFiltreler({});
     setAcikSutunFiltre(null);
-    setDinamikSirala({ alan: "__id", yon: "desc" });
+    setDinamikSirala({ alan: "__id", yon: "asc" });
     setSeciliIds([]);
     setTopluDurum("");
     setTopluAlanKod("");
