@@ -3252,7 +3252,6 @@ export default function PortalApp() {
                                           guncelle("/api/crm", {
                                             id: r.id,
                                             surec: e.target.value,
-                                            ...(r.guncelleme_tarihi ? { beklenen_guncelleme: r.guncelleme_tarihi } : {}),
                                           })
                                         }
                                         className={`text-xs font-semibold border rounded-full px-2.5 py-0.5 cursor-pointer outline-none hover:ring-2 hover:ring-slate-300/70 transition ${surecRenkSinifi(r.surec)}`}
@@ -3278,7 +3277,6 @@ export default function PortalApp() {
                                         guncelle("/api/crm", {
                                           id: r.id,
                                           durum: e.target.value,
-                                          ...(r.guncelleme_tarihi ? { beklenen_guncelleme: r.guncelleme_tarihi } : {}),
                                         })
                                       }
                                       className={`text-xs font-semibold border rounded-full px-2.5 py-0.5 cursor-pointer outline-none hover:ring-2 hover:ring-slate-300/70 transition ${durumRenkSinifi(r.durum)}`}
@@ -3512,7 +3510,6 @@ export default function PortalApp() {
                                         guncelle("/api/aydinlatma", {
                                           id: r.id,
                                           durum: e.target.value,
-                                          ...(r.guncelleme_tarihi ? { beklenen_guncelleme: r.guncelleme_tarihi } : {}),
                                         })
                                       }
                                       className={`text-xs font-semibold border rounded-full px-2.5 py-0.5 cursor-pointer outline-none hover:ring-2 hover:ring-slate-300/70 transition ${durumRenkSinifi(r.durum)}`}
@@ -3748,7 +3745,6 @@ export default function PortalApp() {
                                           guncelle("/api/hucreler", {
                                             id: r.id,
                                             hucre_tipi: e.target.value,
-                                            ...(r.guncelleme_tarihi ? { beklenen_guncelleme: r.guncelleme_tarihi } : {}),
                                           })
                                         }
                                         className="text-xs font-medium text-slate-700 bg-slate-100 border border-slate-200 rounded-full px-2.5 py-0.5 cursor-pointer outline-none hover:ring-2 hover:ring-slate-300/70 transition"
@@ -3774,7 +3770,6 @@ export default function PortalApp() {
                                         guncelle("/api/hucreler", {
                                           id: r.id,
                                           durum: e.target.value,
-                                          ...(r.guncelleme_tarihi ? { beklenen_guncelleme: r.guncelleme_tarihi } : {}),
                                         })
                                       }
                                       className={`text-xs font-semibold border rounded-full px-2.5 py-0.5 cursor-pointer outline-none hover:ring-2 hover:ring-slate-300/70 transition ${durumRenkSinifi(r.durum)}`}
@@ -4521,7 +4516,6 @@ export default function PortalApp() {
                                       guncelle("/api/dinamik/kayitlar", {
                                         id: r.id,
                                         veriler: { [a.alan_kodu]: e.target.value },
-                                        ...(r.guncelleme_tarihi ? { beklenen_guncelleme: r.guncelleme_tarihi } : {}),
                                       })
                                     }
                                     className={`text-xs font-semibold border rounded-full px-2.5 py-0.5 cursor-pointer outline-none hover:ring-2 hover:ring-slate-300/70 transition ${
