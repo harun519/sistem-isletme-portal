@@ -70,7 +70,7 @@ export async function POST(req: NextRequest) {
 
     // Mevcut alanları çek
     const mevcutAlanlar = await sql`
-      SELECT id, alan_kodu, alan_adi, sira
+      SELECT id, alan_kodu, alan_adi, alan_tipi, secenekler, sira
       FROM dinamik_alanlar
       WHERE modul_kodu = ${modulKodu} AND aktif = TRUE
       ORDER BY sira ASC, id ASC
@@ -78,8 +78,78 @@ export async function POST(req: NextRequest) {
 
     const headerToAlanKodu = new Map<string, string>();
     const alanNormMap = new Map<string, string>();
+    const alanSecenekMap = new Map<string, string[]>();
     const usedKods = new Set<string>();
+    const kullanilanMevcutKodlar = new Set<string>();
     let maxSira = 0;
+
+    const toTokens = (str: string): string[] => {
+      const stopWords = new Set(["VAR", "YOK", "ADI", "MUDURLUGU", "BILGISI", "DEGERI", "MI", "MU"]);
+      return str
+        .trim()
+        .toLocaleUpperCase("tr-TR")
+        .replace(/İ/g, "I")
+        .replace(/Ş/g, "S")
+        .replace(/Ğ/g, "G")
+        .replace(/Ü/g, "U")
+        .replace(/Ö/g, "O")
+        .replace(/Ç/g, "C")
+        .split(/[^A-Z0-9]+/)
+        .map((t) => t.replace(/^(HATT)IN$/, "$1").replace(/^(DIRE)GIN$/, "$1K").replace(/^(TRAFO)NUN$/, "$1"))
+        .filter((t) => t.length >= 2 && !stopWords.has(t));
+    };
+
+    const aliasList: Array<{ keys: string[]; match: (nk: string) => boolean }> = [
+      { keys: ["SNO", "SIRANO", "SIRA", "SN"], match: (nk) => ["SNO", "SIRANO", "SIRANUMARASI", "SIRA", "SN"].includes(nk) },
+      { keys: ["ISLETME", "ISLETMEMUDURLUGU", "ISLETMEADI"], match: (nk) => nk.startsWith("ISLETME") },
+      { keys: ["HATTERTIBI", "HATTINTERTIBI"], match: (nk) => nk.includes("TERTIB") },
+      { keys: ["ULASIMDURUMU", "ULASIMDURUMUVARYOK", "ULASIM"], match: (nk) => nk.startsWith("ULASIM") },
+      { keys: ["ILCE", "ILCEADI"], match: (nk) => nk === "ILCE" || nk === "ILCEADI" },
+      { keys: ["MAHALLE", "MAHALLEKOY", "MAHALLEADI"], match: (nk) => nk.startsWith("MAHALLE") },
+    ];
+
+    const findBestMatch = (rawH: string): string | undefined => {
+      const nk = normKey(rawH);
+      const exact = alanNormMap.get(nk);
+      if (exact) return exact;
+
+      // 1. Bilinen Türkçe başlık eşanlamlıları
+      for (const grp of aliasList) {
+        if (grp.match(nk)) {
+          for (const a of mevcutAlanlar) {
+            const kod = String(a.alan_kodu);
+            if (kullanilanMevcutKodlar.has(kod)) continue;
+            if (grp.match(normKey(String(a.alan_adi))) || grp.match(normKey(kod))) {
+              return kod;
+            }
+          }
+        }
+      }
+
+      // 2. Kelime örtüşmesi (örn: "ULAŞIM DURUMU VAR/YOK" -> "ULAŞIM DURUMU")
+      const hTokens = toTokens(rawH);
+      if (hTokens.length >= 1) {
+        let bestKod: string | undefined;
+        let bestScore = 0;
+        for (const a of mevcutAlanlar) {
+          const kod = String(a.alan_kodu);
+          if (kullanilanMevcutKodlar.has(kod)) continue;
+          const aTokens = toTokens(String(a.alan_adi));
+          if (aTokens.length === 0) continue;
+          const overlap = aTokens.filter((t) => hTokens.includes(t)).length;
+          if (overlap === aTokens.length && aTokens.length >= 2) {
+            const score = overlap / Math.max(hTokens.length, aTokens.length);
+            if (score > bestScore) {
+              bestScore = score;
+              bestKod = kod;
+            }
+          }
+        }
+        if (bestKod) return bestKod;
+      }
+
+      return undefined;
+    };
 
     mevcutAlanlar.forEach((a) => {
       const kod = String(a.alan_kodu);
@@ -87,6 +157,12 @@ export async function POST(req: NextRequest) {
       usedKods.add(kod);
       alanNormMap.set(normKey(kod), kod);
       alanNormMap.set(normKey(ad), kod);
+      if (String(a.alan_tipi) === "select" && Array.isArray(a.secenekler)) {
+        alanSecenekMap.set(
+          kod,
+          (a.secenekler as unknown[]).map((x) => String(x || "").trim()).filter(Boolean)
+        );
+      }
       const s = Number(a.sira || 0);
       if (s > maxSira) maxSira = s;
     });
@@ -100,7 +176,8 @@ export async function POST(req: NextRequest) {
       const rawH = String(tumBasliklar[i] || "").trim();
       if (!rawH) continue;
       const nk = normKey(rawH);
-      const existingKod = alanNormMap.get(nk);
+      const existingKod = findBestMatch(rawH);
+      if (existingKod) kullanilanMevcutKodlar.add(existingKod);
       if (existingKod) {
         headerToAlanKodu.set(rawH, existingKod);
       } else if (otomatikSutun) {
@@ -213,7 +290,15 @@ export async function POST(req: NextRequest) {
         }
         const targetKod = headerToAlanKodu.get(hKey) || alanNormMap.get(nk);
         if (targetKod && strVal !== "") {
-          veriler[targetKod] = strVal;
+          const opts = alanSecenekMap.get(targetKod);
+          if (opts && opts.length > 0) {
+            const matchedOpt = opts.find((o) => normKey(o) === normKey(strVal));
+            if (matchedOpt) {
+              veriler[targetKod] = matchedOpt;
+            }
+          } else {
+            veriler[targetKod] = strVal;
+          }
         }
       }
 
