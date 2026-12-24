@@ -358,6 +358,9 @@ export default function PortalApp() {
   }>({ alan: "nok", yon: "desc" });
 
   const [adminAltSekme, setAdminAltSekme] = useState<"kullanicilar" | "listeler" | "tasarimci" | "loglar" | "cop">("kullanicilar");
+  const [adminAktiviteLoglar, setAdminAktiviteLoglar] = useState<Array<{ kullanici_id?: number | string | null; kullanici_ad?: string | null; kullanici_eposta?: string | null; islem_turu?: string | null; created_at?: string | null; tarih?: string | null }>>([]);
+  const [adminAktiviteYukleniyor, setAdminAktiviteYukleniyor] = useState(false);
+  const [kopyaBildirim, setKopyaBildirim] = useState<string | null>(null);
   const [seciliIds, setSeciliIds] = useState<number[]>([]);
   const [topluDurum, setTopluDurum] = useState("");
   const [topluAlanKod, setTopluAlanKod] = useState("");
@@ -2079,6 +2082,115 @@ export default function PortalApp() {
     );
   }
 
+  function genelOzetRaporAc() {
+    const hazirlayan = kullanici?.ad_soyad || kullanici?.eposta || "Sistem Kullanıcısı";
+    const filtreOzet: string[] = [];
+    if (yilFiltre && yilFiltre !== "TÜMÜ") filtreOzet.push(`Yıl: ${yilFiltre}`);
+    if (ilceFiltre && ilceFiltre !== "TÜMÜ") filtreOzet.push(`İlçe: ${ilceFiltre}`);
+    const headers = ["Modül", "Kayıt Sayısı", "Durum Özeti"];
+    const rows: string[][] = [
+      ["CRM SÜREÇLERİ", String(yilCrmler.length), `Güç Artışı: ${crmOzet.guc} • İlave Trafo: ${crmOzet.ilave}`],
+      ["BEKLEYEN AYDINLATMALAR", String(yilAydinlatmalar.length), `Ort: ${aydOzet.ort.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} gün • Maks: ${aydOzet.maks.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} gün`],
+      ["ARIZALI HÜCRELER", String(yilHucreler.length), "Trafo bazlı arızalı hücre envanteri"],
+      ...dinamikModuller.map((m) => [
+        m.ad,
+        String(dinamikKayitSayilari[m.modul_kodu] ?? 0),
+        m.aciklama || "Özel operasyon modülü",
+      ]),
+    ];
+    setRaporOnizleme({
+      data: {
+        modul: "genel",
+        modulBaslik: "GENEL BAKIŞ ÖZET RAPORU",
+        altBaslik: "Tüm aktif modüllerin güncel kayıt özeti",
+        headers,
+        rows,
+        filtreOzet,
+        hazirlayan,
+      },
+      mod: "pdf",
+      sadeceSecili: false,
+    });
+  }
+
+  function satirBilgileriniKopyala(modul: string, row: Record<string, unknown>) {
+    const satirlar: string[] = [];
+    if (modul === "crm") {
+      satirlar.push("*CRM SÜREÇLERİ*");
+      const pairs: Array<[string, unknown]> = [
+        ["Talep No", row.talep_no],
+        ["İlçe", row.ilce],
+        ["Mahalle", row.mahalle],
+        ["Trafo / Tesis", row.trafo_adi],
+        ["Tarih", formatSayiHucre(row.talep_tarihi)],
+        ["Süreç", row.surec],
+        ["Durum", row.durum],
+      ];
+      pairs.forEach(([k, v]) => {
+        const val = String(v ?? "").trim();
+        if (val && val !== "-") satirlar.push(`• ${k}: ${val}`);
+      });
+      const ek = (row.ek_alanlar || {}) as Record<string, unknown>;
+      modulAlanlari("crm").forEach((a) => {
+        const val = formatSayiHucre(ek[a.alan_kodu]).trim();
+        if (val && val !== "-") satirlar.push(`• ${a.alan_adi}: ${val}`);
+      });
+    } else if (modul === "aydinlatma") {
+      satirlar.push("*BEKLEYEN AYDINLATMA*");
+      const pairs: Array<[string, unknown]> = [
+        ["İş Emri No", row.is_emri_no],
+        ["İlçe", row.ilce],
+        ["Mahalle / Köy", row.adres],
+        ["Bekleme (Gün)", row.bekleme_suresi_gun],
+        ["Durum", row.durum],
+      ];
+      pairs.forEach(([k, v]) => {
+        const val = String(v ?? "").trim();
+        if (val && val !== "-") satirlar.push(`• ${k}: ${val}`);
+      });
+      const ek = (row.ek_alanlar || {}) as Record<string, unknown>;
+      modulAlanlari("aydinlatma").forEach((a) => {
+        const val = formatSayiHucre(ek[a.alan_kodu]).trim();
+        if (val && val !== "-") satirlar.push(`• ${a.alan_adi}: ${val}`);
+      });
+    } else if (modul === "hucreler") {
+      satirlar.push("*ARIZALI HÜCRE*");
+      const pairs: Array<[string, unknown]> = [
+        ["İlçe", row.ilce],
+        ["Trafo ID", row.trafo_id],
+        ["Trafo Adı", row.trafo_adi],
+        ["Hücre Tipi", row.hucre_tipi],
+        ["Durum", row.durum],
+      ];
+      pairs.forEach(([k, v]) => {
+        const val = String(v ?? "").trim();
+        if (val && val !== "-") satirlar.push(`• ${k}: ${val}`);
+      });
+      const ek = (row.ek_alanlar || {}) as Record<string, unknown>;
+      modulAlanlari("hucreler").forEach((a) => {
+        const val = formatSayiHucre(ek[a.alan_kodu]).trim();
+        if (val && val !== "-") satirlar.push(`• ${a.alan_adi}: ${val}`);
+      });
+    } else {
+      const modObj = dinamikModuller.find((m) => m.modul_kodu === modul);
+      satirlar.push(`*${(modObj?.ad || modul).toLocaleUpperCase("tr-TR")}*`);
+      const veriler = (row.veriler || {}) as Record<string, unknown>;
+      modulAlanlari(modul).forEach((a) => {
+        const val = formatSayiHucre(veriler[a.alan_kodu]).trim();
+        if (val && val !== "-") satirlar.push(`• ${a.alan_adi}: ${val}`);
+      });
+    }
+    const metin = satirlar.join("\n");
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(metin).then(
+        () => { setKopyaBildirim("Kayıt bilgileri panoya kopyalandı."); setTimeout(() => setKopyaBildirim(null), 2600); },
+        () => { setKopyaBildirim("Kopyalama başarısız oldu."); setTimeout(() => setKopyaBildirim(null), 2600); }
+      );
+    } else {
+      setKopyaBildirim("Tarayıcı pano kopyalamayı desteklemiyor.");
+    }
+  }
+
   async function excelDosyaSec(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     setExcelHata(null);
@@ -2509,6 +2621,24 @@ export default function PortalApp() {
       window.removeEventListener("scroll", disariTikla, true);
     };
   }, []);
+
+  useEffect(() => {
+    if (!kullanici || kullanici.rol !== "admin" || aktifGorunum !== "admin" || adminAltSekme !== "kullanicilar") return;
+    let aktif = true;
+    setAdminAktiviteYukleniyor(true);
+    fetch("/api/admin/loglar", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : { rows: [] }))
+      .then((d) => {
+        if (aktif && Array.isArray(d.rows)) setAdminAktiviteLoglar(d.rows);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (aktif) setAdminAktiviteYukleniyor(false);
+      });
+    return () => {
+      aktif = false;
+    };
+  }, [kullanici, aktifGorunum, adminAltSekme]);
 
   function islemMenuAc(
     e: React.MouseEvent<HTMLButtonElement>,
@@ -3139,15 +3269,24 @@ export default function PortalApp() {
                   <h3 className="text-sm font-bold uppercase tracking-wider text-slate-700">
                     Tüm Modüller ({toplamAktifModul})
                   </h3>
-                  <div className="relative w-full sm:w-64">
-                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-                    <input
-                      type="text"
-                      value={modulArama}
-                      onChange={(e) => setModulArama(e.target.value)}
-                      placeholder="Modül ara..."
-                      className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-900"
-                    />
+                  <div className="flex items-center gap-2 w-full sm:w-auto">
+                    <button
+                      type="button"
+                      onClick={genelOzetRaporAc}
+                      className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-medium px-3 py-1.5 rounded-xl shrink-0 transition"
+                    >
+                      <Download className="w-3.5 h-3.5" /> Rapor İndir
+                    </button>
+                    <div className="relative flex-1 sm:w-64">
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                      <input
+                        type="text"
+                        value={modulArama}
+                        onChange={(e) => setModulArama(e.target.value)}
+                        placeholder="Modül ara..."
+                        className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-900"
+                      />
+                    </div>
                   </div>
                 </div>
 
@@ -3257,6 +3396,24 @@ export default function PortalApp() {
               dinamikModuller={dinamikModuller}
               goruntuluTeyitler={yilGoruntuluTeyitler}
               focusedIlce={ilceFiltre !== "TÜMÜ" ? ilceFiltre : undefined}
+              onRaporAc={(headers, rows, ilceAd) => {
+                setRaporOnizleme({
+                  data: {
+                    modul: "ilce_karnesi",
+                    modulBaslik: `İLÇE KARNESİ — ${ilceAd}`,
+                    altBaslik: "Seçili ilçenin temel göstergeleri ve modül özeti",
+                    headers,
+                    rows,
+                    filtreOzet: [
+                      ...(yilFiltre && yilFiltre !== "TÜMÜ" ? [`Yıl: ${yilFiltre}`] : []),
+                      `İlçe: ${ilceAd}`,
+                    ],
+                    hazirlayan: kullanici?.ad_soyad || kullanici?.eposta || "Sistem Kullanıcısı",
+                  },
+                  mod: "pdf",
+                  sadeceSecili: false,
+                });
+              }}
               onModuleOpen={async (view, ilceAd) => {
                 setAktifGorunum(view);
                 setArama("");
@@ -3349,10 +3506,10 @@ export default function PortalApp() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => excelDisaAktar("crm", true)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg transition"
+                        onClick={() => raporOnizlemeAc("crm", "pdf", true)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white font-semibold rounded-lg transition"
                       >
-                        <Download className="w-3.5 h-3.5" /> Seçilenleri Excel&apos;e İndir
+                        <Download className="w-3.5 h-3.5" /> Seçilenleri Rapor İndir
                       </button>
                       <button
                         type="button"
@@ -3609,10 +3766,10 @@ export default function PortalApp() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => excelDisaAktar("aydinlatma", true)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg transition"
+                        onClick={() => raporOnizlemeAc("aydinlatma", "pdf", true)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white font-semibold rounded-lg transition"
                       >
-                        <Download className="w-3.5 h-3.5" /> Seçilenleri Excel&apos;e İndir
+                        <Download className="w-3.5 h-3.5" /> Seçilenleri Rapor İndir
                       </button>
                       <button
                         type="button"
@@ -3834,10 +3991,10 @@ export default function PortalApp() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => excelDisaAktar("hucreler", true)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg transition"
+                        onClick={() => raporOnizlemeAc("hucreler", "pdf", true)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white font-semibold rounded-lg transition"
                       >
-                        <Download className="w-3.5 h-3.5" /> Seçilenleri Excel&apos;e İndir
+                        <Download className="w-3.5 h-3.5" /> Seçilenleri Rapor İndir
                       </button>
                       <button
                         type="button"
@@ -4616,10 +4773,10 @@ export default function PortalApp() {
                           )}
                           <button
                             type="button"
-                            onClick={() => excelDisaAktar(ozelModulObj.modul_kodu, true)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg transition"
+                            onClick={() => raporOnizlemeAc(ozelModulObj.modul_kodu, "pdf", true)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white font-semibold rounded-lg transition"
                           >
-                            <Download className="w-3.5 h-3.5" /> Seçilenleri Excel&apos;e İndir
+                            <Download className="w-3.5 h-3.5" /> Seçilenleri Rapor İndir
                           </button>
                           <button
                             type="button"
@@ -5308,6 +5465,102 @@ export default function PortalApp() {
                       ))}
                     </tbody>
                   </table>
+                </div>
+              )}
+              {adminAltSekme === "kullanicilar" && (
+                <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden mt-4">
+                  <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+                    <div>
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                        Kullanıcı Aktivite Özeti
+                      </h4>
+                      <p className="text-[11px] text-slate-500">
+                        Son 200 işlem kaydına göre ekleme, güncelleme, silme ve son işlem tarihi
+                      </p>
+                    </div>
+                    {adminAktiviteYukleniyor && (
+                      <span className="text-[11px] text-slate-500">Yükleniyor...</span>
+                    )}
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-max text-xs text-left whitespace-nowrap">
+                      <thead className="bg-slate-100 text-slate-700 text-[10px] font-bold uppercase tracking-wider border-b border-slate-200">
+                        <tr>
+                          <th className="px-4 py-2.5">Kullanıcı</th>
+                          <th className="px-4 py-2.5 text-center">Toplam</th>
+                          <th className="px-4 py-2.5 text-center text-emerald-700">Ekleme</th>
+                          <th className="px-4 py-2.5 text-center text-sky-700">Güncelleme</th>
+                          <th className="px-4 py-2.5 text-center text-rose-700">Silme</th>
+                          <th className="px-4 py-2.5">Son İşlem</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {(() => {
+                          const ozetMap = new Map<string, { ad: string; eposta: string; toplam: number; ekleme: number; guncelleme: number; silme: number; son: string }>();
+                          adminAktiviteLoglar.forEach((l) => {
+                            const key = String(l.kullanici_eposta || l.kullanici_ad || l.kullanici_id || "Bilinmeyen");
+                            const cur = ozetMap.get(key) || {
+                              ad: String(l.kullanici_ad || key),
+                              eposta: String(l.kullanici_eposta || ""),
+                              toplam: 0,
+                              ekleme: 0,
+                              guncelleme: 0,
+                              silme: 0,
+                              son: "",
+                            };
+                            cur.toplam += 1;
+                            const tur = String(l.islem_turu || "").toLocaleUpperCase("tr-TR");
+                            if (tur === "EKLEME") cur.ekleme += 1;
+                            else if (tur === "GÜNCELLEME" || tur === "GUNCELLEME") cur.guncelleme += 1;
+                            else if (tur === "SİLME" || tur === "SILME") cur.silme += 1;
+                            const rawTarih = String(l.created_at || l.tarih || "");
+                            if (!cur.son && rawTarih) cur.son = rawTarih;
+                            ozetMap.set(key, cur);
+                          });
+                          const liste = Array.from(ozetMap.values()).sort((a, b) => b.toplam - a.toplam);
+                          if (liste.length === 0) {
+                            return (
+                              <tr>
+                                <td colSpan={6} className="px-4 py-6 text-center text-slate-400">
+                                  Henüz işlem kaydı bulunmuyor.
+                                </td>
+                              </tr>
+                            );
+                          }
+                          return liste.map((k) => {
+                            let sonFormat = "-";
+                            if (k.son) {
+                              const dt = new Date(k.son);
+                              sonFormat = isNaN(dt.getTime())
+                                ? formatSayiHucre(k.son)
+                                : dt.toLocaleString("tr-TR", {
+                                    day: "2-digit",
+                                    month: "2-digit",
+                                    year: "numeric",
+                                    hour: "2-digit",
+                                    minute: "2-digit",
+                                  });
+                            }
+                            return (
+                              <tr key={k.eposta || k.ad} className="hover:bg-slate-50">
+                                <td className="px-4 py-2 font-semibold text-slate-800">
+                                  {k.ad}
+                                  {k.eposta && k.eposta !== k.ad && (
+                                    <span className="ml-1.5 text-[11px] font-normal text-slate-400">({k.eposta})</span>
+                                  )}
+                                </td>
+                                <td className="px-4 py-2 text-center font-bold text-slate-900">{k.toplam}</td>
+                                <td className="px-4 py-2 text-center font-semibold text-emerald-700">{k.ekleme}</td>
+                                <td className="px-4 py-2 text-center font-semibold text-sky-700">{k.guncelleme}</td>
+                                <td className="px-4 py-2 text-center font-semibold text-rose-700">{k.silme}</td>
+                                <td className="px-4 py-2 text-slate-600">{sonFormat}</td>
+                              </tr>
+                            );
+                          });
+                        })()}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               )}
             </div>
@@ -6566,12 +6819,28 @@ export default function PortalApp() {
         );
       })()}
 
+      {kopyaBildirim && (
+        <div className="fixed bottom-5 right-5 z-[60] bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-2xl border border-slate-700 flex items-center gap-2">
+          <Check className="w-4 h-4 text-emerald-400" />
+          <span>{kopyaBildirim}</span>
+        </div>
+      )}
+
       {raporOnizleme && (
         <RaporOnizlemeModal
           data={raporOnizleme.data}
           baslangicMod={raporOnizleme.mod}
           onClose={() => setRaporOnizleme(null)}
-          onExcelIndir={() => excelDisaAktar(raporOnizleme.data.modul, raporOnizleme.sadeceSecili)}
+          onExcelIndir={(fHeaders, fRows) => {
+            const tarihDamga = new Date().toISOString().slice(0, 10);
+            const dosyaAd = `${raporOnizleme.data.modulBaslik.replace(/[^a-zA-Z0-9ğüşıöçĞÜŞİÖÇ]+/g, "_")}_${tarihDamga}.xlsx`;
+            exportRowsToXlsx(dosyaAd, fHeaders, fRows, {
+              title: `SİSTEM İŞLETME PORTALI — ${raporOnizleme.data.modulBaslik}`,
+              subtitle: `Tarih: ${tarihDamga} • Kayıt Sayısı: ${fRows.length}`,
+              theme: "navy",
+              sheetName: raporOnizleme.data.modulBaslik.slice(0, 31),
+            });
+          }}
         />
       )}
 
@@ -6591,6 +6860,16 @@ export default function PortalApp() {
             className="w-full text-left flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
           >
             <Eye className="w-3.5 h-3.5 text-sky-600" /> Detay
+          </button>
+          <button
+            onClick={() => {
+              const target = acikIslemMenu;
+              setAcikIslemMenu(null);
+              satirBilgileriniKopyala(target.modul, target.row as Record<string, unknown>);
+            }}
+            className="w-full text-left flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
+          >
+            <Copy className="w-3.5 h-3.5 text-indigo-600" /> Bilgileri Kopyala
           </button>
           {duzenlemeYetkili && (
             <>

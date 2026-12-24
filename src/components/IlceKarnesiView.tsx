@@ -74,6 +74,7 @@ interface Props {
   goruntuluTeyitler: GtHaftaLite[];
   focusedIlce?: string;
   onModuleOpen: (view: string, ilceAd: string) => void;
+  onRaporAc?: (headers: string[], rows: string[][], ilceAd: string) => void;
 }
 
 function norm(s: string | null | undefined): string {
@@ -94,6 +95,7 @@ export default function IlceKarnesiView({
   goruntuluTeyitler,
   focusedIlce,
   onModuleOpen,
+  onRaporAc,
 }: Props) {
   const gorunurIlceler = useMemo(() => {
     if (sorumluIlceAd) {
@@ -211,6 +213,10 @@ export default function IlceKarnesiView({
       ["GÖRÜNTÜLÜ TEYİT", "Uygunluk %", gtToplam > 0 ? fmtPct(gtUygunluk) : "-"],
       ...doluDigerModuller.map((d) => [d.ad, "Toplam Kayıt", d.adet]),
     ];
+    if (onRaporAc) {
+      onRaporAc(headers, rows.map((r) => r.map((c) => String(c ?? ""))), seciliIlceAd);
+      return;
+    }
     exportRowsToXlsx(
       `Ilce_Karnesi_${seciliIlceAd.replace(/\s+/g, "_")}_${tarihDamga}.xlsx`,
       headers,
@@ -244,7 +250,7 @@ export default function IlceKarnesiView({
           onClick={karnesiniIndir}
           className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-medium px-3.5 py-2.5 rounded-xl"
         >
-          <Download className="w-4 h-4" /> Karneyi Excel&apos;e İndir
+          <Download className="w-4 h-4" /> Rapor İndir
         </button>
       </div>
 
