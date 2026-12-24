@@ -1620,17 +1620,17 @@ export default function PortalApp() {
   }, [dinamikKayitlar, dinamikAlanlar, aktifGorunum, arama, ilceFiltre, yilFiltre, dinamikAlanFiltre, dinamikSirala, sutunFiltreler, sutunAralikFiltreler]);
 
   async function guncelle(endpoint: string, payload: Record<string, unknown>) {
-    const id = payload.id ? Number(payload.id) : null;
-    const prevCrm = crmler;
-    const prevAyd = aydinlatmalar;
-    const prevHuc = hucreler;
-    const prevDyn = dinamikKayitlar;
+    const id = payload.id !== undefined && payload.id !== null ? Number(payload.id) : null;
+    const eskiCrm = id && endpoint === "/api/crm" ? crmler.find((r) => Number(r.id) === id) : undefined;
+    const eskiAyd = id && endpoint === "/api/aydinlatma" ? aydinlatmalar.find((r) => Number(r.id) === id) : undefined;
+    const eskiHuc = id && endpoint === "/api/hucreler" ? hucreler.find((r) => Number(r.id) === id) : undefined;
+    const eskiDyn = id && endpoint === "/api/dinamik/kayitlar" ? dinamikKayitlar.find((r) => Number(r.id) === id) : undefined;
 
-    // Anında ekranda göster (optimistik güncelleme — tam sayfa yenileme beklemez)
-    if (id && endpoint === "/api/crm") {
+    // Anında ekranda göster (Number() karşılaştırmasıyla string/number ID uyuşmazlığını önler)
+    if (id !== null && endpoint === "/api/crm") {
       setCrmler((prev) =>
         prev.map((r) =>
-          r.id === id
+          Number(r.id) === id
             ? {
                 ...r,
                 ...(payload.surec !== undefined ? { surec: String(payload.surec) } : {}),
@@ -1639,10 +1639,10 @@ export default function PortalApp() {
             : r
         )
       );
-    } else if (id && endpoint === "/api/aydinlatma") {
+    } else if (id !== null && endpoint === "/api/aydinlatma") {
       setAydinlatmalar((prev) =>
         prev.map((r) =>
-          r.id === id
+          Number(r.id) === id
             ? {
                 ...r,
                 ...(payload.durum !== undefined ? { durum: String(payload.durum) } : {}),
@@ -1650,10 +1650,10 @@ export default function PortalApp() {
             : r
         )
       );
-    } else if (id && endpoint === "/api/hucreler") {
+    } else if (id !== null && endpoint === "/api/hucreler") {
       setHucreler((prev) =>
         prev.map((r) =>
-          r.id === id
+          Number(r.id) === id
             ? {
                 ...r,
                 ...(payload.hucre_tipi !== undefined ? { hucre_tipi: String(payload.hucre_tipi) } : {}),
@@ -1662,11 +1662,11 @@ export default function PortalApp() {
             : r
         )
       );
-    } else if (id && endpoint === "/api/dinamik/kayitlar" && payload.veriler && typeof payload.veriler === "object") {
+    } else if (id !== null && endpoint === "/api/dinamik/kayitlar" && payload.veriler && typeof payload.veriler === "object") {
       const yeniAlanlar = payload.veriler as Record<string, string>;
       setDinamikKayitlar((prev) =>
         prev.map((r) =>
-          r.id === id
+          Number(r.id) === id
             ? {
                 ...r,
                 veriler: { ...(r.veriler || {}), ...yeniAlanlar },
@@ -1685,25 +1685,30 @@ export default function PortalApp() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Güncelleme başarısız");
 
-      if (id && json.guncelleme_tarihi) {
+      if (id !== null && json.guncelleme_tarihi) {
         const yeniTarih = String(json.guncelleme_tarihi);
         if (endpoint === "/api/crm") {
-          setCrmler((prev) => prev.map((r) => (r.id === id ? { ...r, guncelleme_tarihi: yeniTarih } : r)));
+          setCrmler((prev) => prev.map((r) => (Number(r.id) === id ? { ...r, guncelleme_tarihi: yeniTarih } : r)));
         } else if (endpoint === "/api/aydinlatma") {
-          setAydinlatmalar((prev) => prev.map((r) => (r.id === id ? { ...r, guncelleme_tarihi: yeniTarih } : r)));
+          setAydinlatmalar((prev) => prev.map((r) => (Number(r.id) === id ? { ...r, guncelleme_tarihi: yeniTarih } : r)));
         } else if (endpoint === "/api/hucreler") {
-          setHucreler((prev) => prev.map((r) => (r.id === id ? { ...r, guncelleme_tarihi: yeniTarih } : r)));
+          setHucreler((prev) => prev.map((r) => (Number(r.id) === id ? { ...r, guncelleme_tarihi: yeniTarih } : r)));
         } else if (endpoint === "/api/dinamik/kayitlar") {
-          setDinamikKayitlar((prev) => prev.map((r) => (r.id === id ? { ...r, guncelleme_tarihi: yeniTarih } : r)));
+          setDinamikKayitlar((prev) => prev.map((r) => (Number(r.id) === id ? { ...r, guncelleme_tarihi: yeniTarih } : r)));
         }
       } else if (endpoint === "/api/admin/kullanicilar" && kullanici) {
         await verileriYukle(kullanici);
       }
     } catch (err: unknown) {
-      if (id && endpoint === "/api/crm") setCrmler(prevCrm);
-      else if (id && endpoint === "/api/aydinlatma") setAydinlatmalar(prevAyd);
-      else if (id && endpoint === "/api/hucreler") setHucreler(prevHuc);
-      else if (id && endpoint === "/api/dinamik/kayitlar") setDinamikKayitlar(prevDyn);
+      if (id !== null && endpoint === "/api/crm" && eskiCrm) {
+        setCrmler((prev) => prev.map((r) => (Number(r.id) === id ? eskiCrm : r)));
+      } else if (id !== null && endpoint === "/api/aydinlatma" && eskiAyd) {
+        setAydinlatmalar((prev) => prev.map((r) => (Number(r.id) === id ? eskiAyd : r)));
+      } else if (id !== null && endpoint === "/api/hucreler" && eskiHuc) {
+        setHucreler((prev) => prev.map((r) => (Number(r.id) === id ? eskiHuc : r)));
+      } else if (id !== null && endpoint === "/api/dinamik/kayitlar" && eskiDyn) {
+        setDinamikKayitlar((prev) => prev.map((r) => (Number(r.id) === id ? eskiDyn : r)));
+      }
       alert(err instanceof Error ? err.message : "Güncelleme sırasında hata oluştu.");
     }
   }
