@@ -4539,9 +4539,8 @@ export default function PortalApp() {
                   <p className="text-sm text-slate-500">{ozelModulObj.aciklama || "Özel operasyon modülü"}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  {modulAlanlari(ozelModulObj.modul_kodu).length > 0 && (
-                    {raporIndirDropdown(ozelModulObj.modul_kodu)}
-                  )}
+                  {modulAlanlari(ozelModulObj.modul_kodu).length > 0 &&
+                    raporIndirDropdown(ozelModulObj.modul_kodu)}
                   {duzenlemeYetkili && (
                     <>
                       <button
