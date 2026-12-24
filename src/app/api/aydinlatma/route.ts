@@ -117,7 +117,10 @@ export async function PATCH(req: NextRequest) {
       INSERT INTO islem_loglari (modul_kodu, kayit_id, kullanici_id, islem_turu, yeni_deger)
       VALUES ('bekleyen_aydinlatmalar', ${targetIds[0]}, ${me.id}, ${targetIds.length > 1 ? "TOPLU_GÜNCELLEME" : "GÜNCELLEME"}, ${JSON.stringify(body)}::jsonb)
     `;
-    return NextResponse.json({ ok: true });
+    const tRows = targetIds.length === 1
+      ? await sql`SELECT guncelleme_tarihi FROM bekleyen_aydinlatmalar WHERE id = ${targetIds[0]}`
+      : [];
+    return NextResponse.json({ ok: true, guncelleme_tarihi: tRows[0]?.guncelleme_tarihi ?? null });
   } catch (err) {
     console.error("aydinlatma PATCH error:", err);
     return NextResponse.json({ error: "Güncelleme başarısız." }, { status: 500 });

@@ -1620,6 +1620,62 @@ export default function PortalApp() {
   }, [dinamikKayitlar, dinamikAlanlar, aktifGorunum, arama, ilceFiltre, yilFiltre, dinamikAlanFiltre, dinamikSirala, sutunFiltreler, sutunAralikFiltreler]);
 
   async function guncelle(endpoint: string, payload: Record<string, unknown>) {
+    const id = payload.id ? Number(payload.id) : null;
+    const prevCrm = crmler;
+    const prevAyd = aydinlatmalar;
+    const prevHuc = hucreler;
+    const prevDyn = dinamikKayitlar;
+
+    // Anında ekranda göster (optimistik güncelleme — tam sayfa yenileme beklemez)
+    if (id && endpoint === "/api/crm") {
+      setCrmler((prev) =>
+        prev.map((r) =>
+          r.id === id
+            ? {
+                ...r,
+                ...(payload.surec !== undefined ? { surec: String(payload.surec) } : {}),
+                ...(payload.durum !== undefined ? { durum: String(payload.durum) } : {}),
+              }
+            : r
+        )
+      );
+    } else if (id && endpoint === "/api/aydinlatma") {
+      setAydinlatmalar((prev) =>
+        prev.map((r) =>
+          r.id === id
+            ? {
+                ...r,
+                ...(payload.durum !== undefined ? { durum: String(payload.durum) } : {}),
+              }
+            : r
+        )
+      );
+    } else if (id && endpoint === "/api/hucreler") {
+      setHucreler((prev) =>
+        prev.map((r) =>
+          r.id === id
+            ? {
+                ...r,
+                ...(payload.hucre_tipi !== undefined ? { hucre_tipi: String(payload.hucre_tipi) } : {}),
+                ...(payload.durum !== undefined ? { durum: String(payload.durum) } : {}),
+              }
+            : r
+        )
+      );
+    } else if (id && endpoint === "/api/dinamik/kayitlar" && payload.veriler && typeof payload.veriler === "object") {
+      const yeniAlanlar = payload.veriler as Record<string, string>;
+      setDinamikKayitlar((prev) =>
+        prev.map((r) =>
+          r.id === id
+            ? {
+                ...r,
+                veriler: { ...(r.veriler || {}), ...yeniAlanlar },
+              }
+            : r
+        )
+      );
+    }
+
     try {
       const res = await fetch(endpoint, {
         method: "PATCH",
@@ -1628,8 +1684,26 @@ export default function PortalApp() {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Güncelleme başarısız");
-      if (kullanici) await verileriYukle(kullanici);
+
+      if (id && json.guncelleme_tarihi) {
+        const yeniTarih = String(json.guncelleme_tarihi);
+        if (endpoint === "/api/crm") {
+          setCrmler((prev) => prev.map((r) => (r.id === id ? { ...r, guncelleme_tarihi: yeniTarih } : r)));
+        } else if (endpoint === "/api/aydinlatma") {
+          setAydinlatmalar((prev) => prev.map((r) => (r.id === id ? { ...r, guncelleme_tarihi: yeniTarih } : r)));
+        } else if (endpoint === "/api/hucreler") {
+          setHucreler((prev) => prev.map((r) => (r.id === id ? { ...r, guncelleme_tarihi: yeniTarih } : r)));
+        } else if (endpoint === "/api/dinamik/kayitlar") {
+          setDinamikKayitlar((prev) => prev.map((r) => (r.id === id ? { ...r, guncelleme_tarihi: yeniTarih } : r)));
+        }
+      } else if (endpoint === "/api/admin/kullanicilar" && kullanici) {
+        await verileriYukle(kullanici);
+      }
     } catch (err: unknown) {
+      if (id && endpoint === "/api/crm") setCrmler(prevCrm);
+      else if (id && endpoint === "/api/aydinlatma") setAydinlatmalar(prevAyd);
+      else if (id && endpoint === "/api/hucreler") setHucreler(prevHuc);
+      else if (id && endpoint === "/api/dinamik/kayitlar") setDinamikKayitlar(prevDyn);
       alert(err instanceof Error ? err.message : "Güncelleme sırasında hata oluştu.");
     }
   }
