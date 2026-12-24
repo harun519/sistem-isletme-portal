@@ -167,8 +167,8 @@ async function parseXlsxBuffer(buffer: ArrayBuffer): Promise<{ headers: string[]
     }
   }
 
-  // Tüm worksheet'leri bul (birden fazla sayfa varsa en çok veri satırı olanı otomatik seç)
-  const sheetKeys = Object.keys(entries)
+  // xl/workbook.xml ve rels dosyasından GÖRÜNÜR sayfaları bul (gizli/hidden sayfaları atla!)
+  const allSheetKeys = Object.keys(entries)
     .filter((k) => /^xl\/worksheets\/sheet\d+\.xml$/.test(k))
     .sort((a, b) => {
       const na = Number(a.match(/sheet(\d+)\.xml$/)?.[1] || "0");
@@ -176,8 +176,39 @@ async function parseXlsxBuffer(buffer: ArrayBuffer): Promise<{ headers: string[]
       return na - nb;
     });
 
-  if (sheetKeys.length === 0) {
+  if (allSheetKeys.length === 0) {
     throw new Error("Excel çalışma sayfası bulunamadı.");
+  }
+
+  let sheetKeys: string[] = [];
+  if (entries["xl/workbook.xml"] && entries["xl/_rels/workbook.xml.rels"]) {
+    const relsXml = decoder.decode(entries["xl/_rels/workbook.xml.rels"]);
+    const relsDoc = parser.parseFromString(relsXml, "application/xml");
+    const relMap = new Map<string, string>();
+    for (const rel of Array.from(relsDoc.getElementsByTagName("Relationship"))) {
+      const id = rel.getAttribute("Id") || "";
+      let target = (rel.getAttribute("Target") || "").replace(/^\/+/, "");
+      if (target && !target.startsWith("xl/")) target = `xl/${target}`;
+      if (id && target) relMap.set(id, target);
+    }
+
+    const wbXml = decoder.decode(entries["xl/workbook.xml"]);
+    const wbDoc = parser.parseFromString(wbXml, "application/xml");
+    const sheetNodes = Array.from(wbDoc.getElementsByTagName("sheet"));
+    for (const sn of sheetNodes) {
+      const state = (sn.getAttribute("state") || "visible").toLowerCase();
+      if (state === "hidden" || state === "veryhidden") continue;
+      const rId = sn.getAttribute("r:id") || sn.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id") || "";
+      const target = relMap.get(rId);
+      if (target && entries[target]) {
+        sheetKeys.push(target);
+      }
+    }
+  }
+
+  // Fallback: workbook.xml yoksa veya görünür sayfa çözülemediyse tüm sayfaları kullan
+  if (sheetKeys.length === 0) {
+    sheetKeys = allSheetKeys;
   }
 
   const parseSheetMatrix = (xmlKey: string): string[][] => {
