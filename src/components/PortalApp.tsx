@@ -230,6 +230,11 @@ function formatSayiHucre(raw: unknown): string {
   if (raw === null || raw === undefined) return "-";
   const s = String(raw).trim();
   if (!s) return "-";
+  // ISO tarih (YYYY-MM-DD veya YYYY-MM-DDTHH:mm...) -> Türkçe GG.AA.YYYY formatı
+  const isoMatch = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ]\d{2}:\d{2}.*)?$/);
+  if (isoMatch) {
+    return `${isoMatch[3]}.${isoMatch[2]}.${isoMatch[1]}`;
+  }
   // Sadece bilimsel gösterim (ör. 2.55E-2) veya 3+ ondalıklı ham Excel float sayılarını biçimlendir
   const isSci = /^[+-]?\d+(?:[.,]\d+)?[eE][+-]?\d+$/.test(s);
   const isLongFloat = /^[+-]?\d+[.,]\d{3,}$/.test(s);
