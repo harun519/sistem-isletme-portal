@@ -15,6 +15,7 @@ import {
   Eye,
   EyeOff,
   FileSpreadsheet,
+  FileText,
   Filter,
   FolderPlus,
   GripVertical,
@@ -48,6 +49,7 @@ import { exportRowsToXlsx } from "@/lib/excelExport";
 import IslemGecmisiTab from "@/components/IslemGecmisiTab";
 import CopKutusuTab from "@/components/CopKutusuTab";
 import IlceKarnesiView from "@/components/IlceKarnesiView";
+import RaporOnizlemeModal, { RaporPreviewData } from "@/components/RaporOnizlemeModal";
 import loginBg from "@/assets/login-bg.jpg";
 
 type Ilce = { id: number; ad: string };
@@ -396,6 +398,8 @@ export default function PortalApp() {
     endpoint: string;
     etiket?: string;
   } | null>(null);
+  const [acikRaporMenu, setAcikRaporMenu] = useState<string | null>(null);
+  const [raporOnizleme, setRaporOnizleme] = useState<{ data: RaporPreviewData; mod: "pdf" | "excel"; sadeceSecili: boolean } | null>(null);
   const [ilceFiltre, setIlceFiltre] = useState("TÜMÜ");
   const [yilFiltre, setYilFiltre] = useState("TÜMÜ");
   const [surecFiltre, setSurecFiltre] = useState("TÜMÜ");
@@ -1962,6 +1966,152 @@ export default function PortalApp() {
     }
   }
 
+  function raporOnizlemeAc(modul: string, mod: "pdf" | "excel", sadeceSecili = false) {
+    setAcikRaporMenu(null);
+    const seciliSet = new Set(seciliIds);
+    const seciliMod = sadeceSecili && seciliSet.size > 0;
+    const filtreOzet: string[] = [];
+    if (yilFiltre && yilFiltre !== "TÜMÜ") filtreOzet.push(`Yıl: ${yilFiltre}`);
+    if (ilceFiltre && ilceFiltre !== "TÜMÜ") filtreOzet.push(`İlçe: ${ilceFiltre}`);
+    if (arama.trim()) filtreOzet.push(`Arama: "${arama.trim()}"`);
+    if (seciliMod) filtreOzet.push(`Sadece Seçili (${seciliSet.size} kayıt)`);
+
+    const hazirlayan = kullanici?.ad_soyad || kullanici?.kullanici_adi || "Sistem Kullanıcısı";
+
+    let data: RaporPreviewData;
+    if (modul === "crm") {
+      const kaynak = seciliMod ? filtreliCrm.filter((r) => seciliSet.has(r.id)) : filtreliCrm;
+      const ekAlanlar = modulAlanlari("crm");
+      const headers = ["Talep No", "İlçe", "Mahalle", "Trafo / Tesis", "Tarih", "Süreç", "Durum", ...ekAlanlar.map((a) => a.alan_adi)];
+      const rows = kaynak.map((r) => [
+        String(r.talep_no || ""),
+        String(r.ilce || ""),
+        String(r.mahalle || ""),
+        String(r.trafo_adi || ""),
+        formatSayiHucre(r.talep_tarihi),
+        String(r.surec || ""),
+        String(r.durum || ""),
+        ...ekAlanlar.map((a) => formatSayiHucre(r.ek_alanlar?.[a.alan_kodu])),
+      ]);
+      data = {
+        modul,
+        modulBaslik: "CRM SÜREÇLERİ",
+        altBaslik: "İlave trafo, güç artışı, AG kol ve emniyet mesafesi takibi",
+        headers,
+        rows,
+        filtreOzet,
+        hazirlayan,
+        sadeceSecili: seciliMod,
+      };
+    } else if (modul === "aydinlatma") {
+      const kaynak = seciliMod ? filtreliAydinlatma.filter((r) => seciliSet.has(r.id)) : filtreliAydinlatma;
+      const ekAlanlar = modulAlanlari("aydinlatma");
+      const headers = ["İş Emri No", "İlçe", "Mahalle / Köy", "Bekleme (Gün)", "Durum", ...ekAlanlar.map((a) => a.alan_adi)];
+      const rows = kaynak.map((r) => [
+        String(r.is_emri_no || ""),
+        String(r.ilce || ""),
+        String(r.adres || ""),
+        String(Number(r.bekleme_suresi_gun || 0)),
+        String(r.durum || ""),
+        ...ekAlanlar.map((a) => formatSayiHucre(r.ek_alanlar?.[a.alan_kodu])),
+      ]);
+      data = {
+        modul,
+        modulBaslik: "BEKLEYEN AYDINLATMALAR",
+        altBaslik: "Günlük bekleyen aydınlatma iş emirleri ve ilçe bekleme metrikleri",
+        headers,
+        rows,
+        filtreOzet,
+        hazirlayan,
+        sadeceSecili: seciliMod,
+      };
+    } else if (modul === "hucreler") {
+      const kaynak = seciliMod ? filtreliHucreler.filter((r) => seciliSet.has(r.id)) : filtreliHucreler;
+      const ekAlanlar = modulAlanlari("hucreler");
+      const headers = ["Sıra No", "İlçe", "Trafo ID", "Trafo Adı", "Hücre Tipi", "Durum", ...ekAlanlar.map((a) => a.alan_adi)];
+      const rows = kaynak.map((r, idx) => [
+        String(idx + 1),
+        String(r.ilce || ""),
+        String(r.trafo_id || ""),
+        String(r.trafo_adi || ""),
+        String(r.hucre_tipi || ""),
+        String(r.durum || ""),
+        ...ekAlanlar.map((a) => formatSayiHucre(r.ek_alanlar?.[a.alan_kodu])),
+      ]);
+      data = {
+        modul,
+        modulBaslik: "ARIZALI HÜCRELER",
+        altBaslik: "Trafo bazlı arızalı hücre envanteri ve onarım durumu",
+        headers,
+        rows,
+        filtreOzet,
+        hazirlayan,
+        sadeceSecili: seciliMod,
+      };
+    } else {
+      const modObj = dinamikModuller.find((m) => m.modul_kodu === modul);
+      const alanlar = modulAlanlari(modul);
+      const headers = alanlar.map((a) => a.alan_adi);
+      const kaynak = seciliMod ? filtreliDinamik.filter((r) => seciliSet.has(r.id)) : filtreliDinamik;
+      const rows = kaynak.map((r) => alanlar.map((a) => formatSayiHucre(r.veriler?.[a.alan_kodu])));
+      data = {
+        modul,
+        modulBaslik: (modObj?.ad || modul).toLocaleUpperCase("tr-TR"),
+        altBaslik: modObj?.aciklama || "Özel operasyon modülü",
+        headers,
+        rows,
+        filtreOzet,
+        hazirlayan,
+        sadeceSecili: seciliMod,
+      };
+    }
+
+    setRaporOnizleme({ data, mod, sadeceSecili: seciliMod });
+  }
+
+  function raporIndirDropdown(modul: string) {
+    const acik = acikRaporMenu === modul;
+    return (
+      <div className="relative" onClick={(e) => e.stopPropagation()}>
+        <button
+          type="button"
+          onClick={() => setAcikRaporMenu(acik ? null : modul)}
+          className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-medium px-3.5 py-2.5 rounded-xl transition-colors"
+        >
+          <Download className="w-4 h-4" />
+          Rapor İndir
+          <ChevronDown className={`w-3.5 h-3.5 transition-transform ${acik ? "rotate-180" : ""}`} />
+        </button>
+        {acik && (
+          <div className="absolute right-0 mt-1.5 w-52 bg-white border border-slate-200 rounded-xl shadow-xl py-1.5 z-40">
+            <button
+              type="button"
+              onClick={() => raporOnizlemeAc(modul, "pdf")}
+              className="w-full px-3.5 py-2 text-left text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition-colors"
+            >
+              <FileText className="w-4 h-4 text-rose-600 shrink-0" />
+              <div>
+                <div className="font-semibold text-slate-900">Kurumsal PDF</div>
+                <div className="text-[10px] text-slate-500">Önizle, yazdır veya kaydet</div>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => raporOnizlemeAc(modul, "excel")}
+              className="w-full px-3.5 py-2 text-left text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition-colors"
+            >
+              <FileSpreadsheet className="w-4 h-4 text-emerald-600 shrink-0" />
+              <div>
+                <div className="font-semibold text-slate-900">Excel Tablosu (.xlsx)</div>
+                <div className="text-[10px] text-slate-500">Önizle ve Excel olarak indir</div>
+              </div>
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   async function excelDosyaSec(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     setExcelHata(null);
@@ -2382,6 +2532,7 @@ export default function PortalApp() {
     }
     function disariTikla() {
       setAcikIslemMenu(null);
+      setAcikRaporMenu(null);
     }
     window.addEventListener("keydown", tusDinle);
     window.addEventListener("click", disariTikla);
@@ -3165,9 +3316,7 @@ export default function PortalApp() {
                   <p className="text-sm text-slate-500">İlave trafo, güç artışı, AG kol ve emniyet mesafesi takibi</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <button onClick={() => excelDisaAktar("crm")} className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-medium px-3.5 py-2.5 rounded-xl">
-                    <Download className="w-4 h-4" /> Excel&apos;e İndir
-                  </button>
+                  {raporIndirDropdown("crm")}
                   {duzenlemeYetkili && (
                     <>
                       <button
@@ -3421,9 +3570,7 @@ export default function PortalApp() {
                   <p className="text-sm text-slate-500">Günlük bekleyen aydınlatma iş emirleri ve ilçe bekleme metrikleri</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <button onClick={() => excelDisaAktar("aydinlatma")} className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-medium px-3.5 py-2.5 rounded-xl">
-                    <Download className="w-4 h-4" /> Excel&apos;e İndir
-                  </button>
+                  {raporIndirDropdown("aydinlatma")}
                   {duzenlemeYetkili && (
                     <>
                       <button
@@ -3654,9 +3801,7 @@ export default function PortalApp() {
                   <p className="text-sm text-slate-500">Trafo bazlı arızalı hücre envanteri ve onarım durumu</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <button onClick={() => excelDisaAktar("hucreler")} className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-medium px-3.5 py-2.5 rounded-xl">
-                    <Download className="w-4 h-4" /> Excel&apos;e İndir
-                  </button>
+                  {raporIndirDropdown("hucreler")}
                   {duzenlemeYetkili && (
                     <>
                       <button
@@ -4395,9 +4540,7 @@ export default function PortalApp() {
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   {modulAlanlari(ozelModulObj.modul_kodu).length > 0 && (
-                    <button onClick={() => excelDisaAktar(ozelModulObj.modul_kodu)} className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-medium px-3.5 py-2.5 rounded-xl">
-                      <Download className="w-4 h-4" /> Excel&apos;e İndir
-                    </button>
+                    {raporIndirDropdown(ozelModulObj.modul_kodu)}
                   )}
                   {duzenlemeYetkili && (
                     <>
@@ -6457,6 +6600,15 @@ export default function PortalApp() {
           </div>
         );
       })()}
+
+      {raporOnizleme && (
+        <RaporOnizlemeModal
+          data={raporOnizleme.data}
+          baslangicMod={raporOnizleme.mod}
+          onClose={() => setRaporOnizleme(null)}
+          onExcelIndir={() => excelDisaAktar(raporOnizleme.data.modul, raporOnizleme.sadeceSecili)}
+        />
+      )}
 
       {acikIslemMenu && (
         <div

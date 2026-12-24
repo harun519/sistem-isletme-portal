@@ -1,0 +1,552 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import { Download, FileSpreadsheet, FileText, Printer, X, Zap } from "lucide-react";
+
+export type RaporPreviewData = {
+  modul: string;
+  modulBaslik: string;
+  altBaslik: string;
+  headers: string[];
+  rows: string[][];
+  filtreOzet: string[];
+  hazirlayan: string;
+  sadeceSecili?: boolean;
+};
+
+function escapeHtml(s: string): string {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function pillClass(val: string): string | null {
+  const d = (val || "").trim().toLocaleUpperCase("tr-TR");
+  if (["TAMAMLANDI", "GİDERİLDİ", "YAPILDI", "VAR", "EVET"].includes(d)) {
+    return "bg-emerald-100 text-emerald-800 border-emerald-300";
+  }
+  if (d === "ONAYLANDI") return "bg-teal-100 text-teal-800 border-teal-300";
+  if (["İNCELEMEDE", "ONARIMDA", "EKİP YÖNLENDİRİLDİ"].includes(d)) {
+    return "bg-amber-100 text-amber-800 border-amber-300";
+  }
+  if (["BEKLEMEDE", "PARÇA BEKLİYOR"].includes(d)) {
+    return "bg-orange-100 text-orange-800 border-orange-300";
+  }
+  if (d === "AÇIK") return "bg-sky-100 text-sky-800 border-sky-300";
+  if (["İPTAL", "ARIZALI", "YAPILMADI", "YOK", "HAYIR"].includes(d)) {
+    return "bg-rose-100 text-rose-800 border-rose-300";
+  }
+  return null;
+}
+
+function printBadgeStyle(val: string): string | null {
+  const d = (val || "").trim().toLocaleUpperCase("tr-TR");
+  if (["TAMAMLANDI", "GİDERİLDİ", "YAPILDI", "VAR", "EVET"].includes(d)) {
+    return "background:#d1fae5;color:#065f46;border:1px solid #6ee7b7;";
+  }
+  if (d === "ONAYLANDI") return "background:#ccfbf1;color:#115e59;border:1px solid #5eead4;";
+  if (["İNCELEMEDE", "ONARIMDA", "EKİP YÖNLENDİRİLDİ"].includes(d)) {
+    return "background:#fef3c7;color:#92400e;border:1px solid #fcd34d;";
+  }
+  if (["BEKLEMEDE", "PARÇA BEKLİYOR"].includes(d)) {
+    return "background:#ffedd5;color:#9a3412;border:1px solid #fdba74;";
+  }
+  if (d === "AÇIK") return "background:#e0f2fe;color:#075985;border:1px solid #7dd3fc;";
+  if (["İPTAL", "ARIZALI", "YAPILMADI", "YOK", "HAYIR"].includes(d)) {
+    return "background:#ffe4e6;color:#9f1239;border:1px solid #fda4af;";
+  }
+  return null;
+}
+
+export default function RaporOnizlemeModal({
+  data,
+  baslangicMod,
+  onClose,
+  onExcelIndir,
+}: {
+  data: RaporPreviewData;
+  baslangicMod: "pdf" | "excel";
+  onClose: () => void;
+  onExcelIndir: () => void;
+}) {
+  const [gorunum, setGorunum] = useState<"pdf" | "excel">(baslangicMod);
+
+  const tarihSaat = useMemo(() => {
+    const now = new Date();
+    return now.toLocaleString("tr-TR", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  }, []);
+
+  // Otomatik KPI dağılım kutuları (VAR/YOK, YAPILDI/YAPILMADI, Durum değerleri)
+  const kpiKartlar = useMemo(() => {
+    const sayac: Record<string, number> = {};
+    const oncelikliIdx = data.headers
+      .map((h, i) => ({ h: h.toLocaleUpperCase("tr-TR"), i }))
+      .filter(({ h }) => h.includes("DURUM") || h.includes("ULAŞIM") || h.includes("ULASIM"));
+
+    const taranacakIdx = oncelikliIdx.length > 0 ? oncelikliIdx.map((x) => x.i) : data.headers.map((_, i) => i);
+    const kpiDegerleri = new Set([
+      "TAMAMLANDI",
+      "GİDERİLDİ",
+      "YAPILDI",
+      "VAR",
+      "YAPILMADI",
+      "YOK",
+      "BEKLEMEDE",
+      "İNCELEMEDE",
+      "ONARIMDA",
+      "ARIZALI",
+      "İPTAL",
+      "AÇIK",
+    ]);
+
+    for (const row of data.rows) {
+      for (const idx of taranacakIdx) {
+        const val = String(row[idx] ?? "").trim().toLocaleUpperCase("tr-TR");
+        if (kpiDegerleri.has(val)) {
+          sayac[val] = (sayac[val] || 0) + 1;
+        }
+      }
+    }
+
+    return Object.entries(sayac)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 4);
+  }, [data.headers, data.rows]);
+
+  function kurumsalPdfYazdir() {
+    const w = window.open("", "_blank", "width=1200,height=800");
+    if (!w) {
+      alert("Lütfen tarayıcıda açılır pencere (pop-up) izni verin.");
+      return;
+    }
+
+    const kpiHtml = [
+      `<div class="kpi kpi-total"><div class="kpi-label">TOPLAM KAYIT</div><div class="kpi-val">${data.rows.length}</div></div>`,
+      ...kpiKartlar.map(
+        ([label, adet]) =>
+          `<div class="kpi"><div class="kpi-label">${escapeHtml(label)}</div><div class="kpi-val">${adet}</div></div>`
+      ),
+    ].join("");
+
+    const filtreHtml =
+      data.filtreOzet.length > 0
+        ? data.filtreOzet.map((f) => `<span class="chip">${escapeHtml(f)}</span>`).join("")
+        : `<span class="chip">Tüm Kayıtlar</span>`;
+
+    const thHtml = data.headers.map((h) => `<th>${escapeHtml(h)}</th>`).join("");
+    const bodyHtml = data.rows
+      .map((row) => {
+        const tds = row
+          .map((cell) => {
+            const val = String(cell ?? "").trim() || "-";
+            const bs = printBadgeStyle(val);
+            if (bs) {
+              return `<td><span class="badge" style="${bs}">${escapeHtml(val)}</span></td>`;
+            }
+            return `<td>${escapeHtml(val)}</td>`;
+          })
+          .join("");
+        return `<tr>${tds}</tr>`;
+      })
+      .join("");
+
+    const fontScale = data.headers.length > 10 ? "7.5px" : data.headers.length > 7 ? "8.5px" : "9.5px";
+
+    const docHtml = `<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtml(data.modulBaslik)} - Kurumsal Rapor</title>
+  <style>
+    @page { size: A4 landscape; margin: 10mm 9mm 12mm 9mm; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      color: #0f172a;
+      background: #fff;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .header {
+      background: #0f172a;
+      color: #fff;
+      border-bottom: 4px solid #f59e0b;
+      padding: 14px 18px;
+      border-radius: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .logo {
+      width: 34px; height: 34px; border-radius: 8px; background: #f59e0b;
+      color: #0f172a; display: flex; align-items: center; justify-content: center;
+      font-weight: 900; font-size: 18px;
+    }
+    .portal-name { font-size: 10px; letter-spacing: 1.4px; text-transform: uppercase; color: #cbd5e1; font-weight: 700; }
+    .title { font-size: 18px; font-weight: 800; margin-top: 2px; letter-spacing: -0.2px; }
+    .sub { font-size: 10px; color: #94a3b8; margin-top: 2px; }
+    .meta { text-align: right; font-size: 10px; color: #e2e8f0; line-height: 1.5; }
+    .meta strong { color: #fff; }
+    .bar {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+      margin-bottom: 10px; padding: 8px 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;
+    }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .chip {
+      font-size: 9px; font-weight: 600; color: #334155; background: #fff;
+      border: 1px solid #cbd5e1; border-radius: 999px; padding: 2px 8px;
+    }
+    .kpis { display: flex; flex-wrap: wrap; gap: 6px; }
+    .kpi {
+      background: #fff; border: 1px solid #cbd5e1; border-radius: 6px;
+      padding: 4px 10px; min-width: 78px; text-align: center;
+    }
+    .kpi-total { background: #0f172a; border-color: #0f172a; color: #fff; }
+    .kpi-total .kpi-label { color: #cbd5e1; }
+    .kpi-label { font-size: 7.5px; font-weight: 700; letter-spacing: 0.5px; color: #64748b; }
+    .kpi-val { font-size: 14px; font-weight: 800; margin-top: 1px; }
+    table { width: 100%; border-collapse: collapse; font-size: ${fontScale}; table-layout: auto; }
+    thead { display: table-header-group; }
+    tr { page-break-inside: avoid; }
+    th {
+      background: #1e293b; color: #fff; font-weight: 700; text-align: left;
+      padding: 6px 6px; border: 1px solid #334155; white-space: nowrap;
+      text-transform: uppercase; letter-spacing: 0.3px;
+    }
+    td {
+      padding: 5px 6px; border: 1px solid #e2e8f0; vertical-align: middle; color: #1e293b;
+      word-break: break-word;
+    }
+    tbody tr:nth-child(even) td { background: #f8fafc; }
+    .badge {
+      display: inline-block; padding: 1.5px 6px; border-radius: 999px;
+      font-weight: 700; font-size: ${fontScale}; white-space: nowrap;
+    }
+    .footer {
+      margin-top: 14px; padding-top: 8px; border-top: 1px solid #cbd5e1;
+      display: flex; justify-content: space-between; align-items: flex-end; font-size: 9px; color: #475569;
+    }
+    .signs { display: flex; gap: 36px; }
+    .sign-box { text-align: center; min-width: 120px; }
+    .sign-line { border-top: 1px solid #64748b; margin-top: 22px; padding-top: 3px; font-weight: 600; color: #0f172a; }
+    @media print { .no-print { display: none !important; } }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="brand">
+      <div class="logo">⚡</div>
+      <div>
+        <div class="portal-name">SİSTEM İŞLETME PORTALI</div>
+        <div class="title">${escapeHtml(data.modulBaslik)}</div>
+        <div class="sub">${escapeHtml(data.altBaslik)}</div>
+      </div>
+    </div>
+    <div class="meta">
+      <div><strong>Rapor Tarihi:</strong> ${escapeHtml(tarihSaat)}</div>
+      <div><strong>Hazırlayan:</strong> ${escapeHtml(data.hazirlayan)}</div>
+      <div><strong>Kayıt Sayısı:</strong> ${data.rows.length}</div>
+    </div>
+  </div>
+  <div class="bar">
+    <div class="chips">${filtreHtml}</div>
+    <div class="kpis">${kpiHtml}</div>
+  </div>
+  <table>
+    <thead><tr>${thHtml}</tr></thead>
+    <tbody>${bodyHtml}</tbody>
+  </table>
+  <div class="footer">
+    <div>Bu rapor <strong>Sistem İşletme Portalı</strong> üzerinden ${escapeHtml(tarihSaat)} tarihinde otomatik oluşturulmuştur.</div>
+    <div class="signs">
+      <div class="sign-box"><div class="sign-line">Hazırlayan</div><div>${escapeHtml(data.hazirlayan)}</div></div>
+      <div class="sign-box"><div class="sign-line">Kontrol / Onay</div><div>&nbsp;</div></div>
+    </div>
+  </div>
+  <script>
+    window.addEventListener("load", function () {
+      setTimeout(function () { window.focus(); window.print(); }, 250);
+    });
+  </script>
+</body>
+</html>`;
+
+    w.document.open();
+    w.document.write(docHtml);
+    w.document.close();
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-[2px] flex items-center justify-center p-2 sm:p-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-slate-100 rounded-2xl shadow-2xl border border-slate-300 w-full max-w-[1280px] h-[92vh] flex flex-col overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Üst Araç Çubuğu */}
+        <div className="bg-slate-900 text-white px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="p-2 rounded-lg bg-amber-500 text-slate-950 shrink-0">
+              {gorunum === "pdf" ? <FileText className="w-4 h-4" /> : <FileSpreadsheet className="w-4 h-4" />}
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-sm sm:text-base font-bold truncate">
+                {data.modulBaslik} — Rapor Önizleme
+              </h2>
+              <p className="text-[11px] text-slate-300 truncate">
+                {data.rows.length} kayıt • {data.headers.length} sütun
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Görünüm Geçişi */}
+            <div className="inline-flex bg-slate-800 p-0.5 rounded-lg border border-slate-700">
+              <button
+                type="button"
+                onClick={() => setGorunum("pdf")}
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition inline-flex items-center gap-1.5 ${
+                  gorunum === "pdf" ? "bg-white text-slate-900 shadow-sm" : "text-slate-300 hover:text-white"
+                }`}
+              >
+                <FileText className="w-3.5 h-3.5" /> Kurumsal PDF
+              </button>
+              <button
+                type="button"
+                onClick={() => setGorunum("excel")}
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition inline-flex items-center gap-1.5 ${
+                  gorunum === "excel" ? "bg-white text-slate-900 shadow-sm" : "text-slate-300 hover:text-white"
+                }`}
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5" /> Excel Tablosu
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={kurumsalPdfYazdir}
+              className="inline-flex items-center gap-1.5 bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold px-3 py-2 rounded-lg transition"
+              title="Yazdır veya PDF olarak kaydet"
+            >
+              <Printer className="w-3.5 h-3.5" /> Yazdır / PDF
+            </button>
+
+            <button
+              type="button"
+              onClick={onExcelIndir}
+              className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-2 rounded-lg transition"
+            >
+              <Download className="w-3.5 h-3.5" /> Excel İndir
+            </button>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition"
+              title="Kapat"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Önizleme Kağıdı */}
+        <div className="flex-1 overflow-auto p-3 sm:p-6">
+          <div className="bg-white rounded-xl shadow-md border border-slate-200 max-w-[1180px] mx-auto overflow-hidden">
+            {gorunum === "pdf" ? (
+              <div className="p-5 sm:p-7 space-y-5">
+                {/* Kurumsal Antet */}
+                <div className="bg-slate-900 text-white rounded-xl p-5 border-b-4 border-amber-500 flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="w-11 h-11 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center shrink-0">
+                      <Zap className="w-6 h-6" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-300">
+                        Sistem İşletme Portalı
+                      </p>
+                      <h3 className="text-lg sm:text-xl font-extrabold leading-tight truncate">
+                        {data.modulBaslik}
+                      </h3>
+                      <p className="text-xs text-slate-400 mt-0.5 truncate">{data.altBaslik}</p>
+                    </div>
+                  </div>
+                  <div className="text-left sm:text-right text-xs text-slate-200 space-y-0.5">
+                    <p>
+                      <span className="text-slate-400">Rapor Tarihi:</span>{" "}
+                      <span className="font-semibold text-white">{tarihSaat}</span>
+                    </p>
+                    <p>
+                      <span className="text-slate-400">Hazırlayan:</span>{" "}
+                      <span className="font-semibold text-white">{data.hazirlayan}</span>
+                    </p>
+                    <p>
+                      <span className="text-slate-400">Sayfa Düzeni:</span>{" "}
+                      <span className="font-semibold text-white">A4 Yatay</span>
+                    </p>
+                  </div>
+                </div>
+
+                {/* Filtre & KPI Şeridi */}
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(data.filtreOzet.length > 0 ? data.filtreOzet : ["Tüm Kayıtlar"]).map((f, i) => (
+                      <span
+                        key={i}
+                        className="text-[11px] font-semibold bg-white text-slate-700 border border-slate-300 rounded-full px-2.5 py-0.5"
+                      >
+                        {f}
+                      </span>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="bg-slate-900 text-white rounded-lg px-3 py-1.5 text-center min-w-[82px]">
+                      <p className="text-[9px] font-bold tracking-wider text-slate-300">TOPLAM</p>
+                      <p className="text-base font-extrabold leading-tight">{data.rows.length}</p>
+                    </div>
+                    {kpiKartlar.map(([label, adet]) => (
+                      <div
+                        key={label}
+                        className="bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-center min-w-[82px]"
+                      >
+                        <p className="text-[9px] font-bold tracking-wider text-slate-500">{label}</p>
+                        <p className="text-base font-extrabold text-slate-900 leading-tight">{adet}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Kurumsal Tablo */}
+                <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                  <table className="w-full text-[11px] border-collapse">
+                    <thead>
+                      <tr className="bg-slate-800 text-white">
+                        {data.headers.map((h, i) => (
+                          <th
+                            key={i}
+                            className="px-2.5 py-2 text-left font-bold uppercase tracking-wide whitespace-nowrap border-r border-slate-700 last:border-r-0"
+                          >
+                            {h}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {data.rows.length === 0 ? (
+                        <tr>
+                          <td colSpan={data.headers.length} className="px-4 py-8 text-center text-slate-400">
+                            Gösterilecek kayıt bulunamadı.
+                          </td>
+                        </tr>
+                      ) : (
+                        data.rows.map((row, ri) => (
+                          <tr key={ri} className={ri % 2 === 1 ? "bg-slate-50/80" : "bg-white"}>
+                            {row.map((cell, ci) => {
+                              const val = String(cell ?? "").trim() || "-";
+                              const pCls = pillClass(val);
+                              return (
+                                <td
+                                  key={ci}
+                                  className="px-2.5 py-1.5 border-r border-slate-100 last:border-r-0 text-slate-800"
+                                >
+                                  {pCls ? (
+                                    <span
+                                      className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap ${pCls}`}
+                                    >
+                                      {val}
+                                    </span>
+                                  ) : (
+                                    val
+                                  )}
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Alt Bilgi ve İmza Alanı */}
+                <div className="pt-4 border-t border-slate-200 flex flex-wrap items-end justify-between gap-4 text-[11px] text-slate-500">
+                  <p>
+                    Bu rapor <span className="font-semibold text-slate-700">Sistem İşletme Portalı</span> üzerinden{" "}
+                    {tarihSaat} tarihinde oluşturulmuştur.
+                  </p>
+                  <div className="flex items-end gap-8">
+                    <div className="text-center min-w-[120px]">
+                      <div className="border-t border-slate-400 pt-1 font-semibold text-slate-800">Hazırlayan</div>
+                      <div className="text-[10px] text-slate-500">{data.hazirlayan}</div>
+                    </div>
+                    <div className="text-center min-w-[120px]">
+                      <div className="border-t border-slate-400 pt-1 font-semibold text-slate-800">Kontrol / Onay</div>
+                      <div className="text-[10px] text-slate-400">&nbsp;</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              /* Excel Tablosu Önizleme */
+              <div className="overflow-x-auto">
+                <div className="px-4 py-2.5 bg-emerald-50 border-b border-emerald-200 flex items-center justify-between text-xs text-emerald-900">
+                  <span className="font-semibold inline-flex items-center gap-1.5">
+                    <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
+                    Excel (.xlsx) Önizleme — {data.rows.length} satır, {data.headers.length} sütun
+                  </span>
+                  <span className="text-[11px] text-emerald-700">Sağ üstten &ldquo;Excel İndir&rdquo; ile dosyayı kaydedebilirsiniz.</span>
+                </div>
+                <table className="w-full text-[11px] border-collapse">
+                  <thead>
+                    <tr className="bg-slate-100 text-slate-700 border-b border-slate-300">
+                      <th className="px-2 py-1.5 text-center font-bold border-r border-slate-200 w-10">#</th>
+                      {data.headers.map((h, i) => (
+                        <th
+                          key={i}
+                          className="px-2.5 py-1.5 text-left font-bold whitespace-nowrap border-r border-slate-200 last:border-r-0"
+                        >
+                          {h}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {data.rows.map((row, ri) => (
+                      <tr key={ri} className="hover:bg-emerald-50/40">
+                        <td className="px-2 py-1 text-center text-slate-400 font-mono border-r border-slate-200 bg-slate-50">
+                          {ri + 1}
+                        </td>
+                        {row.map((cell, ci) => (
+                          <td
+                            key={ci}
+                            className="px-2.5 py-1 border-r border-slate-100 last:border-r-0 text-slate-800 whitespace-nowrap"
+                          >
+                            {String(cell ?? "").trim() || ""}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
