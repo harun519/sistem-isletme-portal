@@ -43,7 +43,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { mapAydinlatmaRows, MappedAydinlatmaRow, parseExcelOrCsvFile } from "@/lib/excelParser";
+import { mapAydinlatmaRows, MappedAydinlatmaRow, parseExcelOrCsvFile, ParsedExcelSheet } from "@/lib/excelParser";
 import { exportRowsToXlsx } from "@/lib/excelExport";
 import IslemGecmisiTab from "@/components/IslemGecmisiTab";
 import CopKutusuTab from "@/components/CopKutusuTab";
@@ -449,6 +449,13 @@ export default function PortalApp() {
   const [dinamikExcelMod, setDinamikExcelMod] = useState<"ekle" | "yenile">("ekle");
   const [dinamikExcelOtomatikSutun, setDinamikExcelOtomatikSutun] = useState(true);
   const [dinamikExcelBasliklar, setDinamikExcelBasliklar] = useState<string[]>([]);
+  const [dinamikExcelSayfalar, setDinamikExcelSayfalar] = useState<ParsedExcelSheet[]>([]);
+  const [dinamikExcelAktifSayfa, setDinamikExcelAktifSayfa] = useState<string>("");
+  const [topluDegistirAlan, setTopluDegistirAlan] = useState<string>("");
+  const [topluDegistirEski, setTopluDegistirEski] = useState<string>("");
+  const [topluDegistirYeni, setTopluDegistirYeni] = useState<string>("");
+  const [topluDegistirYukleniyor, setTopluDegistirYukleniyor] = useState<boolean>(false);
+  const [siraDuzenleniyor, setSiraDuzenleniyor] = useState<boolean>(false);
   const [dinamikExcelSatirlar, setDinamikExcelSatirlar] = useState<Record<string, string>[]>([]);
   const [dinamikExcelHata, setDinamikExcelHata] = useState<string | null>(null);
   const [dinamikExcelSonuc, setDinamikExcelSonuc] = useState<string | null>(null);
@@ -1159,6 +1166,64 @@ export default function PortalApp() {
       if (kullanici) await verileriYukle(kullanici);
     } else {
       alert(duzenlenenAlanId ? "Sütun güncellenemedi." : "Sütun eklenemedi.");
+    }
+  }
+
+  async function siraNoDuzenle(modulKodu: string) {
+    if (!kullanici || !confirm("Sıra numaraları 1'den başlayarak ardışık (1, 2, 3...) yeniden düzenlensin mi?")) return;
+    setSiraDuzenleniyor(true);
+    try {
+      const res = await fetch("/api/dinamik/yapi", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tur: "sirala_numara", modul_kodu: modulKodu }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Sıra numaraları düzenlenemedi.");
+      await verileriYukle(kullanici);
+      if (modulKodu !== "hucreler") {
+        await dinamikKayitlariYukle(modulKodu);
+      }
+      alert(`${json.guncellenen ?? 0} kaydın Sıra No değeri 1'den başlayarak düzenlendi.`);
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Sıra No düzenleme hatası.");
+    } finally {
+      setSiraDuzenleniyor(false);
+    }
+  }
+
+  async function degerTopluDegistir(e: React.FormEvent) {
+    e.preventDefault();
+    if (!kullanici || !topluDegistirAlan || !topluDegistirEski.trim()) return;
+    if (!confirm(`"${topluDegistirEski.trim()}" değerine sahip tüm kayıtlar "${topluDegistirYeni.trim()}" olarak güncellensin mi?`)) {
+      return;
+    }
+    setTopluDegistirYukleniyor(true);
+    try {
+      const res = await fetch("/api/dinamik/yapi", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tur: "deger_degistir",
+          modul_kodu: tasarimModul,
+          alan_kodu: topluDegistirAlan,
+          eski_deger: topluDegistirEski.trim(),
+          yeni_deger: topluDegistirYeni.trim(),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Toplu değer değiştirilemedi.");
+      setTopluDegistirEski("");
+      setTopluDegistirYeni("");
+      await verileriYukle(kullanici);
+      if (aktifGorunum === tasarimModul) {
+        await dinamikKayitlariYukle(tasarimModul);
+      }
+      alert(`${json.guncellenen ?? 0} kayıt güncellendi.`);
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Toplu değer değiştirme hatası.");
+    } finally {
+      setTopluDegistirYukleniyor(false);
     }
   }
 
@@ -1971,6 +2036,8 @@ export default function PortalApp() {
   function evrenselExcelAc(modul: string, ad: string, isBuiltin: boolean) {
     setDinamikExcelHedef({ modul, ad, isBuiltin });
     setDinamikExcelDosyaAdi("");
+    setDinamikExcelSayfalar([]);
+    setDinamikExcelAktifSayfa("");
     setDinamikExcelBasliklar([]);
     setDinamikExcelSatirlar([]);
     setDinamikExcelHata(null);
@@ -1994,6 +2061,8 @@ export default function PortalApp() {
         setDinamikExcelHata("Dosyada geçerli satır bulunamadı.");
         return;
       }
+      setDinamikExcelSayfalar(parsed.sheets || []);
+      setDinamikExcelAktifSayfa(parsed.activeSheet || "");
       setDinamikExcelBasliklar(parsed.headers);
       setDinamikExcelSatirlar(parsed.rows);
     } catch (err: unknown) {
@@ -3590,6 +3659,17 @@ export default function PortalApp() {
                   </button>
                   {duzenlemeYetkili && (
                     <>
+                      {kullanici.rol === "admin" && hucreler.length > 0 && (
+                        <button
+                          type="button"
+                          disabled={siraDuzenleniyor}
+                          onClick={() => siraNoDuzenle("hucreler")}
+                          className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-medium px-3.5 py-2.5 rounded-xl disabled:opacity-50"
+                          title="Kayıtların Sıra No değerlerini 1, 2, 3... olarak yeniden numaralandır"
+                        >
+                          <ArrowUpDown className="w-3.5 h-3.5" /> {siraDuzenleniyor ? "Düzenleniyor..." : "Sıra No Düzenle"}
+                        </button>
+                      )}
                       <button
                         onClick={() => evrenselExcelAc("hucreler", "Arızalı Hücreler", true)}
                         className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium px-4 py-2.5 rounded-xl"
@@ -4332,6 +4412,17 @@ export default function PortalApp() {
                   )}
                   {duzenlemeYetkili && (
                     <>
+                      {kullanici.rol === "admin" && modulAlanlari(ozelModulObj.modul_kodu).some((a) => ["sira_no", "sira_numarasi", "sira"].includes(a.alan_kodu)) && (
+                        <button
+                          type="button"
+                          disabled={siraDuzenleniyor}
+                          onClick={() => siraNoDuzenle(ozelModulObj.modul_kodu)}
+                          className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-medium px-3.5 py-2.5 rounded-xl disabled:opacity-50"
+                          title="Kayıtların Sıra No değerlerini 1, 2, 3... olarak yeniden numaralandır"
+                        >
+                          <ArrowUpDown className="w-3.5 h-3.5" /> {siraDuzenleniyor ? "Düzenleniyor..." : "Sıra No Düzenle"}
+                        </button>
+                      )}
                       <button
                         onClick={() => evrenselExcelAc(ozelModulObj.modul_kodu, ozelModulObj.ad, false)}
                         className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium px-4 py-2.5 rounded-xl"
@@ -4411,7 +4502,8 @@ export default function PortalApp() {
                                     setTopluAlanKod(e.target.value);
                                     setTopluDurum("");
                                   }}
-                                  className="px-2.5 py-1.5 bg-white border border-amber-300 rounded-lg text-xs"
+                                  title="Toplu güncellenecek combobox sütunu"
+                                  className="px-2.5 py-1.5 bg-white border border-amber-300 rounded-lg text-xs font-medium"
                                 >
                                   {selectAlanlar.map((a) => (
                                     <option key={a.alan_kodu} value={a.alan_kodu}>{a.alan_adi}</option>
@@ -4848,6 +4940,46 @@ export default function PortalApp() {
                         )}
                       </div>
                     </form>
+                    {!["crm", "aydinlatma", "hucreler", "goruntulu_teyit"].includes(tasarimModul) && modulAlanlari(tasarimModul).length > 0 && (
+                      <form onSubmit={degerTopluDegistir} className="pt-3 border-t border-slate-100 space-y-2">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                          Mevcut Kayıtlarda Toplu Değer Değiştir (Eski → Yeni)
+                        </p>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                          <select
+                            required
+                            value={topluDegistirAlan}
+                            onChange={(e) => setTopluDegistirAlan(e.target.value)}
+                            className="border border-slate-300 rounded-lg px-2.5 py-2 bg-white"
+                          >
+                            <option value="">Sütun seçin...</option>
+                            {modulAlanlari(tasarimModul).map((a) => (
+                              <option key={a.alan_kodu} value={a.alan_kodu}>{a.alan_adi}</option>
+                            ))}
+                          </select>
+                          <input
+                            required
+                            value={topluDegistirEski}
+                            onChange={(e) => setTopluDegistirEski(e.target.value)}
+                            placeholder="Eski değer (örn: GALVENİZ)"
+                            className="border border-slate-300 rounded-lg px-2.5 py-2"
+                          />
+                          <input
+                            value={topluDegistirYeni}
+                            onChange={(e) => setTopluDegistirYeni(e.target.value)}
+                            placeholder="Yeni değer (örn: GALVANİZ)"
+                            className="border border-slate-300 rounded-lg px-2.5 py-2"
+                          />
+                        </div>
+                        <button
+                          type="submit"
+                          disabled={topluDegistirYukleniyor}
+                          className="w-full bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-semibold py-2 rounded-lg transition disabled:opacity-50"
+                        >
+                          {topluDegistirYukleniyor ? "Güncelleniyor..." : "Tüm Kayıtlarda Güncelle"}
+                        </button>
+                      </form>
+                    )}
                     {["crm", "aydinlatma", "hucreler"].includes(tasarimModul) && (() => {
                       const liste = siraliSabitSutunlar(tasarimModul).filter((s) => sutunGorunurMu(tasarimModul, s.kod));
                       if (liste.length === 0) return null;
@@ -5571,6 +5703,30 @@ export default function PortalApp() {
               />
               {dinamikExcelDosyaAdi && (
                 <p className="text-xs text-slate-600">Seçilen dosya: <span className="font-semibold">{dinamikExcelDosyaAdi}</span></p>
+              )}
+              {dinamikExcelSayfalar.length > 1 && (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <label className="text-xs font-semibold text-slate-700">Sayfa (Sekme):</label>
+                  <select
+                    value={dinamikExcelAktifSayfa}
+                    onChange={(e) => {
+                      const secilen = dinamikExcelSayfalar.find((s) => s.name === e.target.value);
+                      if (secilen) {
+                        setDinamikExcelAktifSayfa(secilen.name);
+                        setDinamikExcelBasliklar(secilen.headers);
+                        setDinamikExcelSatirlar(secilen.rows);
+                        setDinamikExcelSonuc(null);
+                      }
+                    }}
+                    className="text-xs font-medium bg-white border border-slate-300 rounded-lg px-2.5 py-1.5"
+                  >
+                    {dinamikExcelSayfalar.map((s) => (
+                      <option key={s.name} value={s.name}>
+                        {s.name} ({s.rows.length} satır)
+                      </option>
+                    ))}
+                  </select>
+                </div>
               )}
             </div>
 

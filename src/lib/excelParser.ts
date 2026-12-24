@@ -1,4 +1,11 @@
 export type ParsedExcelRow = Record<string, string>;
+export type ParsedExcelSheet = { name: string; headers: string[]; rows: ParsedExcelRow[] };
+export type ParsedExcelResult = {
+  headers: string[];
+  rows: ParsedExcelRow[];
+  sheets?: ParsedExcelSheet[];
+  activeSheet?: string;
+};
 
 function normalizeHeader(h: string): string {
   return h
@@ -150,7 +157,7 @@ function colRefToIndex(ref: string): number {
   return col - 1;
 }
 
-async function parseXlsxBuffer(buffer: ArrayBuffer): Promise<{ headers: string[]; rows: ParsedExcelRow[] }> {
+async function parseXlsxBuffer(buffer: ArrayBuffer): Promise<ParsedExcelResult> {
   const entries = await unzipEntries(buffer);
   const decoder = new TextDecoder("utf-8");
   const parser = new DOMParser();
@@ -180,7 +187,7 @@ async function parseXlsxBuffer(buffer: ArrayBuffer): Promise<{ headers: string[]
     throw new Error("Excel çalışma sayfası bulunamadı.");
   }
 
-  let sheetKeys: string[] = [];
+  let sheetInfos: Array<{ key: string; name: string }> = [];
   if (entries["xl/workbook.xml"] && entries["xl/_rels/workbook.xml.rels"]) {
     const relsXml = decoder.decode(entries["xl/_rels/workbook.xml.rels"]);
     const relsDoc = parser.parseFromString(relsXml, "application/xml");
@@ -198,17 +205,18 @@ async function parseXlsxBuffer(buffer: ArrayBuffer): Promise<{ headers: string[]
     for (const sn of sheetNodes) {
       const state = (sn.getAttribute("state") || "visible").toLowerCase();
       if (state === "hidden" || state === "veryhidden") continue;
+      const name = (sn.getAttribute("name") || "").trim();
       const rId = sn.getAttribute("r:id") || sn.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id") || "";
       const target = relMap.get(rId);
       if (target && entries[target]) {
-        sheetKeys.push(target);
+        sheetInfos.push({ key: target, name: name || target.replace(/^.*\//, "").replace(/\.xml$/i, "") });
       }
     }
   }
 
   // Fallback: workbook.xml yoksa veya görünür sayfa çözülemediyse tüm sayfaları kullan
-  if (sheetKeys.length === 0) {
-    sheetKeys = allSheetKeys;
+  if (sheetInfos.length === 0) {
+    sheetInfos = allSheetKeys.map((k, idx) => ({ key: k, name: `Sayfa ${idx + 1}` }));
   }
 
   const parseSheetMatrix = (xmlKey: string): string[][] => {
@@ -259,10 +267,11 @@ async function parseXlsxBuffer(buffer: ArrayBuffer): Promise<{ headers: string[]
     return bestIdx;
   };
 
-  let bestResult: { headers: string[]; rows: ParsedExcelRow[] } = { headers: [], rows: [] };
+  const parsedSheets: ParsedExcelSheet[] = [];
+  let bestSheet: ParsedExcelSheet = { name: "", headers: [], rows: [] };
 
-  for (const key of sheetKeys) {
-    const mat = parseSheetMatrix(key);
+  for (const info of sheetInfos) {
+    const mat = parseSheetMatrix(info.key);
     if (mat.length === 0) continue;
     const hIdx = detectHeaderRowIdx(mat);
     const rawHeaders = mat[hIdx].map((h) => (h || "").trim());
@@ -282,18 +291,25 @@ async function parseXlsxBuffer(buffer: ArrayBuffer): Promise<{ headers: string[]
       });
       if (doluHucre > 0) rows.push(obj);
     }
+    const sheetObj: ParsedExcelSheet = { name: info.name, headers, rows };
+    parsedSheets.push(sheetObj);
     if (
-      rows.length > bestResult.rows.length ||
-      (rows.length === bestResult.rows.length && headers.length > bestResult.headers.length)
+      rows.length > bestSheet.rows.length ||
+      (rows.length === bestSheet.rows.length && headers.length > bestSheet.headers.length)
     ) {
-      bestResult = { headers, rows };
+      bestSheet = sheetObj;
     }
   }
 
-  return bestResult;
+  return {
+    headers: bestSheet.headers,
+    rows: bestSheet.rows,
+    sheets: parsedSheets,
+    activeSheet: bestSheet.name,
+  };
 }
 
-export async function parseExcelOrCsvFile(file: File): Promise<{ headers: string[]; rows: ParsedExcelRow[] }> {
+export async function parseExcelOrCsvFile(file: File): Promise<ParsedExcelResult> {
   const lower = file.name.toLowerCase();
   if (lower.endsWith(".xls")) {
     throw new Error("Eski .xls formatı desteklenmiyor. Lütfen Excel'de 'Farklı Kaydet -> .xlsx' veya '.csv' olarak kaydedip yükleyin.");

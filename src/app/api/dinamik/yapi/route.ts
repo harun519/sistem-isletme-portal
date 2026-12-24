@@ -174,6 +174,74 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, alan: inserted[0] }, { status: 201 });
     }
 
+    if (body.tur === "deger_degistir") {
+      const modul_kodu = String(body.modul_kodu || "").trim();
+      const alan_kodu = String(body.alan_kodu || "").trim();
+      const eski_deger = String(body.eski_deger ?? "").trim();
+      const yeni_deger = String(body.yeni_deger ?? "").trim();
+      if (!modul_kodu || !alan_kodu || !eski_deger) {
+        return NextResponse.json({ error: "Modül, sütun ve eski değer zorunludur." }, { status: 400 });
+      }
+      const updated = await sql`
+        UPDATE dinamik_kayitlar
+        SET veriler = jsonb_set(veriler, ARRAY[${alan_kodu}]::text[], to_jsonb(${yeni_deger}::text), true),
+            guncelleyen_id = ${me.id},
+            guncelleme_tarihi = NOW()
+        WHERE modul_kodu = ${modul_kodu}
+          AND UPPER(TRIM(COALESCE(veriler->>${alan_kodu}, ''))) = UPPER(TRIM(${eski_deger}))
+        RETURNING id
+      `;
+      return NextResponse.json({ ok: true, guncellenen: updated.length });
+    }
+
+    if (body.tur === "sirala_numara") {
+      const modul_kodu = String(body.modul_kodu || "").trim();
+      if (!modul_kodu) {
+        return NextResponse.json({ error: "Modül kodu zorunludur." }, { status: 400 });
+      }
+      if (modul_kodu === "hucreler") {
+        const updated = await sql`
+          WITH numarali AS (
+            SELECT id, ROW_NUMBER() OVER (ORDER BY id ASC)::int AS yeni_no
+            FROM arizali_hucreler
+          )
+          UPDATE arizali_hucreler h
+          SET sira_no = n.yeni_no,
+              guncelleme_tarihi = NOW()
+          FROM numarali n
+          WHERE h.id = n.id
+          RETURNING h.id
+        `;
+        return NextResponse.json({ ok: true, guncellenen: updated.length });
+      }
+      const alanRows = await sql`
+        SELECT alan_kodu
+        FROM dinamik_alanlar
+        WHERE modul_kodu = ${modul_kodu} AND aktif = TRUE
+          AND alan_kodu IN ('sira_no', 'sira_numarasi', 'sira')
+        ORDER BY sira ASC, id ASC
+        LIMIT 1
+      `;
+      if (alanRows.length === 0) {
+        return NextResponse.json({ error: "Bu modülde Sıra No sütunu bulunamadı." }, { status: 400 });
+      }
+      const siraKod = String(alanRows[0].alan_kodu);
+      const updated = await sql`
+        WITH numarali AS (
+          SELECT id, ROW_NUMBER() OVER (ORDER BY id ASC)::text AS yeni_no
+          FROM dinamik_kayitlar
+          WHERE modul_kodu = ${modul_kodu}
+        )
+        UPDATE dinamik_kayitlar d
+        SET veriler = jsonb_set(COALESCE(d.veriler, '{}'::jsonb), ARRAY[${siraKod}]::text[], to_jsonb(n.yeni_no), true),
+            guncelleme_tarihi = NOW()
+        FROM numarali n
+        WHERE d.id = n.id
+        RETURNING d.id
+      `;
+      return NextResponse.json({ ok: true, guncellenen: updated.length });
+    }
+
     return NextResponse.json({ error: "Geçersiz işlem türü." }, { status: 400 });
   } catch (err) {
     console.error("dinamik yapi POST error:", err);
