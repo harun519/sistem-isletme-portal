@@ -167,60 +167,99 @@ async function parseXlsxBuffer(buffer: ArrayBuffer): Promise<{ headers: string[]
     }
   }
 
-  // İlk worksheet'i bul
-  const sheetKey =
-    entries["xl/worksheets/sheet1.xml"]
-      ? "xl/worksheets/sheet1.xml"
-      : Object.keys(entries).find((k) => /^xl\/worksheets\/sheet\d+\.xml$/.test(k));
+  // Tüm worksheet'leri bul (birden fazla sayfa varsa en çok veri satırı olanı otomatik seç)
+  const sheetKeys = Object.keys(entries)
+    .filter((k) => /^xl\/worksheets\/sheet\d+\.xml$/.test(k))
+    .sort((a, b) => {
+      const na = Number(a.match(/sheet(\d+)\.xml$/)?.[1] || "0");
+      const nb = Number(b.match(/sheet(\d+)\.xml$/)?.[1] || "0");
+      return na - nb;
+    });
 
-  if (!sheetKey) {
+  if (sheetKeys.length === 0) {
     throw new Error("Excel çalışma sayfası bulunamadı.");
   }
 
-  const sheetXml = decoder.decode(entries[sheetKey]);
-  const sheetDoc = parser.parseFromString(sheetXml, "application/xml");
-  const rowNodes = Array.from(sheetDoc.getElementsByTagName("row"));
-
-  const matrix: string[][] = [];
-  for (const rowNode of rowNodes) {
-    const rowArr: string[] = [];
-    const cellNodes = Array.from(rowNode.getElementsByTagName("c"));
-    for (const cell of cellNodes) {
-      const ref = cell.getAttribute("r") || "";
-      const colIdx = ref ? colRefToIndex(ref) : rowArr.length;
-      const type = cell.getAttribute("t") || "";
-      let value = "";
-      if (type === "s") {
-        const vNode = cell.getElementsByTagName("v")[0];
-        const idx = Number(vNode?.textContent || "-1");
-        value = idx >= 0 && idx < sharedStrings.length ? sharedStrings[idx] : "";
-      } else if (type === "inlineStr") {
-        const tNodes = Array.from(cell.getElementsByTagName("t"));
-        value = tNodes.map((t) => t.textContent || "").join("");
-      } else {
-        const vNode = cell.getElementsByTagName("v")[0];
-        value = vNode?.textContent || "";
+  const parseSheetMatrix = (xmlKey: string): string[][] => {
+    const sheetXml = decoder.decode(entries[xmlKey]);
+    const sheetDoc = parser.parseFromString(sheetXml, "application/xml");
+    const rowNodes = Array.from(sheetDoc.getElementsByTagName("row"));
+    const mat: string[][] = [];
+    for (const rowNode of rowNodes) {
+      const rowArr: string[] = [];
+      const cellNodes = Array.from(rowNode.getElementsByTagName("c"));
+      for (const cell of cellNodes) {
+        const ref = cell.getAttribute("r") || "";
+        const colIdx = ref ? colRefToIndex(ref) : rowArr.length;
+        const type = cell.getAttribute("t") || "";
+        let value = "";
+        if (type === "s") {
+          const vNode = cell.getElementsByTagName("v")[0];
+          const idx = Number(vNode?.textContent || "-1");
+          value = idx >= 0 && idx < sharedStrings.length ? sharedStrings[idx] : "";
+        } else if (type === "inlineStr") {
+          const tNodes = Array.from(cell.getElementsByTagName("t"));
+          value = tNodes.map((t) => t.textContent || "").join("");
+        } else {
+          const vNode = cell.getElementsByTagName("v")[0];
+          value = vNode?.textContent || "";
+        }
+        rowArr[colIdx] = value.trim();
       }
-      rowArr[colIdx] = value.trim();
+      if (rowArr.some((v) => v && v.length > 0)) {
+        mat.push(rowArr);
+      }
     }
-    if (rowArr.some((v) => v && v.length > 0)) {
-      matrix.push(rowArr);
+    return mat;
+  };
+
+  // Başlık satırını akıllı bul (üstte tek hücrelik başlık bandı varsa atla)
+  const detectHeaderRowIdx = (mat: string[][]): number => {
+    const scanLimit = Math.min(mat.length, 10);
+    let bestIdx = 0;
+    let bestScore = -1;
+    for (let i = 0; i < scanLimit; i++) {
+      const nonEmpty = mat[i].filter((v) => v && v.trim().length > 0).length;
+      if (nonEmpty > bestScore) {
+        bestScore = nonEmpty;
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  };
+
+  let bestResult: { headers: string[]; rows: ParsedExcelRow[] } = { headers: [], rows: [] };
+
+  for (const key of sheetKeys) {
+    const mat = parseSheetMatrix(key);
+    if (mat.length === 0) continue;
+    const hIdx = detectHeaderRowIdx(mat);
+    const rawHeaders = mat[hIdx].map((h) => (h || "").trim());
+    const headers = rawHeaders.filter(Boolean);
+    const rows: ParsedExcelRow[] = [];
+    for (let i = hIdx + 1; i < mat.length; i++) {
+      const r = mat[i];
+      if (r.every((v) => !v)) continue;
+      const obj: ParsedExcelRow = {};
+      let doluHucre = 0;
+      rawHeaders.forEach((h, idx) => {
+        if (h) {
+          const val = (r[idx] ?? "").trim();
+          obj[h] = val;
+          if (val) doluHucre++;
+        }
+      });
+      if (doluHucre > 0) rows.push(obj);
+    }
+    if (
+      rows.length > bestResult.rows.length ||
+      (rows.length === bestResult.rows.length && headers.length > bestResult.headers.length)
+    ) {
+      bestResult = { headers, rows };
     }
   }
 
-  if (matrix.length === 0) return { headers: [], rows: [] };
-  const headers = matrix[0].map((h) => (h || "").trim());
-  const rows: ParsedExcelRow[] = [];
-  for (let i = 1; i < matrix.length; i++) {
-    const r = matrix[i];
-    if (r.every((v) => !v)) continue;
-    const obj: ParsedExcelRow = {};
-    headers.forEach((h, idx) => {
-      if (h) obj[h] = (r[idx] ?? "").trim();
-    });
-    rows.push(obj);
-  }
-  return { headers, rows };
+  return bestResult;
 }
 
 export async function parseExcelOrCsvFile(file: File): Promise<{ headers: string[]; rows: ParsedExcelRow[] }> {
