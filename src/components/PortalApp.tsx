@@ -262,12 +262,16 @@ function parseTrDateNum(d: string | null | undefined): number {
 
 function durumRenkSinifi(durum: string): string {
   const d = (durum || "").trim().toLocaleUpperCase("tr-TR");
-  if (d === "TAMAMLANDI" || d === "GİDERİLDİ") return "bg-emerald-100 text-emerald-800 border-emerald-300";
+  if (d === "TAMAMLANDI" || d === "GİDERİLDİ" || d === "YAPILDI" || d === "VAR" || d === "EVET") {
+    return "bg-emerald-100 text-emerald-800 border-emerald-300";
+  }
   if (d === "ONAYLANDI") return "bg-teal-100 text-teal-800 border-teal-300";
   if (d === "İNCELEMEDE" || d === "ONARIMDA" || d === "EKİP YÖNLENDİRİLDİ") return "bg-amber-100 text-amber-800 border-amber-300";
   if (d === "BEKLEMEDE" || d === "PARÇA BEKLİYOR") return "bg-orange-100 text-orange-800 border-orange-300";
   if (d === "AÇIK") return "bg-sky-100 text-sky-800 border-sky-300";
-  if (d === "İPTAL" || d === "ARIZALI") return "bg-rose-100 text-rose-800 border-rose-300";
+  if (d === "İPTAL" || d === "ARIZALI" || d === "YAPILMADI" || d === "YOK" || d === "HAYIR") {
+    return "bg-rose-100 text-rose-800 border-rose-300";
+  }
   return "bg-slate-100 text-slate-800 border-slate-300";
 }
 
@@ -4524,7 +4528,7 @@ export default function PortalApp() {
                                       })
                                     }
                                     className={`text-xs font-semibold border rounded-full px-2.5 py-0.5 cursor-pointer outline-none hover:ring-2 hover:ring-slate-300/70 transition ${
-                                      isDurumAlan && hucreVal
+                                      hucreVal && (isDurumAlan || ["VAR", "YOK", "YAPILDI", "YAPILMADI", "EVET", "HAYIR"].includes(hucreVal.trim().toLocaleUpperCase("tr-TR")))
                                         ? durumRenkSinifi(hucreVal)
                                         : "bg-slate-100 text-slate-700 border-slate-200"
                                     }`}
