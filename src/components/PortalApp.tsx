@@ -3659,17 +3659,6 @@ export default function PortalApp() {
                   </button>
                   {duzenlemeYetkili && (
                     <>
-                      {kullanici.rol === "admin" && hucreler.length > 0 && (
-                        <button
-                          type="button"
-                          disabled={siraDuzenleniyor}
-                          onClick={() => siraNoDuzenle("hucreler")}
-                          className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-medium px-3.5 py-2.5 rounded-xl disabled:opacity-50"
-                          title="Kayıtların Sıra No değerlerini 1, 2, 3... olarak yeniden numaralandır"
-                        >
-                          <ArrowUpDown className="w-3.5 h-3.5" /> {siraDuzenleniyor ? "Düzenleniyor..." : "Sıra No Düzenle"}
-                        </button>
-                      )}
                       <button
                         onClick={() => evrenselExcelAc("hucreler", "Arızalı Hücreler", true)}
                         className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium px-4 py-2.5 rounded-xl"
@@ -4412,17 +4401,6 @@ export default function PortalApp() {
                   )}
                   {duzenlemeYetkili && (
                     <>
-                      {kullanici.rol === "admin" && modulAlanlari(ozelModulObj.modul_kodu).some((a) => ["sira_no", "sira_numarasi", "sira"].includes(a.alan_kodu)) && (
-                        <button
-                          type="button"
-                          disabled={siraDuzenleniyor}
-                          onClick={() => siraNoDuzenle(ozelModulObj.modul_kodu)}
-                          className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-medium px-3.5 py-2.5 rounded-xl disabled:opacity-50"
-                          title="Kayıtların Sıra No değerlerini 1, 2, 3... olarak yeniden numaralandır"
-                        >
-                          <ArrowUpDown className="w-3.5 h-3.5" /> {siraDuzenleniyor ? "Düzenleniyor..." : "Sıra No Düzenle"}
-                        </button>
-                      )}
                       <button
                         onClick={() => evrenselExcelAc(ozelModulObj.modul_kodu, ozelModulObj.ad, false)}
                         className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium px-4 py-2.5 rounded-xl"
@@ -4979,6 +4957,19 @@ export default function PortalApp() {
                           {topluDegistirYukleniyor ? "Güncelleniyor..." : "Tüm Kayıtlarda Güncelle"}
                         </button>
                       </form>
+                    )}
+                    {(tasarimModul === "hucreler" || (!["crm", "aydinlatma", "goruntulu_teyit"].includes(tasarimModul) && modulAlanlari(tasarimModul).some((a) => ["sira_no", "sira_numarasi", "sira"].includes(a.alan_kodu)))) && (
+                      <div className="pt-2 border-t border-slate-100">
+                        <button
+                          type="button"
+                          disabled={siraDuzenleniyor}
+                          onClick={() => siraNoDuzenle(tasarimModul)}
+                          className="w-full inline-flex items-center justify-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-semibold py-2 rounded-lg transition disabled:opacity-50"
+                          title="Kayıtların Sıra No değerlerini 1, 2, 3... olarak yeniden numaralandır"
+                        >
+                          <ArrowUpDown className="w-3.5 h-3.5" /> {siraDuzenleniyor ? "Düzenleniyor..." : "Sıra No'ları 1'den Başlatarak Düzenle"}
+                        </button>
+                      </div>
                     )}
                     {["crm", "aydinlatma", "hucreler"].includes(tasarimModul) && (() => {
                       const liste = siraliSabitSutunlar(tasarimModul).filter((s) => sutunGorunurMu(tasarimModul, s.kod));
