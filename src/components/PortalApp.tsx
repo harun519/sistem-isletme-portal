@@ -15,7 +15,6 @@ import {
   Eye,
   EyeOff,
   FileSpreadsheet,
-  FileText,
   Filter,
   FolderPlus,
   GripVertical,
@@ -398,7 +397,6 @@ export default function PortalApp() {
     endpoint: string;
     etiket?: string;
   } | null>(null);
-  const [acikRaporMenu, setAcikRaporMenu] = useState<string | null>(null);
   const [raporOnizleme, setRaporOnizleme] = useState<{ data: RaporPreviewData; mod: "pdf" | "excel"; sadeceSecili: boolean } | null>(null);
   const [ilceFiltre, setIlceFiltre] = useState("TÜMÜ");
   const [yilFiltre, setYilFiltre] = useState("TÜMÜ");
@@ -1967,7 +1965,6 @@ export default function PortalApp() {
   }
 
   function raporOnizlemeAc(modul: string, mod: "pdf" | "excel", sadeceSecili = false) {
-    setAcikRaporMenu(null);
     const seciliSet = new Set(seciliIds);
     const seciliMod = sadeceSecili && seciliSet.size > 0;
     const filtreOzet: string[] = [];
@@ -2070,45 +2067,15 @@ export default function PortalApp() {
   }
 
   function raporIndirDropdown(modul: string) {
-    const acik = acikRaporMenu === modul;
     return (
-      <div className="relative" onClick={(e) => e.stopPropagation()}>
-        <button
-          type="button"
-          onClick={() => setAcikRaporMenu(acik ? null : modul)}
-          className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-medium px-3.5 py-2.5 rounded-xl transition-colors"
-        >
-          <Download className="w-4 h-4" />
-          Rapor İndir
-          <ChevronDown className={`w-3.5 h-3.5 transition-transform ${acik ? "rotate-180" : ""}`} />
-        </button>
-        {acik && (
-          <div className="absolute right-0 mt-1.5 w-52 bg-white border border-slate-200 rounded-xl shadow-xl py-1.5 z-40">
-            <button
-              type="button"
-              onClick={() => raporOnizlemeAc(modul, "pdf")}
-              className="w-full px-3.5 py-2 text-left text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition-colors"
-            >
-              <FileText className="w-4 h-4 text-rose-600 shrink-0" />
-              <div>
-                <div className="font-semibold text-slate-900">Kurumsal PDF</div>
-                <div className="text-[10px] text-slate-500">Önizle, yazdır veya kaydet</div>
-              </div>
-            </button>
-            <button
-              type="button"
-              onClick={() => raporOnizlemeAc(modul, "excel")}
-              className="w-full px-3.5 py-2 text-left text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition-colors"
-            >
-              <FileSpreadsheet className="w-4 h-4 text-emerald-600 shrink-0" />
-              <div>
-                <div className="font-semibold text-slate-900">Excel Tablosu (.xlsx)</div>
-                <div className="text-[10px] text-slate-500">Önizle ve Excel olarak indir</div>
-              </div>
-            </button>
-          </div>
-        )}
-      </div>
+      <button
+        type="button"
+        onClick={() => raporOnizlemeAc(modul, "pdf")}
+        className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-medium px-3.5 py-2.5 rounded-xl transition-colors"
+      >
+        <Download className="w-4 h-4" />
+        Rapor İndir
+      </button>
     );
   }
 
@@ -2532,7 +2499,6 @@ export default function PortalApp() {
     }
     function disariTikla() {
       setAcikIslemMenu(null);
-      setAcikRaporMenu(null);
     }
     window.addEventListener("keydown", tusDinle);
     window.addEventListener("click", disariTikla);

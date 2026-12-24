@@ -323,7 +323,7 @@ export default function RaporOnizlemeModal({
                   gorunum === "pdf" ? "bg-white text-slate-900 shadow-sm" : "text-slate-300 hover:text-white"
                 }`}
               >
-                <FileText className="w-3.5 h-3.5" /> Kurumsal PDF
+                <FileText className="w-3.5 h-3.5" /> PDF
               </button>
               <button
                 type="button"
