@@ -2778,6 +2778,20 @@ export default function PortalApp() {
     return { icon: "text-slate-600", box: "bg-slate-100 border-slate-200 text-slate-600" };
   }
 
+  function bosTabloIcerik(kod: string, ad: string, baslik: string, altMesaj: string) {
+    return (
+      <div className="py-10 flex flex-col items-center justify-center gap-2.5 text-center">
+        <div className={`w-12 h-12 rounded-2xl border flex items-center justify-center opacity-60 ${modulIkonRenk(kod, ad).box}`}>
+          {modulIkonGetir(kod, ad, "w-6 h-6")}
+        </div>
+        <div>
+          <p className="text-sm font-semibold text-slate-600">{baslik}</p>
+          <p className="text-xs text-slate-400 mt-0.5">{altMesaj}</p>
+        </div>
+      </div>
+    );
+  }
+
   useEffect(() => {
     if (!kullanici || kullanici.rol !== "admin" || aktifGorunum !== "admin" || adminAltSekme !== "kullanicilar") return;
     let aktif = true;
@@ -3912,6 +3926,13 @@ export default function PortalApp() {
                         </tr>
                         );
                       })}
+                      {filtreliCrm.length === 0 && (
+                        <tr>
+                          <td colSpan={9 + modulAlanlari("crm").length} className="px-4 py-2">
+                            {bosTabloIcerik("crm", "CRM SÜREÇLERİ", "Gösterilecek CRM kaydı yok", "Arama/filtreleri temizleyebilir veya yeni kayıt ekleyebilirsiniz.")}
+                          </td>
+                        </tr>
+                      )}
                     </tbody>
                   </table>
                 </div>
@@ -4159,6 +4180,13 @@ export default function PortalApp() {
                         </tr>
                         );
                       })}
+                      {filtreliAydinlatma.length === 0 && (
+                        <tr>
+                          <td colSpan={7 + modulAlanlari("aydinlatma").length} className="px-4 py-2">
+                            {bosTabloIcerik("aydinlatma", "BEKLEYEN AYDINLATMALAR", "Bekleyen aydınlatma kaydı yok", "Arama/filtreleri temizleyebilir veya Excel yükleyebilirsiniz.")}
+                          </td>
+                        </tr>
+                      )}
                     </tbody>
                   </table>
                 </div>
@@ -4435,8 +4463,8 @@ export default function PortalApp() {
                       })}
                       {filtreliHucreler.length === 0 && (
                         <tr>
-                          <td colSpan={7 + modulAlanlari("hucreler").length} className="px-4 py-8 text-center text-slate-400">
-                            Henüz arızalı hücre kaydı yok.
+                          <td colSpan={7 + modulAlanlari("hucreler").length} className="px-4 py-2">
+                            {bosTabloIcerik("hucreler", "ARIZALI HÜCRELER", "Henüz arızalı hücre kaydı yok", "Yeni kayıt ekleyebilir veya Excel ile toplu aktarabilirsiniz.")}
                           </td>
                         </tr>
                       )}
@@ -5226,8 +5254,8 @@ export default function PortalApp() {
                       })}
                       {filtreliDinamik.length === 0 && (
                         <tr>
-                          <td colSpan={1 + modulAlanlari(ozelModulObj.modul_kodu).length} className="px-4 py-8 text-center text-slate-400">
-                            Bu modülde henüz kayıt yok.
+                          <td colSpan={1 + modulAlanlari(ozelModulObj.modul_kodu).length} className="px-4 py-2">
+                            {bosTabloIcerik(ozelModulObj.modul_kodu, ozelModulObj.ad, "Bu modülde henüz kayıt yok", "Yeni kayıt ekleyebilir veya Excel (.xlsx / .csv) yükleyebilirsiniz.")}
                           </td>
                         </tr>
                       )}
