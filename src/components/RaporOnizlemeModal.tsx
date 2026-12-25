@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Columns3, Download, FileSpreadsheet, FileText, Printer, X, Zap } from "lucide-react";
+import { Columns3, Download, FileSpreadsheet, FileText, Printer, SlidersHorizontal, X, Zap } from "lucide-react";
 
 export type RaporPreviewData = {
   modul: string;
@@ -77,6 +77,10 @@ export default function RaporOnizlemeModal({
     data.headers.length > 6 ? "landscape" : "portrait"
   );
   const [sutunMenuAcik, setSutunMenuAcik] = useState(false);
+  const [ozelPanelAcik, setOzelPanelAcik] = useState(false);
+  const [ozelBaslik, setOzelBaslik] = useState(data.modulBaslik);
+  const [ozelNot, setOzelNot] = useState("");
+  const [ozelOnaylayan, setOzelOnaylayan] = useState("");
   const [seciliSutunIdx, setSeciliSutunIdx] = useState<number[]>(() =>
     data.headers.map((_, i) => i)
   );
@@ -191,7 +195,7 @@ export default function RaporOnizlemeModal({
 <html lang="tr">
 <head>
   <meta charset="utf-8" />
-  <title>${escapeHtml(data.modulBaslik)} - Kurumsal Rapor</title>
+  <title>${escapeHtml(ozelBaslik || data.modulBaslik)} - PDF Rapor</title>
   <style>
     @page { size: A4 ${sayfaYonu}; margin: 10mm 9mm 12mm 9mm; }
     * { box-sizing: border-box; }
@@ -276,7 +280,7 @@ export default function RaporOnizlemeModal({
       <div class="logo">⚡</div>
       <div>
         <div class="portal-name">SİSTEM İŞLETME PORTALI</div>
-        <div class="title">${escapeHtml(data.modulBaslik)}</div>
+        <div class="title">${escapeHtml(ozelBaslik || data.modulBaslik)}</div>
         <div class="sub">${escapeHtml(data.altBaslik)}</div>
       </div>
     </div>
@@ -290,6 +294,7 @@ export default function RaporOnizlemeModal({
     <div class="chips">${filtreHtml}</div>
     <div class="kpis">${kpiHtml}</div>
   </div>
+  ${ozelNot.trim() ? `<div style="margin-bottom:10px;padding:7px 12px;background:#fffbeb;border:1px solid #fcd34d;border-radius:8px;font-size:9.5px;color:#78350f;"><strong>Not:</strong> ${escapeHtml(ozelNot.trim())}</div>` : ""}
   <table>
     <thead><tr>${thHtml}</tr></thead>
     <tbody>${bodyHtml}</tbody>
@@ -298,7 +303,7 @@ export default function RaporOnizlemeModal({
     <div>Bu rapor <strong>Sistem İşletme Portalı</strong> üzerinden ${escapeHtml(tarihSaat)} tarihinde otomatik oluşturulmuştur.</div>
     <div class="signs">
       <div class="sign-box"><div class="sign-line">Hazırlayan</div><div>${escapeHtml(data.hazirlayan)}</div></div>
-      <div class="sign-box"><div class="sign-line">Kontrol / Onay</div><div>&nbsp;</div></div>
+      <div class="sign-box"><div class="sign-line">Kontrol / Onay</div><div>${ozelOnaylayan.trim() ? escapeHtml(ozelOnaylayan.trim()) : "&nbsp;"}</div></div>
     </div>
   </div>
   <script>
@@ -386,6 +391,21 @@ export default function RaporOnizlemeModal({
               </button>
             </div>
 
+            {/* Başlık / Not / Onaylayan */}
+            <button
+              type="button"
+              onClick={() => setOzelPanelAcik((v) => !v)}
+              className={`inline-flex items-center gap-1.5 border text-xs font-semibold px-2.5 py-2 rounded-lg transition ${
+                ozelPanelAcik
+                  ? "bg-amber-500 text-slate-950 border-amber-400"
+                  : "bg-slate-800 hover:bg-slate-700 text-slate-100 border-slate-700"
+              }`}
+              title="Rapor başlığı, not ve onaylayan bilgisi düzenle"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              Başlık / Not
+            </button>
+
             {/* Sütun Seçimi */}
             <div className="relative">
               <button
@@ -459,6 +479,41 @@ export default function RaporOnizlemeModal({
           </div>
         </div>
 
+        {ozelPanelAcik && (
+          <div className="bg-white border-b border-slate-200 px-4 sm:px-5 py-3 grid grid-cols-1 sm:grid-cols-3 gap-2.5 shrink-0">
+            <div>
+              <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Rapor Başlığı</label>
+              <input
+                type="text"
+                value={ozelBaslik}
+                onChange={(e) => setOzelBaslik(e.target.value)}
+                placeholder={data.modulBaslik}
+                className="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-slate-900"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Rapor Notu / Açıklama</label>
+              <input
+                type="text"
+                value={ozelNot}
+                onChange={(e) => setOzelNot(e.target.value)}
+                placeholder="İsteğe bağlı not (PDF'te görünür)..."
+                className="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-slate-900"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Kontrol / Onaylayan</label>
+              <input
+                type="text"
+                value={ozelOnaylayan}
+                onChange={(e) => setOzelOnaylayan(e.target.value)}
+                placeholder="Ad Soyad (imza altında görünür)..."
+                className="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-slate-900"
+              />
+            </div>
+          </div>
+        )}
+
         {/* Önizleme Kağıdı */}
         <div className="flex-1 overflow-auto p-3 sm:p-6" onClick={() => sutunMenuAcik && setSutunMenuAcik(false)}>
           <div className={`bg-white rounded-xl shadow-md border border-slate-200 mx-auto overflow-hidden transition-all ${sayfaYonu === "portrait" ? "max-w-[794px]" : "max-w-[1180px]"}`}>
@@ -475,7 +530,7 @@ export default function RaporOnizlemeModal({
                         Sistem İşletme Portalı
                       </p>
                       <h3 className="text-lg sm:text-xl font-extrabold leading-tight truncate">
-                        {data.modulBaslik}
+                        {ozelBaslik || data.modulBaslik}
                       </h3>
                       <p className="text-xs text-slate-400 mt-0.5 truncate">{data.altBaslik}</p>
                     </div>
@@ -524,6 +579,12 @@ export default function RaporOnizlemeModal({
                     ))}
                   </div>
                 </div>
+
+                {ozelNot.trim() && (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-900">
+                    <span className="font-bold">Not:</span> {ozelNot.trim()}
+                  </div>
+                )}
 
                 {/* Kurumsal Tablo */}
                 <div className="overflow-x-auto border border-slate-200 rounded-xl">
@@ -590,7 +651,7 @@ export default function RaporOnizlemeModal({
                     </div>
                     <div className="text-center min-w-[120px]">
                       <div className="border-t border-slate-400 pt-1 font-semibold text-slate-800">Kontrol / Onay</div>
-                      <div className="text-[10px] text-slate-400">&nbsp;</div>
+                      <div className="text-[10px] text-slate-500">{ozelOnaylayan.trim() || "\u00A0"}</div>
                     </div>
                   </div>
                 </div>

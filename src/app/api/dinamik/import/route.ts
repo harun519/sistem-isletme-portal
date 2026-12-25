@@ -58,6 +58,7 @@ export async function POST(req: NextRequest) {
     const rows = Array.isArray(body?.rows) ? (body.rows as Record<string, string>[]) : [];
     const mod: "ekle" | "yenile" = body?.mod === "yenile" ? "yenile" : "ekle";
     const otomatikSutun = body?.otomatikSutun !== false;
+    const columnMap = body?.columnMap && typeof body.columnMap === "object" ? (body.columnMap as Record<string, string>) : {};
 
     if (!modulKodu) {
       return NextResponse.json({ error: "Modül kodu zorunludur." }, { status: 400 });
@@ -176,7 +177,14 @@ export async function POST(req: NextRequest) {
       const rawH = String(tumBasliklar[i] || "").trim();
       if (!rawH) continue;
       const nk = normKey(rawH);
-      const existingKod = findBestMatch(rawH);
+      const manualTarget = String(columnMap[rawH] || "").trim();
+      if (manualTarget === "__skip__") continue;
+      const existingKod =
+        manualTarget && manualTarget !== "__new__" && usedKods.has(manualTarget)
+          ? manualTarget
+          : manualTarget === "__new__"
+          ? undefined
+          : findBestMatch(rawH);
       if (existingKod) kullanilanMevcutKodlar.add(existingKod);
       if (existingKod) {
         headerToAlanKodu.set(rawH, existingKod);

@@ -465,6 +465,8 @@ export default function PortalApp() {
   const [dinamikExcelHata, setDinamikExcelHata] = useState<string | null>(null);
   const [dinamikExcelSonuc, setDinamikExcelSonuc] = useState<string | null>(null);
   const [dinamikExcelYukleniyor, setDinamikExcelYukleniyor] = useState(false);
+  const [dinamikExcelColumnMap, setDinamikExcelColumnMap] = useState<Record<string, string>>({});
+  const [dinamikExcelMapAcik, setDinamikExcelMapAcik] = useState(false);
   const [dinamikExcelHedef, setDinamikExcelHedef] = useState<{ modul: string; ad: string; isBuiltin: boolean } | null>(null);
   const [ekAlanFiltre, setEkAlanFiltre] = useState<Record<string, string>>({});
   const [sutunFiltreler, setSutunFiltreler] = useState<Record<string, string[]>>({});
@@ -2292,6 +2294,8 @@ export default function PortalApp() {
       }
       setDinamikExcelSayfalar(parsed.sheets || []);
       setDinamikExcelAktifSayfa(parsed.activeSheet || "");
+      setDinamikExcelColumnMap({});
+      setDinamikExcelMapAcik(false);
       setDinamikExcelBasliklar(parsed.headers);
       setDinamikExcelSatirlar(parsed.rows);
     } catch (err: unknown) {
@@ -2322,6 +2326,7 @@ export default function PortalApp() {
             rows: dinamikExcelSatirlar,
             mod: dinamikExcelMod,
             otomatikSutun: dinamikExcelOtomatikSutun,
+            columnMap: dinamikExcelColumnMap,
           };
       const res = await fetch(endpoint, {
         method: "POST",
@@ -4710,11 +4715,13 @@ export default function PortalApp() {
                     </div>
                   </div>
                   {duzenlemeYetkili && seciliIds.length > 0 && (() => {
-                    const selectAlanlar = modulAlanlari(ozelModulObj.modul_kodu).filter(
-                      (a) => (a.alan_tipi === "select" || isIlceAlani(a)) && (isIlceAlani(a) || a.secenekler.length > 0)
-                    );
-                    const aktifAlan = selectAlanlar.find((a) => a.alan_kodu === topluAlanKod) || selectAlanlar[0] || null;
-                    const alanSecenekler = aktifAlan
+                    const tumAlanlar = modulAlanlari(ozelModulObj.modul_kodu);
+                    const aktifAlan = tumAlanlar.find((a) => a.alan_kodu === topluAlanKod) || tumAlanlar[0] || null;
+                    const isSelectAlan = aktifAlan
+                      ? (aktifAlan.alan_tipi === "select" || isIlceAlani(aktifAlan)) &&
+                        (isIlceAlani(aktifAlan) || aktifAlan.secenekler.length > 0)
+                      : false;
+                    const alanSecenekler = aktifAlan && isSelectAlan
                       ? isIlceAlani(aktifAlan) && aktifAlan.secenekler.length === 0
                         ? ilceler.map((i) => i.ad)
                         : aktifAlan.secenekler
@@ -4738,29 +4745,39 @@ export default function PortalApp() {
                         <div className="flex flex-wrap items-center gap-2">
                           {aktifAlan && (
                             <>
-                              {selectAlanlar.length > 1 && (
+                              {tumAlanlar.length > 1 && (
                                 <select
                                   value={aktifAlan.alan_kodu}
                                   onChange={(e) => {
                                     setTopluAlanKod(e.target.value);
                                     setTopluDurum("");
                                   }}
-                                  title="Toplu güncellenecek combobox sütunu"
+                                  title="Toplu güncellenecek sütun"
                                   className="px-2.5 py-1.5 bg-white border border-amber-300 rounded-lg text-xs font-medium"
                                 >
-                                  {selectAlanlar.map((a) => (
+                                  {tumAlanlar.map((a) => (
                                     <option key={a.alan_kodu} value={a.alan_kodu}>{a.alan_adi}</option>
                                   ))}
                                 </select>
                               )}
-                              <select
-                                value={topluDurum}
-                                onChange={(e) => setTopluDurum(e.target.value)}
-                                className="px-2.5 py-1.5 bg-white border border-amber-300 rounded-lg text-xs"
-                              >
-                                <option value="">{aktifAlan.alan_adi} Seç...</option>
-                                {alanSecenekler.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
-                              </select>
+                              {isSelectAlan ? (
+                                <select
+                                  value={topluDurum}
+                                  onChange={(e) => setTopluDurum(e.target.value)}
+                                  className="px-2.5 py-1.5 bg-white border border-amber-300 rounded-lg text-xs"
+                                >
+                                  <option value="">{aktifAlan.alan_adi} Seç...</option>
+                                  {alanSecenekler.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
+                                </select>
+                              ) : (
+                                <input
+                                  type={aktifAlan.alan_tipi === "number" ? "number" : aktifAlan.alan_tipi === "date" ? "date" : "text"}
+                                  value={topluDurum}
+                                  onChange={(e) => setTopluDurum(e.target.value)}
+                                  placeholder={`Yeni ${aktifAlan.alan_adi}...`}
+                                  className="px-2.5 py-1.5 bg-white border border-amber-300 rounded-lg text-xs min-w-[150px]"
+                                />
+                              )}
                               <button
                                 type="button"
                                 disabled={!topluDurum || topluIslemYukleniyor}
@@ -4768,6 +4785,19 @@ export default function PortalApp() {
                                 className="px-3 py-1.5 bg-slate-900 text-white font-semibold rounded-lg disabled:opacity-50"
                               >
                                 Toplu Uygula
+                              </button>
+                              <button
+                                type="button"
+                                disabled={topluIslemYukleniyor}
+                                onClick={() => {
+                                  if (window.confirm(`Seçili ${seciliIds.length} kaydın "${aktifAlan.alan_adi}" alanı temizlensin mi?`)) {
+                                    topluGuncelle("/api/dinamik/kayitlar", { veriler: { [aktifAlan.alan_kodu]: "" } });
+                                  }
+                                }}
+                                className="px-2.5 py-1.5 bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 font-medium rounded-lg disabled:opacity-50"
+                                title="Seçili kayıtların bu sütununu boşalt"
+                              >
+                                Temizle
                               </button>
                             </>
                           )}
@@ -6155,6 +6185,46 @@ export default function PortalApp() {
               );
             })()}
 
+            {!hedefExcel.isBuiltin && dinamikExcelBasliklar.length > 0 && (() => {
+              const hedefAlanlar = modulAlanlari(hedefExcel.modul);
+              return (
+                <div className="border border-slate-200 rounded-xl overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setDinamikExcelMapAcik((v) => !v)}
+                    className="w-full px-3 py-2 bg-slate-50 hover:bg-slate-100 flex items-center justify-between text-xs font-semibold text-slate-700 transition"
+                  >
+                    <span>Sütun Eşleştirmesini Kontrol Et ({dinamikExcelBasliklar.length} Excel sütunu)</span>
+                    <ChevronDown className={`w-4 h-4 transition-transform ${dinamikExcelMapAcik ? "rotate-180" : ""}`} />
+                  </button>
+                  {dinamikExcelMapAcik && (
+                    <div className="p-3 grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-52 overflow-y-auto bg-white border-t border-slate-200">
+                      {dinamikExcelBasliklar.map((h) => (
+                        <div key={h} className="flex items-center gap-2 text-[11px]">
+                          <span className="font-semibold text-slate-700 truncate flex-1" title={h}>{h}</span>
+                          <span className="text-slate-400">→</span>
+                          <select
+                            value={dinamikExcelColumnMap[h] || ""}
+                            onChange={(e) =>
+                              setDinamikExcelColumnMap((prev) => ({ ...prev, [h]: e.target.value }))
+                            }
+                            className="border border-slate-300 rounded-lg px-2 py-1 text-[11px] bg-white max-w-[175px]"
+                          >
+                            <option value="">Otomatik Eşleştir</option>
+                            {hedefAlanlar.map((a) => (
+                              <option key={a.alan_kodu} value={a.alan_kodu}>{a.alan_adi}</option>
+                            ))}
+                            <option value="__new__">Yeni Sütun Oluştur</option>
+                            <option value="__skip__">Yoksay (Atla)</option>
+                          </select>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
             {dinamikExcelSatirlar.length > 0 && (
               <div className="border border-slate-200 rounded-xl overflow-hidden">
                 <div className="bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 border-b border-slate-200">
@@ -6301,11 +6371,24 @@ export default function PortalApp() {
                       .slice(0, 5)
                   : [];
 
+                const eslesenDinamik = q
+                  ? dinamikKayitlar
+                      .filter((r) => {
+                        const modObj = dinamikModuller.find((m) => m.modul_kodu === r.modul_kodu);
+                        const vals = Object.values(r.veriler || {}).join(" ");
+                        return `${modObj?.ad || r.modul_kodu} ${r.ilce || ""} ${vals}`
+                          .toLocaleLowerCase("tr-TR")
+                          .includes(q);
+                      })
+                      .slice(0, 6)
+                  : [];
+
                 const hicYok =
                   modulListesi.length === 0 &&
                   eslesenCrm.length === 0 &&
                   eslesenAyd.length === 0 &&
-                  eslesenHucre.length === 0;
+                  eslesenHucre.length === 0 &&
+                  eslesenDinamik.length === 0;
 
                 if (hicYok) {
                   return (
@@ -6351,6 +6434,8 @@ export default function PortalApp() {
                             onClick={async () => {
                               await sekmeSec("crm");
                               setArama(r.talep_no);
+                              setDetayGecmisAcik(false);
+                              setDetayHedef({ modul: "crm", id: r.id });
                               setKomutAcik(false);
                             }}
                             className="w-full text-left flex items-center justify-between px-3 py-2 rounded-xl hover:bg-sky-50 text-xs"
@@ -6375,6 +6460,8 @@ export default function PortalApp() {
                             onClick={async () => {
                               await sekmeSec("aydinlatma");
                               setArama(r.is_emri_no);
+                              setDetayGecmisAcik(false);
+                              setDetayHedef({ modul: "aydinlatma", id: r.id });
                               setKomutAcik(false);
                             }}
                             className="w-full text-left flex items-center justify-between px-3 py-2 rounded-xl hover:bg-amber-50 text-xs"
@@ -6399,6 +6486,8 @@ export default function PortalApp() {
                             onClick={async () => {
                               await sekmeSec("hucreler");
                               setArama(r.trafo_id);
+                              setDetayGecmisAcik(false);
+                              setDetayHedef({ modul: "hucreler", id: r.id });
                               setKomutAcik(false);
                             }}
                             className="w-full text-left flex items-center justify-between px-3 py-2 rounded-xl hover:bg-rose-50 text-xs"
@@ -6409,6 +6498,39 @@ export default function PortalApp() {
                             <span className="text-[11px] text-slate-500">{r.ilce}</span>
                           </button>
                         ))}
+                      </div>
+                    )}
+
+                    {eslesenDinamik.length > 0 && (
+                      <div>
+                        <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-600">
+                          Diğer Modül Kayıtları
+                        </p>
+                        {eslesenDinamik.map((r) => {
+                          const modObj = dinamikModuller.find((m) => m.modul_kodu === r.modul_kodu);
+                          const alanlar = modulAlanlari(r.modul_kodu).slice(0, 3);
+                          const ozet = alanlar
+                            .map((a) => formatSayiHucre(r.veriler?.[a.alan_kodu]))
+                            .filter((v) => v && v !== "-")
+                            .join(" • ");
+                          return (
+                            <button
+                              key={`dyn-${r.id}`}
+                              onClick={async () => {
+                                await sekmeSec(r.modul_kodu);
+                                setDetayGecmisAcik(false);
+                                setDetayHedef({ modul: r.modul_kodu, id: r.id });
+                                setKomutAcik(false);
+                              }}
+                              className="w-full text-left flex items-center justify-between gap-2 px-3 py-2 rounded-xl hover:bg-emerald-50 text-xs"
+                            >
+                              <span className="font-semibold text-slate-800 truncate">
+                                {modObj?.ad || r.modul_kodu}: {ozet || `#${r.id}`}
+                              </span>
+                              <span className="text-[11px] text-slate-500 shrink-0">{r.ilce || ""}</span>
+                            </button>
+                          );
+                        })}
                       </div>
                     )}
                   </>
