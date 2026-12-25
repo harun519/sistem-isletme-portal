@@ -369,6 +369,7 @@ export default function PortalApp() {
   const [adminAktiviteLoglar, setAdminAktiviteLoglar] = useState<Array<{ kullanici_id?: number | string | null; kullanici_ad?: string | null; kullanici_eposta?: string | null; islem_turu?: string | null; created_at?: string | null; tarih?: string | null }>>([]);
   const [adminAktiviteYukleniyor, setAdminAktiviteYukleniyor] = useState(false);
   const [kopyaBildirim, setKopyaBildirim] = useState<string | null>(null);
+  const [uzunHucre, setUzunHucre] = useState<{ baslik: string; metin: string } | null>(null);
   const [sadeceCiftKayit, setSadeceCiftKayit] = useState(false);
   const [menuDar, setMenuDar] = useState(false);
   const [koyuMod, setKoyuMod] = useState(false);
@@ -2263,6 +2264,23 @@ export default function PortalApp() {
     }
   }
 
+  function tabloHucreTikla(e: React.MouseEvent<HTMLElement>) {
+    const target = e.target as HTMLElement | null;
+    if (!target) return;
+    // Dropdown, checkbox, buton ve link etkileşimlerini hiç bozma
+    if (target.closest("button, input, select, textarea, a, label")) return;
+    const td = target.closest("td") as HTMLTableCellElement | null;
+    if (!td) return;
+    const text = (td.textContent || "").trim();
+    if (!text || text === "-") return;
+    const tasmaVar = td.scrollWidth > td.clientWidth + 4;
+    if (text.length < 28 && !tasmaVar) return;
+    const table = td.closest("table");
+    const th = table?.querySelectorAll("thead th")[td.cellIndex];
+    const baslik = (th?.textContent || "Hücre İçeriği").replace(/[↑↓▲▼]/g, "").trim() || "Hücre İçeriği";
+    setUzunHucre({ baslik, metin: text });
+  }
+
   async function excelDosyaSec(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     setExcelHata(null);
@@ -3424,7 +3442,7 @@ export default function PortalApp() {
           </div>
         </aside>
 
-        <main className="flex-1 p-3 sm:px-5 sm:py-5 w-full space-y-5 overflow-x-hidden">
+        <main onClick={tabloHucreTikla} className="flex-1 p-3 sm:px-5 sm:py-5 w-full space-y-5 overflow-x-hidden">
           {hata && <div className="bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-xl text-sm">{hata}</div>}
 
           {aktifGorunum === "genel" && (
@@ -7239,6 +7257,72 @@ export default function PortalApp() {
           </div>
         );
       })()}
+
+      {uzunHucre && (
+        <div
+          className="fixed inset-0 z-[55] bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center p-4"
+          onClick={() => setUzunHucre(null)}
+        >
+          <div
+            className="bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-amber-400">Hücre Detayı</p>
+                <h3 className="text-sm font-bold truncate">{uzunHucre.baslik}</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setUzunHucre(null)}
+                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 hover:text-white transition"
+                title="Kapat"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5">
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 max-h-[55vh] overflow-y-auto text-sm text-slate-800 whitespace-pre-wrap break-words leading-relaxed select-all">
+                {uzunHucre.metin}
+              </div>
+              <div className="mt-4 flex items-center justify-between gap-2">
+                <span className="text-xs text-slate-500 tabular-nums">
+                  {uzunHucre.metin.length.toLocaleString("tr-TR")} karakter
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (navigator.clipboard && navigator.clipboard.writeText) {
+                        navigator.clipboard.writeText(uzunHucre.metin).then(
+                          () => {
+                            setKopyaBildirim("Hücre metni panoya kopyalandı.");
+                            setTimeout(() => setKopyaBildirim(null), 2600);
+                          },
+                          () => {
+                            setKopyaBildirim("Kopyalama başarısız oldu.");
+                            setTimeout(() => setKopyaBildirim(null), 2600);
+                          }
+                        );
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition"
+                  >
+                    <Copy className="w-3.5 h-3.5" /> Metni Kopyala
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setUzunHucre(null)}
+                    className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-medium transition"
+                  >
+                    Kapat
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {kopyaBildirim && (
         <div className="fixed bottom-5 right-5 z-[60] bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-2xl border border-slate-700 flex items-center gap-2">
