@@ -370,6 +370,9 @@ export default function PortalApp() {
   const [adminAktiviteYukleniyor, setAdminAktiviteYukleniyor] = useState(false);
   const [kopyaBildirim, setKopyaBildirim] = useState<string | null>(null);
   const [uzunHucre, setUzunHucre] = useState<{ baslik: string; metin: string } | null>(null);
+  const [formKirli, setFormKirli] = useState(false);
+  const [geriAlBildirim, setGeriAlBildirim] = useState<{ etiket: string; endpoint: string; payload: Record<string, unknown> } | null>(null);
+  const [geriAlYukleniyor, setGeriAlYukleniyor] = useState(false);
   const [sadeceCiftKayit, setSadeceCiftKayit] = useState(false);
   const [menuDar, setMenuDar] = useState(false);
   const [koyuMod, setKoyuMod] = useState(false);
@@ -1884,6 +1887,59 @@ export default function PortalApp() {
 
   async function kayitSil(endpoint: string, id: number, etiket?: string) {
     if (!confirm(`${etiket ? `"${etiket}" kaydını` : "Bu kaydı"} silmek istediğinize emin misiniz?`)) return;
+    let geriPayload: Record<string, unknown> | null = null;
+    if (endpoint === "/api/crm") {
+      const r = crmler.find((x) => Number(x.id) === Number(id));
+      if (r) {
+        const ilceObj = ilceler.find((i) => i.ad === r.ilce);
+        geriPayload = {
+          ilce_id: r.ilce_id ?? ilceObj?.id ?? "",
+          talep_no: r.talep_no,
+          mahalle: r.mahalle || "",
+          trafo_adi: r.trafo_adi || "",
+          talep_tarihi: r.talep_tarihi || "",
+          surec: r.surec,
+          durum: r.durum,
+          ek_alanlar: r.ek_alanlar || {},
+        };
+      }
+    } else if (endpoint === "/api/aydinlatma") {
+      const r = aydinlatmalar.find((x) => Number(x.id) === Number(id));
+      if (r) {
+        const ilceObj = ilceler.find((i) => i.ad === r.ilce);
+        geriPayload = {
+          ilce_id: r.ilce_id ?? ilceObj?.id ?? "",
+          is_emri_no: r.is_emri_no,
+          adres: r.adres || "",
+          bekleme_suresi_gun: r.bekleme_suresi_gun ?? 0,
+          durum: r.durum,
+          ek_alanlar: r.ek_alanlar || {},
+        };
+      }
+    } else if (endpoint === "/api/hucreler") {
+      const r = hucreler.find((x) => Number(x.id) === Number(id));
+      if (r) {
+        const ilceObj = ilceler.find((i) => i.ad === r.ilce);
+        geriPayload = {
+          ilce_id: r.ilce_id ?? ilceObj?.id ?? "",
+          trafo_id: r.trafo_id,
+          trafo_adi: r.trafo_adi,
+          hucre_tipi: r.hucre_tipi,
+          durum: r.durum,
+          ek_alanlar: r.ek_alanlar || {},
+        };
+      }
+    } else if (endpoint === "/api/dinamik/kayitlar") {
+      const r = dinamikKayitlar.find((x) => Number(x.id) === Number(id));
+      if (r) {
+        geriPayload = {
+          modul_kodu: r.modul_kodu,
+          ilce_id: r.ilce_id ?? "",
+          veriler: r.veriler || {},
+        };
+      }
+    }
+
     try {
       const res = await fetch(endpoint, {
         method: "DELETE",
@@ -1893,6 +1949,16 @@ export default function PortalApp() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Kayıt silinemedi.");
       if (kullanici) await verileriYukle(kullanici);
+      if (geriPayload) {
+        setGeriAlBildirim({
+          etiket: etiket || "Kayıt",
+          endpoint,
+          payload: geriPayload,
+        });
+        setTimeout(() => {
+          setGeriAlBildirim((cur) => (cur && cur.payload === geriPayload ? null : cur));
+        }, 8500);
+      }
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : "Silme sırasında hata oluştu.");
     }
@@ -2726,6 +2792,40 @@ export default function PortalApp() {
       if (savedDar) setMenuDar(true);
     } catch {}
   }, []);
+
+  useEffect(() => {
+    if (modalAcik) setFormKirli(false);
+  }, [modalAcik]);
+
+  function modalGuvenliKapat() {
+    if (formKirli && !confirm("Kaydedilmemiş değişiklikler kaybolacak. Yine de kapatmak istiyor musunuz?")) {
+      return;
+    }
+    setFormKirli(false);
+    setModalAcik(false);
+  }
+
+  async function silineniGeriAl() {
+    if (!geriAlBildirim || geriAlYukleniyor) return;
+    setGeriAlYukleniyor(true);
+    try {
+      const res = await fetch(geriAlBildirim.endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(geriAlBildirim.payload),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Kayıt geri yüklenemedi.");
+      setGeriAlBildirim(null);
+      if (kullanici) await verileriYukle(kullanici);
+      setKopyaBildirim("Kayıt başarıyla geri yüklendi.");
+      setTimeout(() => setKopyaBildirim(null), 2600);
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Geri yükleme sırasında hata oluştu.");
+    } finally {
+      setGeriAlYukleniyor(false);
+    }
+  }
 
   function koyuModDegistir() {
     setKoyuMod((prev) => {
@@ -5932,7 +6032,7 @@ export default function PortalApp() {
         return (
         <div
           className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center p-4"
-          onClick={() => setModalAcik(false)}
+          onClick={() => modalGuvenliKapat()}
         >
           <div
             className={`bg-white rounded-2xl shadow-2xl border border-slate-200 w-full ${genislikClass} max-h-[88vh] flex flex-col overflow-hidden`}
@@ -5952,7 +6052,7 @@ export default function PortalApp() {
               </div>
               <button
                 type="button"
-                onClick={() => setModalAcik(false)}
+                onClick={modalGuvenliKapat}
                 className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition"
                 title="Kapat"
               >
@@ -6178,7 +6278,7 @@ export default function PortalApp() {
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setModalAcik(false)}
+                    onClick={modalGuvenliKapat}
                     className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-xl transition"
                   >
                     İptal
@@ -7354,6 +7454,29 @@ export default function PortalApp() {
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {geriAlBildirim && (
+        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[65] bg-slate-900 text-white text-xs font-medium px-4 py-2.5 rounded-xl shadow-2xl border border-slate-700 flex items-center gap-3">
+          <Trash2 className="w-4 h-4 text-rose-400 shrink-0" />
+          <span className="max-w-[260px] truncate">&ldquo;{geriAlBildirim.etiket}&rdquo; silindi.</span>
+          <button
+            type="button"
+            disabled={geriAlYukleniyor}
+            onClick={silineniGeriAl}
+            className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold transition disabled:opacity-50"
+          >
+            {geriAlYukleniyor ? "Yükleniyor..." : "Geri Al"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setGeriAlBildirim(null)}
+            className="text-slate-400 hover:text-white transition"
+            title="Kapat"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
       )}
 
