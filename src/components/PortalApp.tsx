@@ -375,6 +375,7 @@ export default function PortalApp() {
   const [geriAlYukleniyor, setGeriAlYukleniyor] = useState(false);
   const [sadeceCiftKayit, setSadeceCiftKayit] = useState(false);
   const [menuDar, setMenuDar] = useState(false);
+  const [menuTooltip, setMenuTooltip] = useState<{ label: string; badge?: number; top: number; left: number } | null>(null);
   const [koyuMod, setKoyuMod] = useState(false);
   const [seciliIds, setSeciliIds] = useState<number[]>([]);
   const [topluDurum, setTopluDurum] = useState("");
@@ -3345,6 +3346,10 @@ export default function PortalApp() {
             </button>
 
             <span className="hidden md:inline-flex items-center gap-1.5 text-xs bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 px-2.5 py-1.5 rounded-full">
+              <span className="relative flex h-2 w-2 shrink-0">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
+              </span>
               <Database className="w-3.5 h-3.5" /> Neon Canlı
             </span>
 
@@ -3434,7 +3439,13 @@ export default function PortalApp() {
                   <button
                     key={item.id}
                     onClick={() => sekmeSec(item.id)}
-                    title={item.label}
+                    onMouseEnter={(e) => {
+                      if (!menuDar) return;
+                      const r = e.currentTarget.getBoundingClientRect();
+                      setMenuTooltip({ label: item.label, top: r.top + r.height / 2, left: r.right + 10 });
+                    }}
+                    onMouseLeave={() => setMenuTooltip(null)}
+                    aria-label={item.label}
                     className={`w-full text-left flex items-center ${menuDar ? "justify-center px-2" : "gap-2.5 px-3"} py-2.5 rounded-xl text-[13px] font-bold transition ${
                       aktif
                         ? "bg-amber-500 text-slate-950 shadow-sm"
@@ -3508,8 +3519,14 @@ export default function PortalApp() {
                   return (
                     <button
                       key={item.id}
-                      title={item.label}
                       onClick={() => sekmeSec(item.id)}
+                      onMouseEnter={(e) => {
+                        if (!menuDar) return;
+                        const r = e.currentTarget.getBoundingClientRect();
+                        setMenuTooltip({ label: item.label, badge: item.badge, top: r.top + r.height / 2, left: r.right + 10 });
+                      }}
+                      onMouseLeave={() => setMenuTooltip(null)}
+                      aria-label={item.label}
                       className={`w-full text-left flex items-center ${menuDar ? "justify-center px-2" : "justify-between gap-2 px-3"} py-2.5 rounded-xl text-[13px] font-medium transition ${
                         aktif ? "bg-slate-900 text-white shadow-sm shadow-[inset_4px_0_0_#f59e0b]" : gizli ? "text-slate-400 hover:bg-slate-100 hover:text-slate-700" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                       }`}
@@ -3560,6 +3577,19 @@ export default function PortalApp() {
             </div>
           </div>
         </aside>
+        {menuDar && menuTooltip && (
+          <div
+            style={{ top: menuTooltip.top, left: menuTooltip.left }}
+            className="hidden lg:flex fixed -translate-y-1/2 z-50 pointer-events-none items-center gap-2 bg-slate-900 text-white text-xs font-semibold px-2.5 py-1.5 rounded-lg shadow-xl border border-slate-700 whitespace-nowrap"
+          >
+            <span>{menuTooltip.label}</span>
+            {menuTooltip.badge !== undefined && (
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500 text-slate-950 tabular-nums">
+                {menuTooltip.badge}
+              </span>
+            )}
+          </div>
+        )}
 
         <main onClick={tabloHucreTikla} className="flex-1 p-3 sm:px-5 sm:py-5 w-full overflow-x-hidden">
           <div key={aktifGorunum} className="portal-fade-in space-y-5">
@@ -3904,10 +3934,25 @@ export default function PortalApp() {
                                 : s.kod === "durum"
                                 ? { asc: () => setCrmSirala("durum_asc"), ascLabel: "A → Z" }
                                 : undefined;
+                            const sortOk =
+                              s.kod === "talep_no" ? (crmSirala === "talep_asc" ? "↑" : crmSirala === "talep_desc" ? "↓" : "")
+                              : s.kod === "talep_tarihi" ? (crmSirala === "tarih_asc" ? "↑" : crmSirala === "tarih_desc" ? "↓" : "")
+                              : s.kod === "ilce" ? (crmSirala === "ilce_asc" ? "↑" : "")
+                              : s.kod === "surec" ? (crmSirala === "surec_asc" ? "↑" : "")
+                              : s.kod === "durum" ? (crmSirala === "durum_asc" ? "↑" : "")
+                              : "";
                             return (
-                              <th key={s.kod} className="px-3 py-2.5 whitespace-normal leading-tight max-w-[140px] align-bottom">
+                              <th
+                                key={s.kod}
+                                className={`px-3 py-2.5 whitespace-normal leading-tight max-w-[140px] align-bottom transition-colors ${
+                                  sortOk ? "bg-amber-500/15 text-amber-200 shadow-[inset_0_-2px_0_#f59e0b]" : ""
+                                }`}
+                              >
                                 <span className="inline-flex items-center">
-                                  <span>{s.ad}</span>
+                                  <span>
+                                    {s.ad}
+                                    {sortOk && <span className="ml-1 text-amber-400 font-bold">{sortOk}</span>}
+                                  </span>
                                   {renderFiltreButon(s.kod, s.ad, rawVals, sortOpts)}
                                 </span>
                               </th>
@@ -4185,10 +4230,24 @@ export default function PortalApp() {
                                 : s.kod === "durum"
                                 ? { asc: () => setAydSirala("durum_asc"), ascLabel: "A → Z" }
                                 : undefined;
+                            const sortOk =
+                              s.kod === "is_emri_no" ? (aydSirala === "is_emri_asc" ? "↑" : aydSirala === "is_emri_desc" ? "↓" : "")
+                              : s.kod === "bekleme_suresi_gun" ? (aydSirala === "bekleme_asc" ? "↑" : aydSirala === "bekleme_desc" ? "↓" : "")
+                              : s.kod === "ilce" ? (aydSirala === "ilce_asc" ? "↑" : "")
+                              : s.kod === "durum" ? (aydSirala === "durum_asc" ? "↑" : "")
+                              : "";
                             return (
-                              <th key={s.kod} className="px-3 py-2.5 whitespace-normal leading-tight max-w-[140px] align-bottom">
+                              <th
+                                key={s.kod}
+                                className={`px-3 py-2.5 whitespace-normal leading-tight max-w-[140px] align-bottom transition-colors ${
+                                  sortOk ? "bg-amber-500/15 text-amber-200 shadow-[inset_0_-2px_0_#f59e0b]" : ""
+                                }`}
+                              >
                                 <span className="inline-flex items-center">
-                                  <span>{s.ad}</span>
+                                  <span>
+                                    {s.ad}
+                                    {sortOk && <span className="ml-1 text-amber-400 font-bold">{sortOk}</span>}
+                                  </span>
                                   {renderFiltreButon(s.kod, s.ad, rawVals, sortOpts)}
                                 </span>
                               </th>
@@ -4424,8 +4483,14 @@ export default function PortalApp() {
                           .map((s, sIdx) => {
                             if (s.kod === "sira_no") {
                               return (
-                                <th key={s.kod} onClick={() => setHucreSirala(hucreSirala === "id_desc" ? "id_asc" : "id_desc")} className={`px-4 py-3 cursor-pointer hover:text-amber-300 whitespace-nowrap`}>
-                                  Sıra No {hucreSirala === "id_desc" ? "↓" : hucreSirala === "id_asc" ? "↑" : ""}
+                                <th
+                                  key={s.kod}
+                                  onClick={() => setHucreSirala(hucreSirala === "id_desc" ? "id_asc" : "id_desc")}
+                                  className={`px-4 py-3 cursor-pointer hover:text-amber-300 whitespace-nowrap transition-colors ${
+                                    hucreSirala === "id_desc" || hucreSirala === "id_asc" ? "bg-amber-500/15 text-amber-200 shadow-[inset_0_-2px_0_#f59e0b]" : ""
+                                  }`}
+                                >
+                                  Sıra No {hucreSirala === "id_desc" ? <span className="text-amber-400 font-bold">↓</span> : hucreSirala === "id_asc" ? <span className="text-amber-400 font-bold">↑</span> : ""}
                                 </th>
                               );
                             }
@@ -4440,10 +4505,24 @@ export default function PortalApp() {
                                 : s.kod === "durum"
                                 ? { asc: () => setHucreSirala("durum_asc"), ascLabel: "A → Z" }
                                 : undefined;
+                            const sortOk =
+                              s.kod === "ilce" ? (hucreSirala === "ilce_asc" ? "↑" : "")
+                              : s.kod === "trafo_adi" ? (hucreSirala === "trafo_asc" ? "↑" : "")
+                              : s.kod === "hucre_tipi" ? (hucreSirala === "tip_asc" ? "↑" : "")
+                              : s.kod === "durum" ? (hucreSirala === "durum_asc" ? "↑" : "")
+                              : "";
                             return (
-                              <th key={s.kod} className="px-3 py-2.5 whitespace-normal leading-tight max-w-[140px] align-bottom">
+                              <th
+                                key={s.kod}
+                                className={`px-3 py-2.5 whitespace-normal leading-tight max-w-[140px] align-bottom transition-colors ${
+                                  sortOk ? "bg-amber-500/15 text-amber-200 shadow-[inset_0_-2px_0_#f59e0b]" : ""
+                                }`}
+                              >
                                 <span className="inline-flex items-center">
-                                  <span>{s.ad}</span>
+                                  <span>
+                                    {s.ad}
+                                    {sortOk && <span className="ml-1 text-amber-400 font-bold">{sortOk}</span>}
+                                  </span>
                                   {renderFiltreButon(s.kod, s.ad, rawVals, sortOpts)}
                                 </span>
                               </th>
@@ -5243,12 +5322,23 @@ export default function PortalApp() {
                             />
                           </th>
                         )}
-                        {modulAlanlari(ozelModulObj.modul_kodu).map((a, aIdx) => (
-                          <th key={a.alan_kodu} className="px-3 py-2.5 whitespace-normal leading-tight max-w-[140px] align-bottom">
+                        {modulAlanlari(ozelModulObj.modul_kodu).map((a, aIdx) => {
+                          const aktifSirali = dinamikSirala.alan === a.alan_kodu;
+                          return (
+                          <th
+                            key={a.alan_kodu}
+                            className={`px-3 py-2.5 whitespace-normal leading-tight max-w-[140px] align-bottom transition-colors ${
+                              aktifSirali ? "bg-amber-500/15 text-amber-200 shadow-[inset_0_-2px_0_#f59e0b]" : ""
+                            }`}
+                          >
                             <span className="inline-flex items-center">
                               <span>
-                                {a.alan_adi}{" "}
-                                {dinamikSirala.alan === a.alan_kodu ? (dinamikSirala.yon === "asc" ? "↑" : "↓") : ""}
+                                {a.alan_adi}
+                                {aktifSirali && (
+                                  <span className="ml-1 text-amber-400 font-bold">
+                                    {dinamikSirala.yon === "asc" ? "↑" : "↓"}
+                                  </span>
+                                )}
                               </span>
                               {renderFiltreButon(
                                 `dyn:${a.alan_kodu}`,
@@ -5263,7 +5353,8 @@ export default function PortalApp() {
                               )}
                             </span>
                           </th>
-                        ))}
+                          );
+                        })}
                         <th className="px-4 py-3 text-right sticky right-0 z-30 bg-slate-800 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.25)]">İşlem</th>
                       </tr>
                     </thead>
@@ -6304,7 +6395,7 @@ export default function PortalApp() {
       })()}
 
       {excelModalAcik && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl shadow-xl max-w-2xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
@@ -6466,7 +6557,7 @@ export default function PortalApp() {
         const hedefExcel = dinamikExcelHedef || (ozelModulObj ? { modul: ozelModulObj.modul_kodu, ad: ozelModulObj.ad, isBuiltin: false } : null);
         if (!hedefExcel) return null;
         return (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl shadow-xl max-w-3xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2.5">
@@ -6687,7 +6778,7 @@ export default function PortalApp() {
       })()}
 
       {sifreModalAcik && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center p-4">
           <div className="bg-white rounded-xl shadow-xl max-w-sm w-full p-5 space-y-4">
             <h2 className="text-base font-bold text-slate-900">Şifre Değiştir</h2>
             {sifreHata && <div className="text-xs text-red-700 bg-red-50 p-2.5 rounded-lg">{sifreHata}</div>}

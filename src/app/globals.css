@@ -224,3 +224,8 @@ html.dark-portal *::-webkit-scrollbar-thumb:hover {
 .portal-fade-in {
   animation: portalFadeIn 180ms ease-out both;
 }
+
+/* Koyu modda modal ve detay çekmecesi kenar ayrımı */
+html.dark-portal [class*="shadow-2xl"] {
+  border-color: #334155 !important;
+}
