@@ -6059,7 +6059,7 @@ export default function PortalApp() {
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <form onSubmit={yeniKayitGonder} className="flex-1 flex flex-col min-h-0 text-sm">
+            <form onChangeCapture={() => setFormKirli(true)} onInputCapture={() => setFormKirli(true)} onSubmit={yeniKayitGonder} className="flex-1 flex flex-col min-h-0 text-sm">
               <div className="flex-1 overflow-y-auto p-5 space-y-4">
                 {formHata && <div className="text-xs text-red-700 bg-red-50 border border-red-200 p-3 rounded-xl">{formHata}</div>}
                 {mukerrerUyarilar.length > 0 && (
