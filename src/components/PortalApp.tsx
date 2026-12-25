@@ -2745,6 +2745,21 @@ export default function PortalApp() {
     return <Layers className={cls} />;
   }
 
+  function modulIkonRenk(kod: string, ad: string): { icon: string; box: string } {
+    const t = `${kod} ${ad}`.toLocaleUpperCase("tr-TR");
+    if (kod === "crm") return { icon: "text-sky-600", box: "bg-sky-50 border-sky-200 text-sky-600" };
+    if (kod === "aydinlatma") return { icon: "text-amber-600", box: "bg-amber-50 border-amber-200 text-amber-600" };
+    if (kod === "hucreler") return { icon: "text-rose-600", box: "bg-rose-50 border-rose-200 text-rose-600" };
+    if (kod === "goruntulu_teyit") return { icon: "text-violet-600", box: "bg-violet-50 border-violet-200 text-violet-600" };
+    if (t.includes("VOLTAJ") || t.includes("GERİLİM") || t.includes("ENERJİ")) return { icon: "text-cyan-600", box: "bg-cyan-50 border-cyan-200 text-cyan-600" };
+    if (t.includes("SAİDİ") || t.includes("SAİFİ") || t.includes("SAIDI") || t.includes("ODE") || t.includes("KESİNTİ")) return { icon: "text-indigo-600", box: "bg-indigo-50 border-indigo-200 text-indigo-600" };
+    if (t.includes("TRAFO") || t.includes("PANO") || t.includes("DEĞİŞİM")) return { icon: "text-teal-600", box: "bg-teal-50 border-teal-200 text-teal-600" };
+    if (t.includes("DİREK") || t.includes("ÇÜRÜK") || t.includes("ONARIM") || t.includes("ARIZA")) return { icon: "text-orange-600", box: "bg-orange-50 border-orange-200 text-orange-600" };
+    if (t.includes("ORMAN") || t.includes("KORİDOR") || t.includes("AĞAÇ") || t.includes("BUDAMA")) return { icon: "text-emerald-600", box: "bg-emerald-50 border-emerald-200 text-emerald-600" };
+    if (t.includes("KUM") || t.includes("HAVUZ") || t.includes("MALZEME") || t.includes("STOK")) return { icon: "text-lime-700", box: "bg-lime-50 border-lime-200 text-lime-700" };
+    return { icon: "text-slate-600", box: "bg-slate-100 border-slate-200 text-slate-600" };
+  }
+
   useEffect(() => {
     if (!kullanici || kullanici.rol !== "admin" || aktifGorunum !== "admin" || adminAltSekme !== "kullanicilar") return;
     let aktif = true;
@@ -3363,7 +3378,9 @@ export default function PortalApp() {
                       }`}
                     >
                       <span className={`flex items-center ${menuDar ? "justify-center" : "gap-2.5 min-w-0"}`}>
-                        {item.icon}
+                        <span className={aktif ? "text-amber-400" : modulIkonRenk(item.id, item.label).icon}>
+                          {item.icon}
+                        </span>
                         {!menuDar && <span className="truncate">{item.label}</span>}
                         {!menuDar && gizli && kullanici.rol === "admin" && (
                           <span title="Standart kullanıcılara gizli" className="shrink-0">
@@ -3613,8 +3630,13 @@ export default function PortalApp() {
             <div className="space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-xl font-bold text-slate-900">CRM Süreçleri Dashboard</h2>
-                  <p className="text-sm text-slate-500">İlave trafo, güç artışı, AG kol ve emniyet mesafesi takibi</p>
+                  <div className="flex items-center gap-3">
+                    <div className={`p-2.5 rounded-xl border shrink-0 ${modulIkonRenk("crm", "CRM").box}`}>{modulIkonGetir("crm", "CRM", "w-5 h-5")}</div>
+                    <div>
+                      <h2 className="text-xl font-bold text-slate-900">CRM Süreçleri Dashboard</h2>
+                      <p className="text-sm text-slate-500">İlave trafo, güç artışı, AG kol ve emniyet mesafesi takibi</p>
+                    </div>
+                  </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   {raporIndirDropdown("crm")}
@@ -3633,7 +3655,7 @@ export default function PortalApp() {
                   )}
                 </div>
               </div>
-              <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+              <div className={`bg-white border rounded-xl shadow-sm overflow-hidden transition-all ${(ilceFiltre !== "TÜMÜ" || yilFiltre !== "TÜMÜ" || arama.trim().length > 0 || sadeceCiftKayit || Object.values(sutunFiltreler).some((a) => a.length > 0)) ? "border-amber-400 ring-2 ring-amber-400/20" : "border-slate-200"}`}>
                 <div className="p-3.5 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center gap-2.5">
                   <div className="relative flex-1 min-w-[220px] max-w-md">
                     <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
@@ -3878,8 +3900,13 @@ export default function PortalApp() {
             <div className="space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-xl font-bold text-slate-900">Bekleyen Aydınlatmalar Dashboard</h2>
-                  <p className="text-sm text-slate-500">Günlük bekleyen aydınlatma iş emirleri ve ilçe bekleme metrikleri</p>
+                  <div className="flex items-center gap-3">
+                    <div className={`p-2.5 rounded-xl border shrink-0 ${modulIkonRenk("aydinlatma", "AYDINLATMA").box}`}>{modulIkonGetir("aydinlatma", "AYDINLATMA", "w-5 h-5")}</div>
+                    <div>
+                      <h2 className="text-xl font-bold text-slate-900">Bekleyen Aydınlatmalar Dashboard</h2>
+                      <p className="text-sm text-slate-500">Günlük bekleyen aydınlatma iş emirleri ve ilçe bekleme metrikleri</p>
+                    </div>
+                  </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   {raporIndirDropdown("aydinlatma")}
@@ -3904,7 +3931,7 @@ export default function PortalApp() {
                   )}
                 </div>
               </div>
-              <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+              <div className={`bg-white border rounded-xl shadow-sm overflow-hidden transition-all ${(ilceFiltre !== "TÜMÜ" || yilFiltre !== "TÜMÜ" || arama.trim().length > 0 || sadeceCiftKayit || Object.values(sutunFiltreler).some((a) => a.length > 0)) ? "border-amber-400 ring-2 ring-amber-400/20" : "border-slate-200"}`}>
                 <div className="p-3.5 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center gap-2.5">
                   <div className="relative flex-1 min-w-[220px] max-w-md">
                     <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
@@ -4120,8 +4147,13 @@ export default function PortalApp() {
             <div className="space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-xl font-bold text-slate-900">Arızalı Hücreler Dashboard</h2>
-                  <p className="text-sm text-slate-500">Trafo bazlı arızalı hücre envanteri ve onarım durumu</p>
+                  <div className="flex items-center gap-3">
+                    <div className={`p-2.5 rounded-xl border shrink-0 ${modulIkonRenk("hucreler", "HÜCRE").box}`}>{modulIkonGetir("hucreler", "HÜCRE", "w-5 h-5")}</div>
+                    <div>
+                      <h2 className="text-xl font-bold text-slate-900">Arızalı Hücreler Dashboard</h2>
+                      <p className="text-sm text-slate-500">Trafo bazlı arızalı hücre envanteri ve onarım durumu</p>
+                    </div>
+                  </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   {raporIndirDropdown("hucreler")}
@@ -4140,7 +4172,7 @@ export default function PortalApp() {
                   )}
                 </div>
               </div>
-              <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+              <div className={`bg-white border rounded-xl shadow-sm overflow-hidden transition-all ${(ilceFiltre !== "TÜMÜ" || yilFiltre !== "TÜMÜ" || arama.trim().length > 0 || sadeceCiftKayit || Object.values(sutunFiltreler).some((a) => a.length > 0)) ? "border-amber-400 ring-2 ring-amber-400/20" : "border-slate-200"}`}>
                 <div className="p-3.5 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center gap-2.5">
                   <div className="relative flex-1 min-w-[220px] max-w-md">
                     <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
@@ -4869,8 +4901,13 @@ export default function PortalApp() {
             <div className="space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-xl font-bold text-slate-900">{ozelModulObj.ad}</h2>
-                  <p className="text-sm text-slate-500">{ozelModulObj.aciklama || "Özel operasyon modülü"}</p>
+                  <div className="flex items-center gap-3">
+                    <div className={`p-2.5 rounded-xl border shrink-0 ${modulIkonRenk(ozelModulObj.modul_kodu, ozelModulObj.ad).box}`}>{modulIkonGetir(ozelModulObj.modul_kodu, ozelModulObj.ad, "w-5 h-5")}</div>
+                    <div>
+                      <h2 className="text-xl font-bold text-slate-900">{ozelModulObj.ad}</h2>
+                      <p className="text-sm text-slate-500">{ozelModulObj.aciklama || "Özel operasyon modülü"}</p>
+                    </div>
+                  </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   {modulAlanlari(ozelModulObj.modul_kodu).length > 0 &&
@@ -4898,7 +4935,7 @@ export default function PortalApp() {
                     : "Yönetici tarafından sütun tanımlandığında burada görüntülenecektir."}
                 </div>
               ) : (
-                <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+                <div className={`bg-white border rounded-xl shadow-sm overflow-hidden transition-all ${(ilceFiltre !== "TÜMÜ" || yilFiltre !== "TÜMÜ" || arama.trim().length > 0 || sadeceCiftKayit || Object.values(sutunFiltreler).some((a) => a.length > 0)) ? "border-amber-400 ring-2 ring-amber-400/20" : "border-slate-200"}`}>
                   <div className="p-4 bg-slate-50/70 border-b border-slate-200 flex flex-wrap gap-3">
                     <div className="relative flex-1 min-w-[220px]">
                       <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />

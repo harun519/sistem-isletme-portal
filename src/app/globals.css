@@ -7,14 +7,27 @@ body {
   color: #0f172a;
 }
 
-/* Seçili tablo satırı vurgusu ve hizalı rakamlar */
+/* Tablo zebra satır deseni, yumuşak hover ve hizalı rakamlar */
 tbody tr {
-  transition: background-color 140ms ease;
+  transition: background-color 140ms ease, box-shadow 140ms ease;
 }
 
+tbody tr:nth-child(even) {
+  background-color: #f1f5f9;
+}
+
+tbody tr:hover {
+  background-color: #e2e8f0 !important;
+}
+
+/* Belirgin seçili tablo satırı vurgusu */
 tbody tr:has(input[type="checkbox"]:checked) {
-  background-color: rgba(254, 243, 199, 0.58) !important;
-  box-shadow: inset 3px 0 0 #f59e0b;
+  background-color: #fde68a !important;
+  box-shadow: inset 5px 0 0 #d97706, inset 0 1px 0 #f59e0b, inset 0 -1px 0 #f59e0b !important;
+}
+
+tbody tr:has(input[type="checkbox"]:checked):hover {
+  background-color: #fcd34d !important;
 }
 
 td, th {
@@ -86,13 +99,17 @@ html.dark-portal textarea {
   border-color: #2b3b5c !important;
 }
 
+html.dark-portal tbody tr:nth-child(even) {
+  background-color: rgba(30, 41, 59, 0.5);
+}
+
 html.dark-portal tbody tr:hover {
-  background-color: rgba(30, 41, 59, 0.72) !important;
+  background-color: rgba(51, 65, 85, 0.72) !important;
 }
 
 html.dark-portal tbody tr:has(input[type="checkbox"]:checked) {
-  background-color: rgba(180, 83, 9, 0.24) !important;
-  box-shadow: inset 3px 0 0 #f59e0b;
+  background-color: rgba(217, 119, 6, 0.36) !important;
+  box-shadow: inset 5px 0 0 #f59e0b, inset 0 1px 0 rgba(245, 158, 11, 0.7), inset 0 -1px 0 rgba(245, 158, 11, 0.7) !important;
 }
 
 html.dark-portal .bg-amber-50 {
