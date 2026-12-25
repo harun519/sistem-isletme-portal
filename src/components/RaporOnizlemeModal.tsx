@@ -585,8 +585,8 @@ export default function RaporOnizlemeModal({
         )}
 
         {/* Önizleme Kağıdı */}
-        <div className="flex-1 overflow-auto p-3 sm:p-6" onClick={() => sutunMenuAcik && setSutunMenuAcik(false)}>
-          <div className={`bg-white rounded-xl shadow-md border border-slate-200 mx-auto overflow-hidden transition-all ${sayfaYonu === "portrait" ? "max-w-[794px]" : "max-w-[1180px]"}`}>
+        <div className="flex-1 overflow-auto p-4 sm:p-8 bg-slate-200/80" onClick={() => sutunMenuAcik && setSutunMenuAcik(false)}>
+          <div className={`bg-white rounded-lg shadow-[0_14px_40px_-12px_rgba(15,23,42,0.28)] border border-slate-300/80 ring-1 ring-slate-900/5 mx-auto overflow-hidden transition-all ${sayfaYonu === "portrait" ? "max-w-[794px]" : "max-w-[1180px]"}`}>
             {gorunum === "pdf" ? (
               <div className="p-5 sm:p-7 space-y-5">
                 {/* Kurumsal Antet */}

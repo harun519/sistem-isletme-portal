@@ -3280,6 +3280,11 @@ export default function PortalApp() {
             </button>
           </div>
         </div>
+        {yukleniyor && (
+          <div className="h-0.5 w-full bg-slate-800 overflow-hidden relative">
+            <div className="portal-loading-bar h-full w-1/3 bg-gradient-to-r from-amber-500/40 via-amber-400 to-amber-500/40" />
+          </div>
+        )}
       </header>
 
       <div className="flex-1 flex relative">
@@ -3392,7 +3397,7 @@ export default function PortalApp() {
                       title={item.label}
                       onClick={() => sekmeSec(item.id)}
                       className={`w-full text-left flex items-center ${menuDar ? "justify-center px-2" : "justify-between gap-2 px-3"} py-2.5 rounded-xl text-[13px] font-medium transition ${
-                        aktif ? "bg-slate-900 text-white shadow-sm" : gizli ? "text-slate-400 hover:bg-slate-100 hover:text-slate-700" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                        aktif ? "bg-slate-900 text-white shadow-sm shadow-[inset_4px_0_0_#f59e0b]" : gizli ? "text-slate-400 hover:bg-slate-100 hover:text-slate-700" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                       }`}
                     >
                       <span className={`flex items-center ${menuDar ? "justify-center" : "gap-2.5 min-w-0"}`}>
