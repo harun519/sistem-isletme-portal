@@ -2863,19 +2863,19 @@ export default function PortalApp() {
     return <Layers className={cls} />;
   }
 
-  function modulIkonRenk(kod: string, ad: string): { icon: string; box: string } {
+  function modulIkonRenk(kod: string, ad: string): { icon: string; box: string; topBorder: string } {
     const t = `${kod} ${ad}`.toLocaleUpperCase("tr-TR");
-    if (kod === "crm") return { icon: "text-sky-600", box: "bg-sky-50 border-sky-200 text-sky-600" };
-    if (kod === "aydinlatma") return { icon: "text-amber-600", box: "bg-amber-50 border-amber-200 text-amber-600" };
-    if (kod === "hucreler") return { icon: "text-rose-600", box: "bg-rose-50 border-rose-200 text-rose-600" };
-    if (kod === "goruntulu_teyit") return { icon: "text-violet-600", box: "bg-violet-50 border-violet-200 text-violet-600" };
-    if (t.includes("VOLTAJ") || t.includes("GERİLİM") || t.includes("ENERJİ")) return { icon: "text-cyan-600", box: "bg-cyan-50 border-cyan-200 text-cyan-600" };
-    if (t.includes("SAİDİ") || t.includes("SAİFİ") || t.includes("SAIDI") || t.includes("ODE") || t.includes("KESİNTİ")) return { icon: "text-indigo-600", box: "bg-indigo-50 border-indigo-200 text-indigo-600" };
-    if (t.includes("TRAFO") || t.includes("PANO") || t.includes("DEĞİŞİM")) return { icon: "text-teal-600", box: "bg-teal-50 border-teal-200 text-teal-600" };
-    if (t.includes("DİREK") || t.includes("ÇÜRÜK") || t.includes("ONARIM") || t.includes("ARIZA")) return { icon: "text-orange-600", box: "bg-orange-50 border-orange-200 text-orange-600" };
-    if (t.includes("ORMAN") || t.includes("KORİDOR") || t.includes("AĞAÇ") || t.includes("BUDAMA")) return { icon: "text-emerald-600", box: "bg-emerald-50 border-emerald-200 text-emerald-600" };
-    if (t.includes("KUM") || t.includes("HAVUZ") || t.includes("MALZEME") || t.includes("STOK")) return { icon: "text-lime-700", box: "bg-lime-50 border-lime-200 text-lime-700" };
-    return { icon: "text-slate-600", box: "bg-slate-100 border-slate-200 text-slate-600" };
+    if (kod === "crm") return { icon: "text-sky-600", box: "bg-sky-50 border-sky-200 text-sky-600", topBorder: "border-t-sky-500 hover:border-sky-400" };
+    if (kod === "aydinlatma") return { icon: "text-amber-600", box: "bg-amber-50 border-amber-200 text-amber-600", topBorder: "border-t-amber-500 hover:border-amber-400" };
+    if (kod === "hucreler") return { icon: "text-rose-600", box: "bg-rose-50 border-rose-200 text-rose-600", topBorder: "border-t-rose-500 hover:border-rose-400" };
+    if (kod === "goruntulu_teyit") return { icon: "text-violet-600", box: "bg-violet-50 border-violet-200 text-violet-600", topBorder: "border-t-violet-500 hover:border-violet-400" };
+    if (t.includes("VOLTAJ") || t.includes("GERİLİM") || t.includes("ENERJİ")) return { icon: "text-cyan-600", box: "bg-cyan-50 border-cyan-200 text-cyan-600", topBorder: "border-t-cyan-500 hover:border-cyan-400" };
+    if (t.includes("SAİDİ") || t.includes("SAİFİ") || t.includes("SAIDI") || t.includes("ODE") || t.includes("KESİNTİ")) return { icon: "text-indigo-600", box: "bg-indigo-50 border-indigo-200 text-indigo-600", topBorder: "border-t-indigo-500 hover:border-indigo-400" };
+    if (t.includes("TRAFO") || t.includes("PANO") || t.includes("DEĞİŞİM")) return { icon: "text-teal-600", box: "bg-teal-50 border-teal-200 text-teal-600", topBorder: "border-t-teal-500 hover:border-teal-400" };
+    if (t.includes("DİREK") || t.includes("ÇÜRÜK") || t.includes("ONARIM") || t.includes("ARIZA")) return { icon: "text-orange-600", box: "bg-orange-50 border-orange-200 text-orange-600", topBorder: "border-t-orange-500 hover:border-orange-400" };
+    if (t.includes("ORMAN") || t.includes("KORİDOR") || t.includes("AĞAÇ") || t.includes("BUDAMA")) return { icon: "text-emerald-600", box: "bg-emerald-50 border-emerald-200 text-emerald-600", topBorder: "border-t-emerald-500 hover:border-emerald-400" };
+    if (t.includes("KUM") || t.includes("HAVUZ") || t.includes("MALZEME") || t.includes("STOK")) return { icon: "text-lime-700", box: "bg-lime-50 border-lime-200 text-lime-700", topBorder: "border-t-lime-500 hover:border-lime-400" };
+    return { icon: "text-slate-600", box: "bg-slate-100 border-slate-200 text-slate-600", topBorder: "border-t-slate-500 hover:border-slate-400" };
   }
 
   function bosTabloIcerik(kod: string, ad: string, baslik: string, altMesaj: string) {
@@ -3258,12 +3258,12 @@ export default function PortalApp() {
             <div
               className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg border transition ${
                 yilFiltre !== "TÜMÜ"
-                  ? "bg-sky-500/20 border-sky-400/60 text-sky-200"
+                  ? "bg-amber-500/20 border-amber-400/80 text-amber-200 ring-1 ring-amber-400/40"
                   : "bg-slate-800 border-slate-700 text-slate-300"
               }`}
               title="Tüm modüller için global yıl filtresi"
             >
-              <Calendar className={`w-3.5 h-3.5 shrink-0 ${yilFiltre !== "TÜMÜ" ? "text-sky-300" : "text-slate-400"}`} />
+              <Calendar className={`w-3.5 h-3.5 shrink-0 ${yilFiltre !== "TÜMÜ" ? "text-amber-300" : "text-slate-400"}`} />
               <select
                 value={yilFiltre}
                 onChange={(e) => setYilFiltre(e.target.value)}
@@ -3290,7 +3290,7 @@ export default function PortalApp() {
             <div
               className={`hidden sm:inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg border transition ${
                 ilceFiltre !== "TÜMÜ"
-                  ? "bg-amber-500/20 border-amber-400/60 text-amber-200"
+                  ? "bg-amber-500/20 border-amber-400/80 text-amber-200 ring-1 ring-amber-400/40"
                   : "bg-slate-800 border-slate-700 text-slate-300"
               }`}
               title="Tüm modüller için global ilçe odağı"
@@ -3561,7 +3561,8 @@ export default function PortalApp() {
           </div>
         </aside>
 
-        <main onClick={tabloHucreTikla} className="flex-1 p-3 sm:px-5 sm:py-5 w-full space-y-5 overflow-x-hidden">
+        <main onClick={tabloHucreTikla} className="flex-1 p-3 sm:px-5 sm:py-5 w-full overflow-x-hidden">
+          <div key={aktifGorunum} className="portal-fade-in space-y-5">
           {hata && <div className="bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-xl text-sm">{hata}</div>}
 
           {aktifGorunum === "genel" && (
@@ -3634,15 +3635,18 @@ export default function PortalApp() {
                         ikonBg: "bg-violet-50 text-violet-600",
                         ikon: <Video className="w-4 h-4" />,
                       },
-                      ...dinamikModuller.map((m) => ({
-                        id: m.modul_kodu,
-                        ad: m.ad.toLocaleUpperCase("tr-TR"),
-                        adet: dinamikKayitSayilari[m.modul_kodu] ?? 0,
-                        ozet: m.aciklama || `${modulAlanlari(m.modul_kodu).length} özel sütun`,
-                        renk: "border-t-emerald-500 hover:border-emerald-400",
-                        ikonBg: "bg-emerald-50 text-emerald-600",
-                        ikon: modulIkonGetir(m.modul_kodu, m.ad, "w-4 h-4"),
-                      })),
+                      ...dinamikModuller.map((m) => {
+                        const r = modulIkonRenk(m.modul_kodu, m.ad);
+                        return {
+                          id: m.modul_kodu,
+                          ad: m.ad.toLocaleUpperCase("tr-TR"),
+                          adet: dinamikKayitSayilari[m.modul_kodu] ?? 0,
+                          ozet: m.aciklama || `${modulAlanlari(m.modul_kodu).length} özel sütun`,
+                          renk: r.topBorder,
+                          ikonBg: `border ${r.box}`,
+                          ikon: modulIkonGetir(m.modul_kodu, m.ad, "w-4 h-4"),
+                        };
+                      }),
                     ] as Array<{
                       id: string;
                       ad: string;
@@ -3660,7 +3664,7 @@ export default function PortalApp() {
                       <button
                         key={m.id}
                         onClick={() => sekmeSec(m.id)}
-                        className={`group text-left bg-white border border-slate-200 border-t-[3px] ${m.renk} ${gizliKart ? "opacity-75" : ""} rounded-xl p-3 shadow-sm hover:shadow-md transition flex flex-col justify-between`}
+                        className={`group text-left bg-white border border-slate-200 border-t-[3px] ${m.renk} ${gizliKart ? "opacity-75" : ""} rounded-xl p-3 shadow-sm hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all duration-150 flex flex-col justify-between`}
                       >
                         <div>
                           <div className="flex items-start justify-between gap-2">
@@ -6000,6 +6004,7 @@ export default function PortalApp() {
               )}
             </div>
           )}
+          </div>
         </main>
       </div>
 

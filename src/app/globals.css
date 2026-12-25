@@ -136,6 +136,31 @@ html.dark-portal .bg-violet-50 {
   background-color: rgba(76, 29, 149, 0.28) !important;
 }
 
+html.dark-portal .bg-cyan-50 {
+  background-color: rgba(22, 78, 99, 0.28) !important;
+}
+
+html.dark-portal .bg-indigo-50 {
+  background-color: rgba(49, 46, 129, 0.28) !important;
+}
+
+html.dark-portal .bg-teal-50 {
+  background-color: rgba(19, 78, 74, 0.28) !important;
+}
+
+html.dark-portal .bg-orange-50 {
+  background-color: rgba(124, 45, 18, 0.28) !important;
+}
+
+html.dark-portal .bg-lime-50 {
+  background-color: rgba(54, 83, 20, 0.28) !important;
+}
+
+html.dark-portal header select {
+  background-color: transparent !important;
+  border-color: transparent !important;
+}
+
 /* İnce modern kaydırma çubukları */
 * {
   scrollbar-width: thin;
@@ -182,4 +207,20 @@ html.dark-portal *::-webkit-scrollbar-thumb:hover {
 
 .portal-loading-bar {
   animation: portalLoadSlide 1.1s ease-in-out infinite;
+}
+
+/* Modül / görünüm geçişlerinde yumuşak belirme */
+@keyframes portalFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.portal-fade-in {
+  animation: portalFadeIn 180ms ease-out both;
 }
