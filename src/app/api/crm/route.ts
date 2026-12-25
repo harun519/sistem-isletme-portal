@@ -130,7 +130,7 @@ export async function PATCH(req: NextRequest) {
     }
     await sql`
       INSERT INTO islem_loglari (modul_kodu, kayit_id, kullanici_id, islem_turu, yeni_deger)
-      VALUES ('crm_surecleri', ${targetIds[0]}, ${me.id}, ${targetIds.length > 1 ? "TOPLU_GÜNCELLEME" : "GÜNCELLEME"}, ${JSON.stringify(body)}::jsonb)
+      VALUES ('crm_surecleri', ${targetIds[0]}, ${me.id}, 'GÜNCELLEME', ${JSON.stringify(body)}::jsonb)
     `;
     const tRows = targetIds.length === 1
       ? await sql`SELECT guncelleme_tarihi FROM crm_surecleri WHERE id = ${targetIds[0]}`

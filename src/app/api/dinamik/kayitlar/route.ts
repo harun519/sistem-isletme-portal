@@ -164,7 +164,7 @@ export async function PATCH(req: NextRequest) {
     }
     await sql`
       INSERT INTO islem_loglari (modul_kodu, kayit_id, kullanici_id, islem_turu, yeni_deger)
-      VALUES (${String(mk)}, ${targetIds[0]}, ${me.id}, ${targetIds.length > 1 ? "TOPLU_GÜNCELLEME" : "GÜNCELLEME"}, ${JSON.stringify({ adet: targetIds.length, veriler })}::jsonb)
+      VALUES (${String(mk)}, ${targetIds[0]}, ${me.id}, 'GÜNCELLEME', ${JSON.stringify({ adet: targetIds.length, veriler })}::jsonb)
     `;
     const tRows = targetIds.length === 1
       ? await sql`SELECT guncelleme_tarihi FROM dinamik_kayitlar WHERE id = ${targetIds[0]}`
