@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Columns3, Download, FileSpreadsheet, FileText, Printer, SlidersHorizontal, X, Zap } from "lucide-react";
+import { ArrowUpDown, Columns3, Download, FileSpreadsheet, FileText, Printer, SlidersHorizontal, X, Zap } from "lucide-react";
 
 export type RaporPreviewData = {
   modul: string;
@@ -85,14 +85,68 @@ export default function RaporOnizlemeModal({
     data.headers.map((_, i) => i)
   );
 
+  const [siralaIdx, setSiralaIdx] = useState<number | null>(null);
+  const [siralaYon, setSiralaYon] = useState<"asc" | "desc">("asc");
+  const [toplamGoster, setToplamGoster] = useState(false);
+
+  const parseSayi = (raw: string): number | null => {
+    const t = String(raw ?? "").trim();
+    if (!t || t === "-") return null;
+    const cleaned = t.replace(/\s+/g, "").replace(/\./g, "").replace(",", ".");
+    if (!/^-?\d+(\.\d+)?$/.test(cleaned)) return null;
+    const n = Number(cleaned);
+    return Number.isFinite(n) ? n : null;
+  };
+
   const aktifHeaders = useMemo(
     () => seciliSutunIdx.map((i) => data.headers[i]).filter((h) => h !== undefined),
     [data.headers, seciliSutunIdx]
   );
-  const aktifRows = useMemo(
-    () => data.rows.map((r) => seciliSutunIdx.map((i) => r[i] ?? "")),
-    [data.rows, seciliSutunIdx]
-  );
+  const aktifRows = useMemo(() => {
+    const base = data.rows.map((r) => seciliSutunIdx.map((i) => r[i] ?? ""));
+    if (siralaIdx === null || siralaIdx >= aktifHeaders.length) return base;
+    const dir = siralaYon === "asc" ? 1 : -1;
+    return [...base].sort((a, b) => {
+      const av = String(a[siralaIdx] ?? "").trim();
+      const bv = String(b[siralaIdx] ?? "").trim();
+      const an = parseSayi(av);
+      const bn = parseSayi(bv);
+      if (an !== null && bn !== null) return (an - bn) * dir;
+      return av.localeCompare(bv, "tr", { numeric: true, sensitivity: "base" }) * dir;
+    });
+  }, [data.rows, seciliSutunIdx, siralaIdx, siralaYon, aktifHeaders.length]);
+
+  const ozetSatir = useMemo(() => {
+    if (!toplamGoster || aktifRows.length === 0) return null;
+    return aktifHeaders.map((_, ci) => {
+      let sayiAdet = 0;
+      let toplam = 0;
+      for (const r of aktifRows) {
+        const n = parseSayi(String(r[ci] ?? ""));
+        if (n !== null) {
+          sayiAdet += 1;
+          toplam += n;
+        }
+      }
+      if (ci === 0 && sayiAdet === 0) return `TOPLAM (${aktifRows.length})`;
+      const hUpper = aktifHeaders[ci].toLocaleUpperCase("tr-TR");
+      const idLike = /(\bNO\b|\bID\b|SIRA|KOD|TELEFON|YIL)/i.test(hUpper);
+      if (sayiAdet > 0 && !idLike) {
+        const ort = toplam / sayiAdet;
+        return `Σ ${toplam.toLocaleString("tr-TR", { maximumFractionDigits: 2 })} (Ort: ${ort.toLocaleString("tr-TR", { maximumFractionDigits: 1 })})`;
+      }
+      return ci === 0 ? `TOPLAM (${aktifRows.length})` : "";
+    });
+  }, [toplamGoster, aktifRows, aktifHeaders]);
+
+  function sutunSiralaTikla(ci: number) {
+    if (siralaIdx === ci) {
+      setSiralaYon((y) => (y === "asc" ? "desc" : "asc"));
+    } else {
+      setSiralaIdx(ci);
+      setSiralaYon("asc");
+    }
+  }
 
   function sutunToggle(idx: number) {
     setSeciliSutunIdx((prev) => {
@@ -298,6 +352,7 @@ export default function RaporOnizlemeModal({
   <table>
     <thead><tr>${thHtml}</tr></thead>
     <tbody>${bodyHtml}</tbody>
+    ${ozetSatir ? `<tfoot><tr>${ozetSatir.map((c) => `<td style="background:#f1f5f9;font-weight:800;border-top:2px solid #334155;">${escapeHtml(c)}</td>`).join("")}</tr></tfoot>` : ""}
   </table>
   <div class="footer">
     <div>Bu rapor <strong>Sistem İşletme Portalı</strong> üzerinden ${escapeHtml(tarihSaat)} tarihinde otomatik oluşturulmuştur.</div>
@@ -391,6 +446,21 @@ export default function RaporOnizlemeModal({
               </button>
             </div>
 
+            {/* Toplam / Ortalama Satırı */}
+            <button
+              type="button"
+              onClick={() => setToplamGoster((v) => !v)}
+              className={`inline-flex items-center gap-1.5 border text-xs font-semibold px-2.5 py-2 rounded-lg transition ${
+                toplamGoster
+                  ? "bg-emerald-600 text-white border-emerald-500"
+                  : "bg-slate-800 hover:bg-slate-700 text-slate-100 border-slate-700"
+              }`}
+              title="Sayısal sütunlar için Toplam / Ortalama alt satırını aç/kapat"
+            >
+              <ArrowUpDown className="w-3.5 h-3.5" />
+              Toplam Satırı
+            </button>
+
             {/* Başlık / Not / Onaylayan */}
             <button
               type="button"
@@ -462,7 +532,7 @@ export default function RaporOnizlemeModal({
 
             <button
               type="button"
-              onClick={() => onExcelIndir(aktifHeaders, aktifRows)}
+              onClick={() => onExcelIndir(aktifHeaders, ozetSatir ? [...aktifRows, ozetSatir] : aktifRows)}
               className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-2 rounded-lg transition"
             >
               <Download className="w-3.5 h-3.5" /> Excel İndir
@@ -594,9 +664,16 @@ export default function RaporOnizlemeModal({
                         {aktifHeaders.map((h, i) => (
                           <th
                             key={i}
-                            className="px-2.5 py-2 text-left font-bold uppercase tracking-wide whitespace-nowrap border-r border-slate-700 last:border-r-0"
+                            onClick={() => sutunSiralaTikla(i)}
+                            title="Sıralamak için tıklayın"
+                            className="px-2.5 py-2 text-left font-bold uppercase tracking-wide whitespace-nowrap border-r border-slate-700 last:border-r-0 cursor-pointer hover:bg-slate-700 select-none transition"
                           >
-                            {h}
+                            <span className="inline-flex items-center gap-1">
+                              {h}
+                              {siralaIdx === i && (
+                                <span className="text-amber-400">{siralaYon === "asc" ? "↑" : "↓"}</span>
+                              )}
+                            </span>
                           </th>
                         ))}
                       </tr>
@@ -635,6 +712,17 @@ export default function RaporOnizlemeModal({
                         ))
                       )}
                     </tbody>
+                    {ozetSatir && (
+                      <tfoot>
+                        <tr className="bg-slate-100 border-t-2 border-slate-400 font-bold text-slate-900">
+                          {ozetSatir.map((c, ci) => (
+                            <td key={ci} className="px-2.5 py-2 border-r border-slate-200 last:border-r-0 whitespace-nowrap">
+                              {c}
+                            </td>
+                          ))}
+                        </tr>
+                      </tfoot>
+                    )}
                   </table>
                 </div>
 
@@ -673,9 +761,16 @@ export default function RaporOnizlemeModal({
                       {aktifHeaders.map((h, i) => (
                         <th
                           key={i}
-                          className="px-2.5 py-1.5 text-left font-bold whitespace-nowrap border-r border-slate-200 last:border-r-0"
+                          onClick={() => sutunSiralaTikla(i)}
+                          title="Sıralamak için tıklayın"
+                          className="px-2.5 py-1.5 text-left font-bold whitespace-nowrap border-r border-slate-200 last:border-r-0 cursor-pointer hover:bg-slate-200 select-none transition"
                         >
-                          {h}
+                          <span className="inline-flex items-center gap-1">
+                            {h}
+                            {siralaIdx === i && (
+                              <span className="text-emerald-700">{siralaYon === "asc" ? "↑" : "↓"}</span>
+                            )}
+                          </span>
                         </th>
                       ))}
                     </tr>

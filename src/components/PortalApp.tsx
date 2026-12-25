@@ -361,6 +361,7 @@ export default function PortalApp() {
   const [adminAktiviteLoglar, setAdminAktiviteLoglar] = useState<Array<{ kullanici_id?: number | string | null; kullanici_ad?: string | null; kullanici_eposta?: string | null; islem_turu?: string | null; created_at?: string | null; tarih?: string | null }>>([]);
   const [adminAktiviteYukleniyor, setAdminAktiviteYukleniyor] = useState(false);
   const [kopyaBildirim, setKopyaBildirim] = useState<string | null>(null);
+  const [sadeceCiftKayit, setSadeceCiftKayit] = useState(false);
   const [seciliIds, setSeciliIds] = useState<number[]>([]);
   const [topluDurum, setTopluDurum] = useState("");
   const [topluAlanKod, setTopluAlanKod] = useState("");
@@ -1504,11 +1505,65 @@ export default function PortalApp() {
     return n.toLocaleString("tr-TR", { minimumFractionDigits: 0, maximumFractionDigits: digits });
   };
 
+  const ciftKayitIds = useMemo(() => {
+    const norm = (v: unknown) => String(v ?? "").trim().toLocaleUpperCase("tr-TR");
+    const bul = <T extends { id: number }>(rows: T[], keyFn: (r: T) => string[]) => {
+      const freq = new Map<string, number>();
+      rows.forEach((r) => {
+        keyFn(r).forEach((k) => {
+          if (k) freq.set(k, (freq.get(k) || 0) + 1);
+        });
+      });
+      const dup = new Set<number>();
+      rows.forEach((r) => {
+        if (keyFn(r).some((k) => k && (freq.get(k) || 0) > 1)) dup.add(Number(r.id));
+      });
+      return dup;
+    };
+
+    const crmSet = bul(yilCrmler, (r) => {
+      const v = norm(r.talep_no);
+      return v ? [`t:${v}`] : [];
+    });
+    const aydSet = bul(yilAydinlatmalar, (r) => {
+      const v = norm(r.is_emri_no);
+      return v ? [`i:${v}`] : [];
+    });
+    const hucSet = bul(yilHucreler, (r) => {
+      const v = norm(r.trafo_id);
+      return v ? [`h:${v}`] : [];
+    });
+
+    const idRegex = /(\bno\b|_no\b|numara|numarası|numarasi|\bid\b|_id\b|\bkod\b|kodu|kofra|direk|abone|talep|iş[\s_]*emri|is[\s_]*emri|tesisat|saya[cç]|sayac|seri|barkod|ihbar|cbs|fider|hat[\s_]*id)/i;
+    const dislaRegex = /(ilce|ilçe|tarih|durum|mahalle|sokak|cadde|aciklama|açıklama|\bnot\b|sira|sıra|telefon|tel\b|iletisim|iletişim|ad[\s_]*soyad|isim|bölge|bolge|isletme|işletme|tipi|cinsi|sonuc|sonuç|nedeni|sebep)/i;
+    const dynFields = !["genel", "ilce_karnesi", "goruntulu_teyit", "crm", "aydinlatma", "hucreler", "admin"].includes(aktifGorunum)
+      ? modulAlanlari(aktifGorunum).filter((a) => {
+          const b = `${a.alan_adi} ${a.alan_kodu}`;
+          return idRegex.test(b) && !dislaRegex.test(b);
+        })
+      : [];
+    const dynSet = dynFields.length > 0
+      ? bul(
+          dinamikKayitlar.filter((r) => r.modul_kodu === aktifGorunum),
+          (r) =>
+            dynFields
+              .map((a) => {
+                const v = norm((r.veriler || {})[a.alan_kodu]);
+                return v ? `${a.alan_kodu}:${v}` : "";
+              })
+              .filter(Boolean)
+        )
+      : new Set<number>();
+
+    return { crm: crmSet, aydinlatma: aydSet, hucreler: hucSet, dinamik: dynSet };
+  }, [yilCrmler, yilAydinlatmalar, yilHucreler, dinamikKayitlar, aktifGorunum, dinamikAlanlar]);
+
   const filtreliCrm = useMemo(() => {
     const q = arama.trim().toLowerCase();
     const aktifEkFiltreler = Object.entries(ekAlanFiltre).filter(([, v]) => v && v !== "TÜMÜ");
     const aktifSutunlar = Object.entries(sutunFiltreler).filter(([, arr]) => arr.length > 0);
     const list = yilCrmler.filter((r) => {
+      if (sadeceCiftKayit && !ciftKayitIds.crm.has(Number(r.id))) return false;
       if (ilceFiltre !== "TÜMÜ" && r.ilce !== ilceFiltre) return false;
       if (surecFiltre !== "TÜMÜ" && r.surec !== surecFiltre) return false;
       for (const [k, v] of aktifEkFiltreler) {
@@ -1545,13 +1600,14 @@ export default function PortalApp() {
       if (crmSirala === "talep_desc") return b.talep_no.localeCompare(a.talep_no, "tr-TR", { numeric: true });
       return 0;
     });
-  }, [yilCrmler, arama, ilceFiltre, surecFiltre, crmSirala, ekAlanFiltre, sutunFiltreler, sutunAralikFiltreler]);
+  }, [yilCrmler, arama, ilceFiltre, surecFiltre, crmSirala, ekAlanFiltre, sutunFiltreler, sutunAralikFiltreler, sadeceCiftKayit, ciftKayitIds.crm]);
 
   const filtreliAydinlatma = useMemo(() => {
     const q = arama.trim().toLowerCase();
     const aktifEkFiltreler = Object.entries(ekAlanFiltre).filter(([, v]) => v && v !== "TÜMÜ");
     const aktifSutunlar = Object.entries(sutunFiltreler).filter(([, arr]) => arr.length > 0);
     const list = yilAydinlatmalar.filter((r) => {
+      if (sadeceCiftKayit && !ciftKayitIds.aydinlatma.has(Number(r.id))) return false;
       if (ilceFiltre !== "TÜMÜ" && r.ilce !== ilceFiltre) return false;
       if (aydDurumFiltre !== "TÜMÜ" && r.durum !== aydDurumFiltre) return false;
       for (const [k, v] of aktifEkFiltreler) {
@@ -1586,13 +1642,14 @@ export default function PortalApp() {
       if (aydSirala === "durum_asc") return a.durum.localeCompare(b.durum, "tr-TR");
       return 0;
     });
-  }, [yilAydinlatmalar, arama, ilceFiltre, aydDurumFiltre, aydSirala, ekAlanFiltre, sutunFiltreler, sutunAralikFiltreler]);
+  }, [yilAydinlatmalar, arama, ilceFiltre, aydDurumFiltre, aydSirala, ekAlanFiltre, sutunFiltreler, sutunAralikFiltreler, sadeceCiftKayit, ciftKayitIds.aydinlatma]);
 
   const filtreliHucreler = useMemo(() => {
     const q = arama.trim().toLowerCase();
     const aktifEkFiltreler = Object.entries(ekAlanFiltre).filter(([, v]) => v && v !== "TÜMÜ");
     const aktifSutunlar = Object.entries(sutunFiltreler).filter(([, arr]) => arr.length > 0);
     const list = yilHucreler.filter((r) => {
+      if (sadeceCiftKayit && !ciftKayitIds.hucreler.has(Number(r.id))) return false;
       if (ilceFiltre !== "TÜMÜ" && r.ilce !== ilceFiltre) return false;
       if (hucreDurumFiltre !== "TÜMÜ" && r.durum !== hucreDurumFiltre) return false;
       for (const [k, v] of aktifEkFiltreler) {
@@ -1628,7 +1685,7 @@ export default function PortalApp() {
       if (hucreSirala === "durum_asc") return a.durum.localeCompare(b.durum, "tr-TR");
       return 0;
     });
-  }, [yilHucreler, arama, ilceFiltre, hucreDurumFiltre, hucreSirala, ekAlanFiltre, sutunFiltreler, sutunAralikFiltreler]);
+  }, [yilHucreler, arama, ilceFiltre, hucreDurumFiltre, hucreSirala, ekAlanFiltre, sutunFiltreler, sutunAralikFiltreler, sadeceCiftKayit, ciftKayitIds.hucreler]);
 
   const filtreliDinamik = useMemo(() => {
     const q = arama.trim().toLowerCase();
@@ -1641,6 +1698,7 @@ export default function PortalApp() {
         const val = tarihAlanKodlari.map((k) => r.veriler?.[k]).find((v) => v && String(v).trim() !== "");
         const y = extractYear(val) || extractYear(r.olusturma_tarihi) || extractYear(r.guncelleme_tarihi);
         if (y !== yilFiltre) return false;
+        if (sadeceCiftKayit && !ciftKayitIds.dinamik.has(Number(r.id))) return false;
       }
       if (ilceFiltre !== "TÜMÜ") {
         const satirIlce =
@@ -1698,7 +1756,7 @@ export default function PortalApp() {
       }
       return dir * valA.localeCompare(valB, "tr-TR", { numeric: true });
     });
-  }, [dinamikKayitlar, dinamikAlanlar, aktifGorunum, arama, ilceFiltre, yilFiltre, dinamikAlanFiltre, dinamikSirala, sutunFiltreler, sutunAralikFiltreler]);
+  }, [dinamikKayitlar, dinamikAlanlar, aktifGorunum, arama, ilceFiltre, yilFiltre, dinamikAlanFiltre, dinamikSirala, sutunFiltreler, sutunAralikFiltreler, sadeceCiftKayit, ciftKayitIds.dinamik]);
 
   async function guncelle(endpoint: string, payload: Record<string, unknown>) {
     const id = payload.id !== undefined && payload.id !== null ? Number(payload.id) : null;
@@ -1850,6 +1908,7 @@ export default function PortalApp() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Toplu silme başarısız.");
       setSeciliIds([]);
+    setSadeceCiftKayit(false);
       if (kullanici) await verileriYukle(kullanici);
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : "Toplu silme sırasında hata oluştu.");
@@ -3471,6 +3530,17 @@ export default function PortalApp() {
                     return siraliSabitSutunlar("crm").find((s) => s.kod === k)?.ad || k;
                   })}
                   <div className="ml-auto flex items-center gap-2 whitespace-nowrap">
+                    {(ciftKayitIds.crm.size > 0 || sadeceCiftKayit) && (
+                      <button
+                        type="button"
+                        onClick={() => setSadeceCiftKayit((v) => !v)}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition ${sadeceCiftKayit ? "bg-amber-500 text-slate-950 border-amber-500" : "bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100"}`}
+                        title="Mükerrer (çift) kayıtları filtrele"
+                      >
+                        <AlertTriangle className="w-3 h-3" />
+                        Çift Kayıt ({ciftKayitIds.crm.size})
+                      </button>
+                    )}
                     <span className="text-xs font-medium text-slate-500">
                       {filtreliCrm.length} kayıt
                     </span>
@@ -3731,6 +3801,17 @@ export default function PortalApp() {
                     return siraliSabitSutunlar("aydinlatma").find((s) => s.kod === k)?.ad || k;
                   })}
                   <div className="ml-auto flex items-center gap-2 whitespace-nowrap">
+                    {(ciftKayitIds.aydinlatma.size > 0 || sadeceCiftKayit) && (
+                      <button
+                        type="button"
+                        onClick={() => setSadeceCiftKayit((v) => !v)}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition ${sadeceCiftKayit ? "bg-amber-500 text-slate-950 border-amber-500" : "bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100"}`}
+                        title="Mükerrer (çift) kayıtları filtrele"
+                      >
+                        <AlertTriangle className="w-3 h-3" />
+                        Çift Kayıt ({ciftKayitIds.aydinlatma.size})
+                      </button>
+                    )}
                     <span className="text-xs font-medium text-slate-500">
                       {filtreliAydinlatma.length} kayıt
                     </span>
@@ -3956,6 +4037,17 @@ export default function PortalApp() {
                     return siraliSabitSutunlar("hucreler").find((s) => s.kod === k)?.ad || k;
                   })}
                   <div className="ml-auto flex items-center gap-2 whitespace-nowrap">
+                    {(ciftKayitIds.hucreler.size > 0 || sadeceCiftKayit) && (
+                      <button
+                        type="button"
+                        onClick={() => setSadeceCiftKayit((v) => !v)}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition ${sadeceCiftKayit ? "bg-amber-500 text-slate-950 border-amber-500" : "bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100"}`}
+                        title="Mükerrer (çift) kayıtları filtrele"
+                      >
+                        <AlertTriangle className="w-3 h-3" />
+                        Çift Kayıt ({ciftKayitIds.hucreler.size})
+                      </button>
+                    )}
                     <span className="text-xs font-medium text-slate-500">
                       {filtreliHucreler.length} kayıt
                     </span>
@@ -4709,6 +4801,17 @@ export default function PortalApp() {
                       return k;
                     })}
                     <div className="ml-auto flex items-center gap-2 whitespace-nowrap self-center">
+                      {(ciftKayitIds.dinamik.size > 0 || sadeceCiftKayit) && (
+                        <button
+                          type="button"
+                          onClick={() => setSadeceCiftKayit((v) => !v)}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition ${sadeceCiftKayit ? "bg-amber-500 text-slate-950 border-amber-500" : "bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100"}`}
+                          title="Mükerrer (çift) kayıtları filtrele"
+                        >
+                          <AlertTriangle className="w-3 h-3" />
+                          Çift Kayıt ({ciftKayitIds.dinamik.size})
+                        </button>
+                      )}
                       <span className="text-xs font-medium text-slate-500">
                         {filtreliDinamik.length} kayıt
                       </span>
@@ -6683,13 +6786,58 @@ export default function PortalApp() {
                   </div>
                   <h3 className="text-lg font-extrabold tracking-tight truncate mt-2 text-white">{kayitBaslik}</h3>
                 </div>
-                <button
-                  onClick={() => setDetayHedef(null)}
-                  className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 hover:text-white transition shrink-0"
-                  title="Kapat (ESC)"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {(() => {
+                    const listeIds =
+                      mod === "crm"
+                        ? filtreliCrm.map((x) => x.id)
+                        : mod === "aydinlatma"
+                        ? filtreliAydinlatma.map((x) => x.id)
+                        : mod === "hucreler"
+                        ? filtreliHucreler.map((x) => x.id)
+                        : filtreliDinamik.map((x) => x.id);
+                    const curIdx = listeIds.indexOf(detayHedef.id);
+                    if (listeIds.length < 2 || curIdx < 0) return null;
+                    return (
+                      <div className="inline-flex items-center gap-1 bg-white/10 rounded-lg px-1.5 py-0.5 mr-1">
+                        <button
+                          type="button"
+                          disabled={curIdx === 0}
+                          onClick={() => {
+                            setDetayGecmisAcik(false);
+                            setDetayHedef({ modul: mod, id: listeIds[curIdx - 1] });
+                          }}
+                          className="p-1 rounded hover:bg-white/15 disabled:opacity-30 text-white transition"
+                          title="Önceki kayıt"
+                        >
+                          ←
+                        </button>
+                        <span className="text-[10px] font-semibold text-slate-200 px-0.5 tabular-nums">
+                          {curIdx + 1}/{listeIds.length}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={curIdx >= listeIds.length - 1}
+                          onClick={() => {
+                            setDetayGecmisAcik(false);
+                            setDetayHedef({ modul: mod, id: listeIds[curIdx + 1] });
+                          }}
+                          className="p-1 rounded hover:bg-white/15 disabled:opacity-30 text-white transition"
+                          title="Sonraki kayıt"
+                        >
+                          →
+                        </button>
+                      </div>
+                    );
+                  })()}
+                  <button
+                    onClick={() => setDetayHedef(null)}
+                    className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 hover:text-white transition shrink-0"
+                    title="Kapat (ESC)"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
 
               <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
