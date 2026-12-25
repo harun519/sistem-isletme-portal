@@ -8,7 +8,15 @@ import {
   ArrowUpDown,
   Calendar,
   Check,
+  BarChart3,
+  Boxes,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Moon,
+  Sun,
+  Trees,
+  Wrench,
   Copy,
   Database,
   Download,
@@ -362,6 +370,8 @@ export default function PortalApp() {
   const [adminAktiviteYukleniyor, setAdminAktiviteYukleniyor] = useState(false);
   const [kopyaBildirim, setKopyaBildirim] = useState<string | null>(null);
   const [sadeceCiftKayit, setSadeceCiftKayit] = useState(false);
+  const [menuDar, setMenuDar] = useState(false);
+  const [koyuMod, setKoyuMod] = useState(false);
   const [seciliIds, setSeciliIds] = useState<number[]>([]);
   const [topluDurum, setTopluDurum] = useState("");
   const [topluAlanKod, setTopluAlanKod] = useState("");
@@ -1534,8 +1544,8 @@ export default function PortalApp() {
       return v ? [`h:${v}`] : [];
     });
 
-    const idRegex = /(\bno\b|_no\b|numara|numarası|numarasi|\bid\b|_id\b|\bkod\b|kodu|kofra|direk|abone|talep|iş[\s_]*emri|is[\s_]*emri|tesisat|saya[cç]|sayac|seri|barkod|ihbar|cbs|fider|hat[\s_]*id)/i;
-    const dislaRegex = /(ilce|ilçe|tarih|durum|mahalle|sokak|cadde|aciklama|açıklama|\bnot\b|sira|sıra|telefon|tel\b|iletisim|iletişim|ad[\s_]*soyad|isim|bölge|bolge|isletme|işletme|tipi|cinsi|sonuc|sonuç|nedeni|sebep)/i;
+    const idRegex = /(\bno\b|_no\b|numara|numarası|numarasi|\bid\b|_id\b|\bkod\b|kodu|kofra|direk[\s_]*id|abone|talep|iş[\s_]*emri|is[\s_]*emri|tesisat|saya[cç]|sayac|seri|barkod|ihbar|cbs)/i;
+    const dislaRegex = /(ilce|ilçe|tarih|durum|mahalle|sokak|cadde|aciklama|açıklama|\bnot\b|sira|sıra|telefon|tel\b|iletisim|iletişim|ad[\s_]*soyad|isim|bölge|bolge|isletme|işletme|tipi|cinsi|cesidi|çeşidi|sonuc|sonuç|nedeni|sebep|kaynak[\s_]*id|hat[\s_]*id|fider|adi$|adı$)/i;
     const dynFields = !["genel", "ilce_karnesi", "goruntulu_teyit", "crm", "aydinlatma", "hucreler", "admin"].includes(aktifGorunum)
       ? modulAlanlari(aktifGorunum).filter((a) => {
           const b = `${a.alan_adi} ${a.alan_kodu}`;
@@ -1549,7 +1559,8 @@ export default function PortalApp() {
             dynFields
               .map((a) => {
                 const v = norm((r.veriler || {})[a.alan_kodu]);
-                return v ? `${a.alan_kodu}:${v}` : "";
+                if (!v || v === "-" || v === "0" || v === "VAR" || v === "YOK" || v === "EVET" || v === "HAYIR") return "";
+                return `${a.alan_kodu}:${v}`;
               })
               .filter(Boolean)
         )
@@ -1698,8 +1709,8 @@ export default function PortalApp() {
         const val = tarihAlanKodlari.map((k) => r.veriler?.[k]).find((v) => v && String(v).trim() !== "");
         const y = extractYear(val) || extractYear(r.olusturma_tarihi) || extractYear(r.guncelleme_tarihi);
         if (y !== yilFiltre) return false;
-        if (sadeceCiftKayit && !ciftKayitIds.dinamik.has(Number(r.id))) return false;
       }
+      if (sadeceCiftKayit && !ciftKayitIds.dinamik.has(Number(r.id))) return false;
       if (ilceFiltre !== "TÜMÜ") {
         const satirIlce =
           r.ilce ||
@@ -2687,6 +2698,54 @@ export default function PortalApp() {
   }, []);
 
   useEffect(() => {
+    try {
+      const savedDark = localStorage.getItem("portal_koyu_mod") === "1";
+      const savedDar = localStorage.getItem("portal_menu_dar") === "1";
+      if (savedDark) {
+        setKoyuMod(true);
+        document.documentElement.classList.add("dark-portal");
+      }
+      if (savedDar) setMenuDar(true);
+    } catch {}
+  }, []);
+
+  function koyuModDegistir() {
+    setKoyuMod((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("portal_koyu_mod", next ? "1" : "0");
+      } catch {}
+      document.documentElement.classList.toggle("dark-portal", next);
+      return next;
+    });
+  }
+
+  function menuDarDegistir() {
+    setMenuDar((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("portal_menu_dar", next ? "1" : "0");
+      } catch {}
+      return next;
+    });
+  }
+
+  function modulIkonGetir(kod: string, ad: string, cls = "w-4 h-4 shrink-0"): React.ReactNode {
+    const t = `${kod} ${ad}`.toLocaleUpperCase("tr-TR");
+    if (kod === "crm") return <Activity className={cls} />;
+    if (kod === "aydinlatma") return <Lightbulb className={cls} />;
+    if (kod === "hucreler") return <AlertTriangle className={cls} />;
+    if (kod === "goruntulu_teyit") return <Video className={cls} />;
+    if (t.includes("VOLTAJ") || t.includes("GERİLİM") || t.includes("ENERJİ")) return <Zap className={cls} />;
+    if (t.includes("SAİDİ") || t.includes("SAİFİ") || t.includes("SAIDI") || t.includes("ODE") || t.includes("KESİNTİ")) return <BarChart3 className={cls} />;
+    if (t.includes("TRAFO") || t.includes("PANO") || t.includes("DEĞİŞİM")) return <RefreshCw className={cls} />;
+    if (t.includes("DİREK") || t.includes("ÇÜRÜK") || t.includes("ONARIM") || t.includes("ARIZA")) return <Wrench className={cls} />;
+    if (t.includes("ORMAN") || t.includes("KORİDOR") || t.includes("AĞAÇ") || t.includes("BUDAMA")) return <Trees className={cls} />;
+    if (t.includes("KUM") || t.includes("HAVUZ") || t.includes("MALZEME") || t.includes("STOK")) return <Boxes className={cls} />;
+    return <Layers className={cls} />;
+  }
+
+  useEffect(() => {
     if (!kullanici || kullanici.rol !== "admin" || aktifGorunum !== "admin" || adminAltSekme !== "kullanicilar") return;
     let aktif = true;
     setAdminAktiviteYukleniyor(true);
@@ -3128,6 +3187,16 @@ export default function PortalApp() {
               </kbd>
             </button>
 
+            <button
+              type="button"
+              onClick={koyuModDegistir}
+              className="inline-flex items-center justify-center p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 transition"
+              title={koyuMod ? "Açık Moda Geç" : "Koyu Moda Geç"}
+              aria-label={koyuMod ? "Açık Moda Geç" : "Koyu Moda Geç"}
+            >
+              {koyuMod ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+            </button>
+
             <span className="hidden md:inline-flex items-center gap-1.5 text-xs bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 px-2.5 py-1.5 rounded-full">
               <Database className="w-3.5 h-3.5" /> Neon Canlı
             </span>
@@ -3184,14 +3253,26 @@ export default function PortalApp() {
         <aside
           className={`${
             mobilMenuAcik ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
-          } fixed lg:static inset-y-0 left-0 z-20 w-72 shrink-0 bg-white border-r border-slate-200 flex flex-col justify-between transition-transform duration-200 pt-16 lg:pt-4`}
+          } fixed lg:static inset-y-0 left-0 z-20 ${menuDar ? "lg:w-[74px]" : "w-72"} shrink-0 bg-white border-r border-slate-200 flex flex-col justify-between transition-all duration-200 pt-16 lg:pt-3`}
         >
-          <div className="p-3 space-y-4 overflow-y-auto">
+          <div className="p-2.5 space-y-3 overflow-y-auto">
+            <div className={`hidden lg:flex items-center ${menuDar ? "justify-center" : "justify-end"}`}>
+              <button
+                type="button"
+                onClick={menuDarDegistir}
+                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 transition"
+                title={menuDar ? "Menüyü Genişlet" : "Menüyü Daralt (Geniş Tablo)"}
+              >
+                {menuDar ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+              </button>
+            </div>
             {/* ÖZET & ANALİZ (ÜST GRUP) */}
-            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-2 space-y-1">
-              <p className="px-2.5 pt-1 pb-1 text-[10px] font-bold uppercase tracking-wider text-amber-700">
-                Özet &amp; Analiz
-              </p>
+            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-1.5 space-y-1">
+              {!menuDar && (
+                <p className="px-2.5 pt-1 pb-1 text-[10px] font-bold uppercase tracking-wider text-amber-700">
+                  Özet &amp; Analiz
+                </p>
+              )}
               {[
                 { id: "genel", label: "GENEL BAKIŞ", icon: <LayoutDashboard className="w-4 h-4 shrink-0" /> },
                 { id: "ilce_karnesi", label: "İLÇE KARNESİ", icon: <MapPin className="w-4 h-4 shrink-0" /> },
@@ -3201,14 +3282,15 @@ export default function PortalApp() {
                   <button
                     key={item.id}
                     onClick={() => sekmeSec(item.id)}
-                    className={`w-full text-left flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[13px] font-bold transition ${
+                    title={item.label}
+                    className={`w-full text-left flex items-center ${menuDar ? "justify-center px-2" : "gap-2.5 px-3"} py-2.5 rounded-xl text-[13px] font-bold transition ${
                       aktif
                         ? "bg-amber-500 text-slate-950 shadow-sm"
                         : "text-slate-700 hover:bg-white hover:text-slate-950 hover:shadow-sm"
                     }`}
                   >
                     {item.icon}
-                    <span className="truncate">{item.label}</span>
+                    {!menuDar && <span className="truncate">{item.label}</span>}
                   </button>
                 );
               })}
@@ -3218,9 +3300,11 @@ export default function PortalApp() {
 
             {/* MODÜLLER (ALT GRUP) */}
             <div className="space-y-1">
-              <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Modüller
-              </p>
+              {!menuDar && (
+                <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Modüller
+                </p>
+              )}
               {(() => {
                 const sirali = siralaModuller([
                   {
@@ -3258,7 +3342,7 @@ export default function PortalApp() {
                   ...dinamikModuller.map((m) => ({
                     id: m.modul_kodu,
                     label: m.ad.toLocaleUpperCase("tr-TR"),
-                    icon: <Layers className="w-4 h-4 shrink-0" />,
+                    icon: modulIkonGetir(m.modul_kodu, m.ad, "w-4 h-4 shrink-0"),
                     badge: dinamikKayitSayilari[m.modul_kodu] ?? 0,
                     toplam: dinamikKayitSayilari[m.modul_kodu] ?? 0,
                     renk: "bg-emerald-100 text-emerald-800",
@@ -3272,21 +3356,22 @@ export default function PortalApp() {
                   return (
                     <button
                       key={item.id}
+                      title={item.label}
                       onClick={() => sekmeSec(item.id)}
-                      className={`w-full text-left flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-[13px] font-medium transition ${
+                      className={`w-full text-left flex items-center ${menuDar ? "justify-center px-2" : "justify-between gap-2 px-3"} py-2.5 rounded-xl text-[13px] font-medium transition ${
                         aktif ? "bg-slate-900 text-white shadow-sm" : gizli ? "text-slate-400 hover:bg-slate-100 hover:text-slate-700" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                       }`}
                     >
-                      <span className="flex items-center gap-2.5 min-w-0">
+                      <span className={`flex items-center ${menuDar ? "justify-center" : "gap-2.5 min-w-0"}`}>
                         {item.icon}
-                        <span className="truncate">{item.label}</span>
-                        {gizli && kullanici.rol === "admin" && (
+                        {!menuDar && <span className="truncate">{item.label}</span>}
+                        {!menuDar && gizli && kullanici.rol === "admin" && (
                           <span title="Standart kullanıcılara gizli" className="shrink-0">
                             <EyeOff className={`w-3.5 h-3.5 ${aktif ? "text-amber-300" : "text-amber-500"}`} />
                           </span>
                         )}
                       </span>
-                    {item.badge !== undefined && (
+                    {!menuDar && item.badge !== undefined && (
                       <span
                         title={
                           item.toplam !== undefined && item.toplam !== item.badge
@@ -3402,7 +3487,7 @@ export default function PortalApp() {
                         ozet: m.aciklama || `${modulAlanlari(m.modul_kodu).length} özel sütun`,
                         renk: "border-t-emerald-500 hover:border-emerald-400",
                         ikonBg: "bg-emerald-50 text-emerald-600",
-                        ikon: <Layers className="w-4 h-4" />,
+                        ikon: modulIkonGetir(m.modul_kodu, m.ad, "w-4 h-4"),
                       })),
                     ] as Array<{
                       id: string;
@@ -3435,7 +3520,36 @@ export default function PortalApp() {
                             </div>
                             <div className={`p-2 rounded-xl shrink-0 ${m.ikonBg}`}>{m.ikon}</div>
                           </div>
-                          <p className="text-3xl font-extrabold text-slate-900 mt-3">{m.adet}</p>
+                          <p className="text-3xl font-extrabold text-slate-900 mt-3 tabular-nums">{m.adet}</p>
+                          {(() => {
+                            let pct: number | null = null;
+                            let barCls = "bg-emerald-500";
+                            if (m.id === "crm" && yilCrmler.length > 0) {
+                              const done = yilCrmler.filter((r) => ["TAMAMLANDI", "ONAYLANDI"].includes(r.durum)).length;
+                              pct = Math.round((done / yilCrmler.length) * 100);
+                              barCls = "bg-sky-500";
+                            } else if (m.id === "aydinlatma" && yilAydinlatmalar.length > 0) {
+                              const done = yilAydinlatmalar.filter((r) => r.durum === "TAMAMLANDI").length;
+                              pct = Math.round((done / yilAydinlatmalar.length) * 100);
+                              barCls = "bg-amber-500";
+                            } else if (m.id === "hucreler" && yilHucreler.length > 0) {
+                              const done = yilHucreler.filter((r) => r.durum === "GİDERİLDİ").length;
+                              pct = Math.round((done / yilHucreler.length) * 100);
+                              barCls = "bg-rose-500";
+                            }
+                            if (pct === null) return null;
+                            return (
+                              <div className="mt-2.5">
+                                <div className="flex items-center justify-between text-[10px] font-semibold text-slate-500 mb-1">
+                                  <span>Tamamlanma</span>
+                                  <span className="tabular-nums">%{pct}</span>
+                                </div>
+                                <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                                  <div className={`h-full rounded-full ${barCls} transition-all`} style={{ width: `${pct}%` }} />
+                                </div>
+                              </div>
+                            );
+                          })()}
                         </div>
                         <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
                           <span className="text-[11px] text-slate-500 truncate">{m.ozet}</span>

@@ -6,3 +6,115 @@ body {
   background-color: #f8fafc;
   color: #0f172a;
 }
+
+/* Seçili tablo satırı vurgusu ve hizalı rakamlar */
+tbody tr {
+  transition: background-color 140ms ease;
+}
+
+tbody tr:has(input[type="checkbox"]:checked) {
+  background-color: rgba(254, 243, 199, 0.58) !important;
+  box-shadow: inset 3px 0 0 #f59e0b;
+}
+
+td, th {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Koyu Mod (Gece Görünümü) */
+html.dark-portal body {
+  background-color: #0b1120;
+  color: #e2e8f0;
+}
+
+html.dark-portal aside {
+  background-color: #0f172a !important;
+  border-color: #1e293b !important;
+}
+
+html.dark-portal main {
+  background-color: #0b1120 !important;
+}
+
+html.dark-portal .bg-white {
+  background-color: #111a2e !important;
+}
+
+html.dark-portal .bg-slate-50 {
+  background-color: #0f172a !important;
+}
+
+html.dark-portal .bg-slate-100 {
+  background-color: #17223a !important;
+}
+
+html.dark-portal .border-slate-200,
+html.dark-portal .border-slate-300 {
+  border-color: #24324d !important;
+}
+
+html.dark-portal .border-slate-100 {
+  border-color: #1b2842 !important;
+}
+
+html.dark-portal .divide-slate-200 > :not([hidden]) ~ :not([hidden]),
+html.dark-portal .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #1e2b45 !important;
+}
+
+html.dark-portal .text-slate-900,
+html.dark-portal .text-slate-950,
+html.dark-portal .text-slate-800 {
+  color: #f1f5f9 !important;
+}
+
+html.dark-portal .text-slate-700,
+html.dark-portal .text-slate-600 {
+  color: #cbd5e1 !important;
+}
+
+html.dark-portal .text-slate-500,
+html.dark-portal .text-slate-400 {
+  color: #94a3b8 !important;
+}
+
+html.dark-portal input,
+html.dark-portal select,
+html.dark-portal textarea {
+  background-color: #0f172a !important;
+  color: #f1f5f9 !important;
+  border-color: #2b3b5c !important;
+}
+
+html.dark-portal tbody tr:hover {
+  background-color: rgba(30, 41, 59, 0.72) !important;
+}
+
+html.dark-portal tbody tr:has(input[type="checkbox"]:checked) {
+  background-color: rgba(180, 83, 9, 0.24) !important;
+  box-shadow: inset 3px 0 0 #f59e0b;
+}
+
+html.dark-portal .bg-amber-50 {
+  background-color: rgba(120, 53, 15, 0.28) !important;
+}
+
+html.dark-portal .text-amber-900 {
+  color: #fde68a !important;
+}
+
+html.dark-portal .bg-emerald-50 {
+  background-color: rgba(6, 78, 59, 0.28) !important;
+}
+
+html.dark-portal .bg-sky-50 {
+  background-color: rgba(12, 74, 110, 0.28) !important;
+}
+
+html.dark-portal .bg-rose-50 {
+  background-color: rgba(136, 19, 55, 0.28) !important;
+}
+
+html.dark-portal .bg-violet-50 {
+  background-color: rgba(76, 29, 149, 0.28) !important;
+}
