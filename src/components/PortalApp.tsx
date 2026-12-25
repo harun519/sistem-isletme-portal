@@ -3593,7 +3593,7 @@ export default function PortalApp() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-2.5">
                   {siralaModuller(
                     [
                       {
@@ -3660,21 +3660,21 @@ export default function PortalApp() {
                       <button
                         key={m.id}
                         onClick={() => sekmeSec(m.id)}
-                        className={`group text-left bg-white border border-slate-200 border-t-4 ${m.renk} ${gizliKart ? "opacity-75" : ""} rounded-2xl p-4 shadow-sm hover:shadow-md transition flex flex-col justify-between`}
+                        className={`group text-left bg-white border border-slate-200 border-t-[3px] ${m.renk} ${gizliKart ? "opacity-75" : ""} rounded-xl p-3 shadow-sm hover:shadow-md transition flex flex-col justify-between`}
                       >
                         <div>
                           <div className="flex items-start justify-between gap-2">
                             <div className="flex flex-col gap-1 min-w-0">
-                              <span className="text-xs font-bold text-slate-700 leading-snug line-clamp-2">{m.ad}</span>
+                              <span className="text-[11px] font-bold text-slate-700 leading-tight line-clamp-1" title={m.ad}>{m.ad}</span>
                               {gizliKart && kullanici.rol === "admin" && (
                                 <span className="inline-flex items-center gap-1 w-fit text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">
                                   <EyeOff className="w-2.5 h-2.5" /> Gizli
                                 </span>
                               )}
                             </div>
-                            <div className={`p-2 rounded-xl shrink-0 ${m.ikonBg}`}>{m.ikon}</div>
+                            <div className={`p-1.5 rounded-lg shrink-0 ${m.ikonBg}`}>{m.ikon}</div>
                           </div>
-                          <p className="text-3xl font-extrabold text-slate-900 mt-3 tabular-nums">{m.adet}</p>
+                          <p className="text-2xl font-extrabold text-slate-900 mt-1.5 tabular-nums leading-none">{m.adet}</p>
                           {(() => {
                             let pct: number | null = null;
                             let barCls = "bg-emerald-500";
@@ -3693,20 +3693,20 @@ export default function PortalApp() {
                             }
                             if (pct === null) return null;
                             return (
-                              <div className="mt-2.5">
-                                <div className="flex items-center justify-between text-[10px] font-semibold text-slate-500 mb-1">
-                                  <span>Tamamlanma</span>
+                              <div className="mt-1.5">
+                                <div className="flex items-center justify-between text-[9px] font-semibold text-slate-500 mb-0.5">
+                                  <span>Tamam</span>
                                   <span className="tabular-nums">%{pct}</span>
                                 </div>
-                                <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                                <div className="h-1 w-full rounded-full bg-slate-100 overflow-hidden">
                                   <div className={`h-full rounded-full ${barCls} transition-all`} style={{ width: `${pct}%` }} />
                                 </div>
                               </div>
                             );
                           })()}
                         </div>
-                        <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
-                          <span className="text-[11px] text-slate-500 truncate">{m.ozet}</span>
+                        <div className="mt-2 pt-1.5 border-t border-slate-100 flex items-center justify-between gap-1.5">
+                          <span className="text-[10px] text-slate-500 truncate">{m.ozet}</span>
                           <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-900 group-hover:translate-x-0.5 transition shrink-0" />
                         </div>
                       </button>
