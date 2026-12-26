@@ -379,6 +379,8 @@ export default function PortalApp() {
   const [menuTooltip, setMenuTooltip] = useState<{ label: string; badge?: number; top: number; left: number } | null>(null);
   const [yukariButonGoster, setYukariButonGoster] = useState(false);
   const [sonModuller, setSonModuller] = useState<string[]>([]);
+  const [sonYenileme, setSonYenileme] = useState<string>("");
+  const [modulSiralama, setModulSiralama] = useState<"varsayilan" | "adet_desc" | "ad_asc">("varsayilan");
   const kaydetVeYeniRef = useRef(false);
   const [koyuMod, setKoyuMod] = useState(false);
   const [seciliIds, setSeciliIds] = useState<number[]>([]);
@@ -581,6 +583,8 @@ export default function PortalApp() {
     } catch {
       setHata("Veriler alınırken bağlantı hatası oluştu.");
     } finally {
+      const now = new Date();
+      setSonYenileme(now.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }));
       setYukleniyor(false);
     }
   }
@@ -2979,6 +2983,10 @@ export default function PortalApp() {
         const arr = JSON.parse(raw);
         if (Array.isArray(arr)) setSonModuller(arr.filter((x) => typeof x === "string").slice(0, 4));
       }
+      const siraRaw = localStorage.getItem("portal_modul_siralama");
+      if (siraRaw === "adet_desc" || siraRaw === "ad_asc" || siraRaw === "varsayilan") {
+        setModulSiralama(siraRaw);
+      }
     } catch {}
   }, []);
 
@@ -3018,6 +3026,13 @@ export default function PortalApp() {
         <Filter className="w-2.5 h-2.5" /> Filtreli
       </span>
     );
+  }
+
+  function satirCiftTiklaDuzenle(e: React.MouseEvent<HTMLTableRowElement>, modul: string, row: Record<string, unknown>) {
+    if (kullanici?.rol === "izleyici") return;
+    const t = e.target as HTMLElement | null;
+    if (!t || t.closest("button, input, select, textarea, a, label")) return;
+    duzenleAc(modul, row);
   }
 
   function kullaniciBasHarf(ad: string): string {
@@ -3531,10 +3546,14 @@ export default function PortalApp() {
 
             <button
               onClick={() => verileriYukle(kullanici)}
+              title={sonYenileme ? `Verileri yenile (Son güncelleme: ${sonYenileme})` : "Verileri yenile"}
               className="inline-flex items-center gap-1.5 text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg border border-slate-700 transition"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${yukleniyor ? "animate-spin" : ""}`} />
               <span className="hidden sm:inline">Yenile</span>
+              {sonYenileme && (
+                <span className="hidden xl:inline text-[10px] text-slate-400 tabular-nums">{sonYenileme}</span>
+              )}
             </button>
 
             <button
@@ -3765,6 +3784,22 @@ export default function PortalApp() {
                     Tüm Modüller ({toplamAktifModul})
                   </h3>
                   <div className="flex items-center gap-2 w-full sm:w-auto">
+                    <select
+                      value={modulSiralama}
+                      onChange={(e) => {
+                        const v = e.target.value as "varsayilan" | "adet_desc" | "ad_asc";
+                        setModulSiralama(v);
+                        try {
+                          localStorage.setItem("portal_modul_siralama", v);
+                        } catch {}
+                      }}
+                      title="Modül kartlarını sırala"
+                      className="bg-white border border-slate-300 text-slate-700 text-xs font-medium px-2.5 py-1.5 rounded-xl shrink-0 focus:outline-none focus:ring-2 focus:ring-amber-400/50 cursor-pointer"
+                    >
+                      <option value="varsayilan">Varsayılan Sıra</option>
+                      <option value="adet_desc">En Çok Kayıt</option>
+                      <option value="ad_asc">A → Z</option>
+                    </select>
                     <button
                       type="button"
                       onClick={genelOzetRaporAc}
@@ -3859,6 +3894,11 @@ export default function PortalApp() {
                     }>
                   )
                     .filter((m) => !modulKaldirildiMi(m.id) && (kullanici.rol === "admin" || !modulGizliMi(m.id)) && (!modulArama.trim() || m.ad.toLocaleLowerCase("tr-TR").includes(modulArama.trim().toLocaleLowerCase("tr-TR"))))
+                    .sort((a, b) => {
+                      if (modulSiralama === "adet_desc") return b.adet - a.adet || a.ad.localeCompare(b.ad, "tr-TR");
+                      if (modulSiralama === "ad_asc") return a.ad.localeCompare(b.ad, "tr-TR");
+                      return 0;
+                    })
                     .map((m) => {
                       const gizliKart = modulGizliMi(m.id);
                       return (
@@ -4165,7 +4205,7 @@ export default function PortalApp() {
                         const sel = seciliIds.includes(r.id);
                         const isOdd = rowIdx % 2 === 1;
                         return (
-                        <tr key={r.id} className={`transition-colors divide-x divide-slate-200/70 ${sel ? "bg-amber-50/80 hover:bg-amber-100/70" : "odd:bg-white even:bg-slate-50/75 hover:bg-amber-50/45"}`}>
+                        <tr key={r.id} onDoubleClick={(e) => satirCiftTiklaDuzenle(e, "crm", r as unknown as Record<string, unknown>)} className={`transition-colors divide-x divide-slate-200/70 ${sel ? "bg-amber-50/80 hover:bg-amber-100/70" : "odd:bg-white even:bg-slate-50/75 hover:bg-amber-50/45"}`}>
                           {duzenlemeYetkili && (
                             <td className="px-3 py-2.5">
                               <input
@@ -4465,7 +4505,7 @@ export default function PortalApp() {
                         const sel = seciliIds.includes(r.id);
                         const isOdd = rowIdx % 2 === 1;
                         return (
-                        <tr key={r.id} className={`transition-colors divide-x divide-slate-200/70 ${sel ? "bg-amber-50/80 hover:bg-amber-100/70" : "odd:bg-white even:bg-slate-50/75 hover:bg-amber-50/45"}`}>
+                        <tr key={r.id} onDoubleClick={(e) => satirCiftTiklaDuzenle(e, "aydinlatma", r as unknown as Record<string, unknown>)} className={`transition-colors divide-x divide-slate-200/70 ${sel ? "bg-amber-50/80 hover:bg-amber-100/70" : "odd:bg-white even:bg-slate-50/75 hover:bg-amber-50/45"}`}>
                           {duzenlemeYetkili && (
                             <td className="px-3 py-2.5">
                               <input
@@ -4745,7 +4785,7 @@ export default function PortalApp() {
                         const sel = seciliIds.includes(r.id);
                         const isOdd = rowIdx % 2 === 1;
                         return (
-                        <tr key={r.id} className={`transition-colors divide-x divide-slate-200/70 ${sel ? "bg-amber-50/80 hover:bg-amber-100/70" : "odd:bg-white even:bg-slate-50/75 hover:bg-amber-50/45"}`}>
+                        <tr key={r.id} onDoubleClick={(e) => satirCiftTiklaDuzenle(e, "hucreler", r as unknown as Record<string, unknown>)} className={`transition-colors divide-x divide-slate-200/70 ${sel ? "bg-amber-50/80 hover:bg-amber-100/70" : "odd:bg-white even:bg-slate-50/75 hover:bg-amber-50/45"}`}>
                           {duzenlemeYetkili && (
                             <td className="px-3 py-2.5">
                               <input
@@ -5574,7 +5614,7 @@ export default function PortalApp() {
                         const sel = seciliIds.includes(r.id);
                         const isOdd = rowIdx % 2 === 1;
                         return (
-                        <tr key={r.id} className={`transition-colors divide-x divide-slate-200/70 ${sel ? "bg-amber-50/80 hover:bg-amber-100/70" : "odd:bg-white even:bg-slate-50/75 hover:bg-amber-50/45"}`}>
+                        <tr key={r.id} onDoubleClick={(e) => satirCiftTiklaDuzenle(e, ozelModulObj.modul_kodu, r as unknown as Record<string, unknown>)} className={`transition-colors divide-x divide-slate-200/70 ${sel ? "bg-amber-50/80 hover:bg-amber-100/70" : "odd:bg-white even:bg-slate-50/75 hover:bg-amber-50/45"}`}>
                           {duzenlemeYetkili && (
                             <td className="px-3 py-2.5">
                               <input

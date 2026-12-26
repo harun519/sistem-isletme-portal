@@ -333,3 +333,13 @@ html.dark-portal .group.border-t-\[3px\] {
 html.dark-portal .group.border-t-\[3px\]:hover {
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
 }
+
+/* Koyu modda Hızlı Ara (Ctrl+K) penceresi ince kontrast */
+html.dark-portal .bg-slate-950\/60 .bg-white.rounded-2xl {
+  border-color: #334155 !important;
+  box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.65) !important;
+}
+
+html.dark-portal .bg-slate-950\/60 button:hover {
+  background-color: rgba(51, 65, 85, 0.55);
+}
