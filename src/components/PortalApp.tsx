@@ -5,6 +5,7 @@ import {
   Activity,
   AlertTriangle,
   ArrowRight,
+  ArrowUp,
   ArrowUpDown,
   Calendar,
   Check,
@@ -376,6 +377,7 @@ export default function PortalApp() {
   const [sadeceCiftKayit, setSadeceCiftKayit] = useState(false);
   const [menuDar, setMenuDar] = useState(false);
   const [menuTooltip, setMenuTooltip] = useState<{ label: string; badge?: number; top: number; left: number } | null>(null);
+  const [yukariButonGoster, setYukariButonGoster] = useState(false);
   const [koyuMod, setKoyuMod] = useState(false);
   const [seciliIds, setSeciliIds] = useState<number[]>([]);
   const [topluDurum, setTopluDurum] = useState("");
@@ -2916,6 +2918,29 @@ export default function PortalApp() {
       .join(" ");
   }
 
+  useEffect(() => {
+    const onScroll = () => setYukariButonGoster(window.scrollY > 360);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  const aktifFiltreVar =
+    ilceFiltre !== "TÜMÜ" ||
+    yilFiltre !== "TÜMÜ" ||
+    arama.trim().length > 0 ||
+    sadeceCiftKayit ||
+    Object.values(sutunFiltreler).some((a) => a.length > 0);
+
+  function filtreliRozet() {
+    if (!aktifFiltreVar) return null;
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide bg-amber-100 text-amber-800 border border-amber-300 align-middle">
+        <Filter className="w-2.5 h-2.5" /> Filtreli
+      </span>
+    );
+  }
+
   function kullaniciBasHarf(ad: string): string {
     const parts = String(ad || "").trim().split(/\s+/).filter(Boolean);
     if (parts.length === 0) return "?";
@@ -3862,7 +3887,7 @@ export default function PortalApp() {
                   <div className="flex items-center gap-3">
                     <div className={`p-2.5 rounded-xl border shrink-0 ${modulIkonRenk("crm", "CRM").box}`}>{modulIkonGetir("crm", "CRM", "w-5 h-5")}</div>
                     <div>
-                      <h2 className="text-xl font-bold text-slate-900">CRM Süreçleri Dashboard</h2>
+                      <h2 className="text-xl font-bold text-slate-900 flex flex-wrap items-center gap-2">CRM Süreçleri Dashboard {filtreliRozet()}</h2>
                       <p className="text-sm text-slate-500">İlave trafo, güç artışı, AG kol ve emniyet mesafesi takibi</p>
                     </div>
                   </div>
@@ -4159,7 +4184,7 @@ export default function PortalApp() {
                   <div className="flex items-center gap-3">
                     <div className={`p-2.5 rounded-xl border shrink-0 ${modulIkonRenk("aydinlatma", "AYDINLATMA").box}`}>{modulIkonGetir("aydinlatma", "AYDINLATMA", "w-5 h-5")}</div>
                     <div>
-                      <h2 className="text-xl font-bold text-slate-900">Bekleyen Aydınlatmalar Dashboard</h2>
+                      <h2 className="text-xl font-bold text-slate-900 flex flex-wrap items-center gap-2">Bekleyen Aydınlatmalar Dashboard {filtreliRozet()}</h2>
                       <p className="text-sm text-slate-500">Günlük bekleyen aydınlatma iş emirleri ve ilçe bekleme metrikleri</p>
                     </div>
                   </div>
@@ -4432,7 +4457,7 @@ export default function PortalApp() {
                   <div className="flex items-center gap-3">
                     <div className={`p-2.5 rounded-xl border shrink-0 ${modulIkonRenk("hucreler", "HÜCRE").box}`}>{modulIkonGetir("hucreler", "HÜCRE", "w-5 h-5")}</div>
                     <div>
-                      <h2 className="text-xl font-bold text-slate-900">Arızalı Hücreler Dashboard</h2>
+                      <h2 className="text-xl font-bold text-slate-900 flex flex-wrap items-center gap-2">Arızalı Hücreler Dashboard {filtreliRozet()}</h2>
                       <p className="text-sm text-slate-500">Trafo bazlı arızalı hücre envanteri ve onarım durumu</p>
                     </div>
                   </div>
@@ -4835,7 +4860,7 @@ export default function PortalApp() {
               <div className="space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h2 className="text-xl font-bold text-slate-900">Görüntülü Teyit Haftalık Raporları</h2>
+                    <h2 className="text-xl font-bold text-slate-900 flex flex-wrap items-center gap-2">Görüntülü Teyit Haftalık Raporları {filtreliRozet()}</h2>
                     <p className="text-sm text-slate-500">
                       Supabase Görüntülü Teyit uygulamasından senkronize edilen haftalık performans verileri
                     </p>
@@ -5216,7 +5241,7 @@ export default function PortalApp() {
                   <div className="flex items-center gap-3">
                     <div className={`p-2.5 rounded-xl border shrink-0 ${modulIkonRenk(ozelModulObj.modul_kodu, ozelModulObj.ad).box}`}>{modulIkonGetir(ozelModulObj.modul_kodu, ozelModulObj.ad, "w-5 h-5")}</div>
                     <div>
-                      <h2 className="text-xl font-bold text-slate-900">{ozelModulObj.ad}</h2>
+                      <h2 className="text-xl font-bold text-slate-900 flex flex-wrap items-center gap-2">{ozelModulObj.ad} {filtreliRozet()}</h2>
                       <p className="text-sm text-slate-500">{ozelModulObj.aciklama || "Özel operasyon modülü"}</p>
                     </div>
                   </div>
@@ -7664,6 +7689,20 @@ export default function PortalApp() {
           <Check className="w-4 h-4 text-emerald-400" />
           <span>{kopyaBildirim}</span>
         </div>
+      )}
+
+      {yukariButonGoster && (
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+          title="Yukarı Çık"
+          aria-label="Yukarı Çık"
+          className={`fixed right-5 z-40 w-9 h-9 rounded-full bg-slate-900 hover:bg-slate-800 text-amber-400 border border-slate-700 shadow-lg flex items-center justify-center transition-all duration-150 hover:-translate-y-0.5 ${
+            kopyaBildirim ? "bottom-16" : "bottom-5"
+          }`}
+        >
+          <ArrowUp className="w-4 h-4" />
+        </button>
       )}
 
       {raporOnizleme && (

@@ -303,3 +303,33 @@ html.dark-portal th.sticky.right-0,
 html.dark-portal td.sticky.right-0 {
   box-shadow: -8px 0 14px -6px rgba(0, 0, 0, 0.45);
 }
+
+/* Tablo içi seçim (select) haplarında hafif hover ve odak halkası */
+tbody select {
+  transition: filter 120ms ease, box-shadow 120ms ease, transform 120ms ease;
+}
+
+tbody select:hover {
+  filter: brightness(0.96);
+}
+
+tbody select:focus {
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.42);
+}
+
+html.dark-portal tbody select:hover {
+  filter: brightness(1.12);
+}
+
+/* Koyu modda Genel Bakış modül kartları kenarlık ve hover derinliği */
+html.dark-portal .group.border-t-\[3px\] {
+  border-left-color: #2b3b5c !important;
+  border-right-color: #2b3b5c !important;
+  border-bottom-color: #2b3b5c !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+}
+
+html.dark-portal .group.border-t-\[3px\]:hover {
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+}
