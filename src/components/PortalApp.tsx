@@ -2342,10 +2342,17 @@ export default function PortalApp() {
     if (target.closest("button, input, select, textarea, a, label")) return;
     const td = target.closest("td") as HTMLTableCellElement | null;
     if (!td) return;
+    // Boş tablo / yüklenme (colSpan) satırlarını yoksay
+    if (td.colSpan > 1) return;
     const text = (td.textContent || "").trim();
     if (!text || text === "-") return;
-    const tasmaVar = td.scrollWidth > td.clientWidth + 4;
-    if (text.length < 28 && !tasmaVar) return;
+    // Sadece gerçekten hücreye / satıra sığmayan (kesilen) metinlerde aç
+    const icTasmaVar = Array.from(td.querySelectorAll("*")).some((el) => {
+      const h = el as HTMLElement;
+      return h.scrollWidth > h.clientWidth + 2 || h.scrollHeight > h.clientHeight + 2;
+    });
+    const tasmaVar = td.scrollWidth > td.clientWidth + 2 || td.scrollHeight > td.clientHeight + 2 || icTasmaVar;
+    if (!tasmaVar) return;
     const table = td.closest("table");
     const th = table?.querySelectorAll("thead th")[td.cellIndex];
     const baslik = (th?.textContent || "Hücre İçeriği").replace(/[↑↓▲▼]/g, "").trim() || "Hücre İçeriği";
