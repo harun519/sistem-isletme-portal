@@ -3508,7 +3508,7 @@ export default function PortalApp() {
                     icon: modulIkonGetir(m.modul_kodu, m.ad, "w-4 h-4 shrink-0"),
                     badge: dinamikKayitSayilari[m.modul_kodu] ?? 0,
                     toplam: dinamikKayitSayilari[m.modul_kodu] ?? 0,
-                    renk: "bg-emerald-100 text-emerald-800",
+                    renk: `border ${modulIkonRenk(m.modul_kodu, m.ad).box}`,
                   })),
                 ] as Array<{ id: string; label: string; icon: React.ReactNode; badge?: number; toplam?: number; renk?: string }>);
                 return sirali
@@ -3618,8 +3618,18 @@ export default function PortalApp() {
                         value={modulArama}
                         onChange={(e) => setModulArama(e.target.value)}
                         placeholder="Modül ara..."
-                        className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-900"
+                        className="w-full pl-8 pr-7 py-1.5 text-xs bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400"
                       />
+                      {modulArama && (
+                        <button
+                          type="button"
+                          onClick={() => setModulArama("")}
+                          aria-label="Aramayı temizle"
+                          className="absolute right-2 top-1.5 p-0.5 text-slate-400 hover:text-slate-700 rounded transition"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -3830,7 +3840,12 @@ export default function PortalApp() {
                 <div className="p-3.5 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center gap-2.5">
                   <div className="relative flex-1 min-w-[220px] max-w-md">
                     <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                    <input type="text" value={arama} onChange={(e) => setArama(e.target.value)} placeholder="Talep no, mahalle veya trafo ara..." className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-lg" />
+                    <input type="text" value={arama} onChange={(e) => setArama(e.target.value)} placeholder="Talep no, mahalle veya trafo ara..." className="w-full pl-9 pr-8 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400" />
+                    {arama && (
+                      <button type="button" onClick={() => setArama("")} aria-label="Aramayı temizle" className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-700 transition">
+                        <X className="w-4 h-4" />
+                      </button>
+                    )}
                   </div>
                   {renderAktifFiltreRozetleri((k) => {
                     if (k.startsWith("ek:")) return modulAlanlari("crm").find((a) => a.alan_kodu === k.slice(3))?.alan_adi || k.slice(3);
@@ -4128,7 +4143,12 @@ export default function PortalApp() {
                 <div className="p-3.5 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center gap-2.5">
                   <div className="relative flex-1 min-w-[220px] max-w-md">
                     <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                    <input type="text" value={arama} onChange={(e) => setArama(e.target.value)} placeholder="İş emri no, ilçe veya mahalle ara..." className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-lg" />
+                    <input type="text" value={arama} onChange={(e) => setArama(e.target.value)} placeholder="İş emri no, ilçe veya mahalle ara..." className="w-full pl-9 pr-8 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400" />
+                    {arama && (
+                      <button type="button" onClick={() => setArama("")} aria-label="Aramayı temizle" className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-700 transition">
+                        <X className="w-4 h-4" />
+                      </button>
+                    )}
                   </div>
                   {renderAktifFiltreRozetleri((k) => {
                     if (k.startsWith("ek:")) return modulAlanlari("aydinlatma").find((a) => a.alan_kodu === k.slice(3))?.alan_adi || k.slice(3);
@@ -4390,7 +4410,12 @@ export default function PortalApp() {
                 <div className="p-3.5 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center gap-2.5">
                   <div className="relative flex-1 min-w-[220px] max-w-md">
                     <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                    <input type="text" value={arama} onChange={(e) => setArama(e.target.value)} placeholder="Trafo ID, trafo adı veya hücre tipi ara..." className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-lg" />
+                    <input type="text" value={arama} onChange={(e) => setArama(e.target.value)} placeholder="Trafo ID, trafo adı veya hücre tipi ara..." className="w-full pl-9 pr-8 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400" />
+                    {arama && (
+                      <button type="button" onClick={() => setArama("")} aria-label="Aramayı temizle" className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-700 transition">
+                        <X className="w-4 h-4" />
+                      </button>
+                    )}
                   </div>
                   {renderAktifFiltreRozetleri((k) => {
                     if (k.startsWith("ek:")) return modulAlanlari("hucreler").find((a) => a.alan_kodu === k.slice(3))?.alan_adi || k.slice(3);
@@ -4982,8 +5007,13 @@ export default function PortalApp() {
                               value={arama}
                               onChange={(e) => setArama(e.target.value)}
                               placeholder="Personel, birim veya iş emri ara..."
-                              className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-xl"
+                              className="w-full pl-8 pr-7 py-1.5 text-xs bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400"
                             />
+                            {arama && (
+                              <button type="button" onClick={() => setArama("")} aria-label="Aramayı temizle" className="absolute right-2 top-1.5 p-0.5 text-slate-400 hover:text-slate-700 transition">
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                           </div>
                         )}
                       </div>
@@ -5178,8 +5208,13 @@ export default function PortalApp() {
                         value={arama}
                         onChange={(e) => setArama(e.target.value)}
                         placeholder={`${ozelModulObj.ad} içinde ara...`}
-                        className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+                        className="w-full pl-9 pr-8 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400"
                       />
+                      {arama && (
+                        <button type="button" onClick={() => setArama("")} aria-label="Aramayı temizle" className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-700 transition">
+                          <X className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
                     {renderAktifFiltreRozetleri((k) => {
                       if (k.startsWith("dyn:")) return modulAlanlari(ozelModulObj.modul_kodu).find((a) => a.alan_kodu === k.slice(4))?.alan_adi || k.slice(4);
@@ -7554,7 +7589,7 @@ export default function PortalApp() {
       )}
 
       {geriAlBildirim && (
-        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[65] bg-slate-900 text-white text-xs font-medium px-4 py-2.5 rounded-xl shadow-2xl border border-slate-700 flex items-center gap-3">
+        <div className="portal-toast-center fixed bottom-5 left-1/2 -translate-x-1/2 z-[65] bg-slate-900 text-white text-xs font-medium px-4 py-2.5 rounded-xl shadow-2xl border border-slate-700 flex items-center gap-3">
           <Trash2 className="w-4 h-4 text-rose-400 shrink-0" />
           <span className="max-w-[260px] truncate">&ldquo;{geriAlBildirim.etiket}&rdquo; silindi.</span>
           <button
@@ -7577,7 +7612,7 @@ export default function PortalApp() {
       )}
 
       {kopyaBildirim && (
-        <div className="fixed bottom-5 right-5 z-[60] bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-2xl border border-slate-700 flex items-center gap-2">
+        <div className="portal-toast-right fixed bottom-5 right-5 z-[60] bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-2xl border border-slate-700 flex items-center gap-2">
           <Check className="w-4 h-4 text-emerald-400" />
           <span>{kopyaBildirim}</span>
         </div>
