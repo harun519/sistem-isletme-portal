@@ -378,6 +378,8 @@ export default function PortalApp() {
   const [menuDar, setMenuDar] = useState(false);
   const [menuTooltip, setMenuTooltip] = useState<{ label: string; badge?: number; top: number; left: number } | null>(null);
   const [yukariButonGoster, setYukariButonGoster] = useState(false);
+  const [sonModuller, setSonModuller] = useState<string[]>([]);
+  const kaydetVeYeniRef = useRef(false);
   const [koyuMod, setKoyuMod] = useState(false);
   const [seciliIds, setSeciliIds] = useState<number[]>([]);
   const [topluDurum, setTopluDurum] = useState("");
@@ -2628,11 +2630,32 @@ export default function PortalApp() {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || (isEdit ? "Kayıt güncellenemedi." : "Kayıt eklenemedi."));
-      setModalAcik(false);
+      const devamEt = !isEdit && kaydetVeYeniRef.current;
+      kaydetVeYeniRef.current = false;
       setDuzenlenenId(null);
       setDuzenlenenGuncellemeTarihi(null);
-      setFormData({});
-      setEkFormData({});
+      setFormKirli(false);
+      if (devamEt) {
+        setFormData({
+          ilce_id: kullanici?.sorumlu_ilce_id
+            ? String(kullanici.sorumlu_ilce_id)
+            : ilceler[0]?.id
+            ? String(ilceler[0].id)
+            : "",
+          surec: crmSurecListesi[0],
+          hucre_tipi: hucreTipListesi[0],
+          rol: "operator",
+          sorumlu_ilce_id: "",
+        });
+        setEkFormData({});
+        setFormHata(null);
+        setKopyaBildirim("Kaydedildi! Yeni kayıt ekleyebilirsiniz.");
+        setTimeout(() => setKopyaBildirim(null), 2600);
+      } else {
+        setModalAcik(false);
+        setFormData({});
+        setEkFormData({});
+      }
       if (kullanici) await verileriYukle(kullanici);
     } catch (err: unknown) {
       setFormHata(err instanceof Error ? err.message : "Hata oluştu.");
@@ -2881,6 +2904,21 @@ export default function PortalApp() {
     return { icon: "text-slate-600", box: "bg-slate-100 border-slate-200 text-slate-600", topBorder: "border-t-slate-500 hover:border-slate-400" };
   }
 
+  function tumFiltreleriTemizle() {
+    setArama("");
+    setIlceFiltre("TÜMÜ");
+    setYilFiltre("TÜMÜ");
+    setSadeceCiftKayit(false);
+    setSurecFiltre("TÜMÜ");
+    setAydDurumFiltre("TÜMÜ");
+    setHucreDurumFiltre("TÜMÜ");
+    setDinamikAlanFiltre({});
+    setEkAlanFiltre({});
+    setSutunFiltreler({});
+    setSutunAralikFiltreler({});
+    setAcikSutunFiltre(null);
+  }
+
   function bosTabloIcerik(kod: string, ad: string, baslik: string, altMesaj: string) {
     return (
       <div className="py-10 flex flex-col items-center justify-center gap-2.5 text-center">
@@ -2891,6 +2929,15 @@ export default function PortalApp() {
           <p className="text-sm font-semibold text-slate-600">{baslik}</p>
           <p className="text-xs text-slate-400 mt-0.5">{altMesaj}</p>
         </div>
+        {aktifFiltreVar && (
+          <button
+            type="button"
+            onClick={tumFiltreleriTemizle}
+            className="mt-1 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 transition"
+          >
+            <X className="w-3.5 h-3.5" /> Filtreleri Temizle
+          </button>
+        )}
       </div>
     );
   }
@@ -2917,6 +2964,16 @@ export default function PortalApp() {
       .map((p) => p.charAt(0).toLocaleUpperCase("tr-TR") + p.slice(1).toLocaleLowerCase("tr-TR"))
       .join(" ");
   }
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("portal_son_moduller");
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) setSonModuller(arr.filter((x) => typeof x === "string").slice(0, 4));
+      }
+    } catch {}
+  }, []);
 
   useEffect(() => {
     const kontrolEt = () => {
@@ -3148,6 +3205,15 @@ export default function PortalApp() {
       return;
     }
     setAktifGorunum(view);
+    if (modulMi) {
+      setSonModuller((prev) => {
+        const next = [view, ...prev.filter((x) => x !== view)].slice(0, 4);
+        try {
+          localStorage.setItem("portal_son_moduller", JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+    }
     setArama("");
     setSurecFiltre("TÜMÜ");
     setAydDurumFiltre("TÜMÜ");
@@ -3789,10 +3855,10 @@ export default function PortalApp() {
                     .map((m) => {
                       const gizliKart = modulGizliMi(m.id);
                       return (
+                      <div key={m.id} className="relative group">
                       <button
-                        key={m.id}
                         onClick={() => sekmeSec(m.id)}
-                        className={`group text-left bg-white border border-slate-200 border-t-[3px] ${m.renk} ${gizliKart ? "opacity-75" : ""} rounded-xl p-3 shadow-sm hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all duration-150 flex flex-col justify-between`}
+                        className={`w-full h-full text-left bg-white border border-slate-200 border-t-[3px] ${m.renk} ${gizliKart ? "opacity-75" : ""} rounded-xl p-3 shadow-sm hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all duration-150 flex flex-col justify-between`}
                       >
                         <div>
                           <div className="flex items-start justify-between gap-2">
@@ -3842,6 +3908,21 @@ export default function PortalApp() {
                           <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-900 group-hover:translate-x-0.5 transition shrink-0" />
                         </div>
                       </button>
+                      {duzenleyebilir && m.id !== "goruntulu_teyit" && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            modalAc(m.id);
+                          }}
+                          title={`${m.ad} için hızlı yeni kayıt`}
+                          aria-label={`${m.ad} için hızlı yeni kayıt`}
+                          className="opacity-0 group-hover:opacity-100 focus:opacity-100 absolute bottom-2 right-2 w-6 h-6 rounded-full bg-slate-900 hover:bg-amber-500 text-white hover:text-slate-950 shadow-md flex items-center justify-center transition-all duration-150"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      </div>
                       );
                     })}
 
@@ -6502,9 +6583,24 @@ export default function PortalApp() {
                   >
                     İptal
                   </button>
+                  {duzenlenenId === null && aktifGorunum !== "admin" && (
+                    <button
+                      type="submit"
+                      disabled={kaydediliyor}
+                      onClick={() => {
+                        kaydetVeYeniRef.current = true;
+                      }}
+                      className="px-4 py-2 text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-xl transition disabled:opacity-50"
+                    >
+                      Kaydet ve Yeni Ekle
+                    </button>
+                  )}
                   <button
                     type="submit"
                     disabled={kaydediliyor}
+                    onClick={() => {
+                      kaydetVeYeniRef.current = false;
+                    }}
                     className="px-5 py-2 text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white rounded-xl transition disabled:opacity-50"
                   >
                     {kaydediliyor ? "Kaydediliyor..." : duzenlenenId !== null ? "Güncelle" : "Kaydet"}
@@ -7022,8 +7118,37 @@ export default function PortalApp() {
                   );
                 }
 
+                const sonModObjeleri = !q
+                  ? sonModuller
+                      .map((id) => modulListesi.find((m) => m.id === id))
+                      .filter((x): x is { id: string; label: string; tip: string } => Boolean(x))
+                  : [];
+
                 return (
                   <>
+                    {sonModObjeleri.length > 0 && (
+                      <div className="mb-1">
+                        <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-amber-600">
+                          Son Açılanlar
+                        </p>
+                        <div className="flex flex-wrap gap-1.5 px-2 pb-1.5">
+                          {sonModObjeleri.map((m) => (
+                            <button
+                              key={`son-${m.id}`}
+                              type="button"
+                              onClick={() => {
+                                sekmeSec(m.id);
+                                setKomutAcik(false);
+                              }}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 transition"
+                            >
+                              {modulIkonGetir(m.id, m.label, "w-3.5 h-3.5")}
+                              <span>{m.label}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                     {modulListesi.length > 0 && (
                       <div>
                         <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
