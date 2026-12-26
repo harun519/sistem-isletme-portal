@@ -2893,6 +2893,36 @@ export default function PortalApp() {
     );
   }
 
+  function iskeletIcerik() {
+    return (
+      <div className="py-4 px-2 space-y-2.5 animate-pulse">
+        {[72, 90, 64, 82].map((w, i) => (
+          <div key={i} className="flex items-center gap-3">
+            <div className="h-3.5 w-8 rounded bg-slate-200 shrink-0" />
+            <div className="h-3.5 rounded bg-slate-200" style={{ width: `${w}%` }} />
+            <div className="h-3.5 w-20 rounded bg-slate-100 shrink-0 ml-auto" />
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  function kullaniciDuzenliAd(ad: string): string {
+    return String(ad || "")
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((p) => p.charAt(0).toLocaleUpperCase("tr-TR") + p.slice(1).toLocaleLowerCase("tr-TR"))
+      .join(" ");
+  }
+
+  function kullaniciBasHarf(ad: string): string {
+    const parts = String(ad || "").trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return "?";
+    if (parts.length === 1) return parts[0].slice(0, 2).toLocaleUpperCase("tr-TR");
+    return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toLocaleUpperCase("tr-TR");
+  }
+
   useEffect(() => {
     if (!kullanici || kullanici.rol !== "admin" || aktifGorunum !== "admin" || adminAltSekme !== "kullanicilar") return;
     let aktif = true;
@@ -3247,10 +3277,14 @@ export default function PortalApp() {
             </div>
             <div>
               <h1 className="text-base sm:text-lg font-bold tracking-tight">SİSTEM İŞLETME PORTALI</h1>
-              <p className="text-xs text-slate-400">
-                {kullanici.ad_soyad} •{" "}
+              <p className="text-xs text-slate-400 flex items-center gap-1.5 mt-0.5">
+                <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-300 text-[10px] font-bold shrink-0">
+                  {kullaniciBasHarf(kullanici.ad_soyad)}
+                </span>
+                <span className="text-slate-200 font-medium">{kullaniciDuzenliAd(kullanici.ad_soyad)}</span>
+                <span>•</span>
                 <span className="uppercase text-amber-300 font-semibold">{kullanici.rol}</span>
-                {kullanici.sorumlu_ilce_ad ? ` (${kullanici.sorumlu_ilce_ad})` : " (Tüm İlçeler)"}
+                <span>{kullanici.sorumlu_ilce_ad ? `(${kullanici.sorumlu_ilce_ad})` : "(Tüm İlçeler)"}</span>
               </p>
             </div>
           </div>
@@ -3730,7 +3764,7 @@ export default function PortalApp() {
                                 </span>
                               )}
                             </div>
-                            <div className={`p-1.5 rounded-lg shrink-0 ${m.ikonBg}`}>{m.ikon}</div>
+                            <div className={`p-1.5 rounded-lg shrink-0 transition-transform duration-150 group-hover:scale-110 ${m.ikonBg}`}>{m.ikon}</div>
                           </div>
                           <p className="text-2xl font-extrabold text-slate-900 mt-1.5 tabular-nums leading-none">{m.adet}</p>
                           {(() => {
@@ -4107,7 +4141,7 @@ export default function PortalApp() {
                       {filtreliCrm.length === 0 && (
                         <tr>
                           <td colSpan={9 + modulAlanlari("crm").length} className="px-4 py-2">
-                            {bosTabloIcerik("crm", "CRM SÜREÇLERİ", "Gösterilecek CRM kaydı yok", "Arama/filtreleri temizleyebilir veya yeni kayıt ekleyebilirsiniz.")}
+                            {yukleniyor ? iskeletIcerik() : bosTabloIcerik("crm", "CRM SÜREÇLERİ", "Gösterilecek CRM kaydı yok", "Arama/filtreleri temizleyebilir veya yeni kayıt ekleyebilirsiniz.")}
                           </td>
                         </tr>
                       )}
@@ -4380,7 +4414,7 @@ export default function PortalApp() {
                       {filtreliAydinlatma.length === 0 && (
                         <tr>
                           <td colSpan={7 + modulAlanlari("aydinlatma").length} className="px-4 py-2">
-                            {bosTabloIcerik("aydinlatma", "BEKLEYEN AYDINLATMALAR", "Bekleyen aydınlatma kaydı yok", "Arama/filtreleri temizleyebilir veya Excel yükleyebilirsiniz.")}
+                            {yukleniyor ? iskeletIcerik() : bosTabloIcerik("aydinlatma", "BEKLEYEN AYDINLATMALAR", "Bekleyen aydınlatma kaydı yok", "Arama/filtreleri temizleyebilir veya Excel yükleyebilirsiniz.")}
                           </td>
                         </tr>
                       )}
@@ -4686,7 +4720,7 @@ export default function PortalApp() {
                       {filtreliHucreler.length === 0 && (
                         <tr>
                           <td colSpan={7 + modulAlanlari("hucreler").length} className="px-4 py-2">
-                            {bosTabloIcerik("hucreler", "ARIZALI HÜCRELER", "Henüz arızalı hücre kaydı yok", "Yeni kayıt ekleyebilir veya Excel ile toplu aktarabilirsiniz.")}
+                            {yukleniyor ? iskeletIcerik() : bosTabloIcerik("hucreler", "ARIZALI HÜCRELER", "Henüz arızalı hücre kaydı yok", "Yeni kayıt ekleyebilir veya Excel ile toplu aktarabilirsiniz.")}
                           </td>
                         </tr>
                       )}
@@ -5499,7 +5533,7 @@ export default function PortalApp() {
                       {filtreliDinamik.length === 0 && (
                         <tr>
                           <td colSpan={1 + modulAlanlari(ozelModulObj.modul_kodu).length} className="px-4 py-2">
-                            {bosTabloIcerik(ozelModulObj.modul_kodu, ozelModulObj.ad, "Bu modülde henüz kayıt yok", "Yeni kayıt ekleyebilir veya Excel (.xlsx / .csv) yükleyebilirsiniz.")}
+                            {yukleniyor ? iskeletIcerik() : bosTabloIcerik(ozelModulObj.modul_kodu, ozelModulObj.ad, "Bu modülde henüz kayıt yok", "Yeni kayıt ekleyebilir veya Excel (.xlsx / .csv) yükleyebilirsiniz.")}
                           </td>
                         </tr>
                       )}
