@@ -70,7 +70,7 @@ export default function RaporOnizlemeModal({
   data: RaporPreviewData;
   baslangicMod: "pdf" | "excel";
   onClose: () => void;
-  onExcelIndir: (headers: string[], rows: string[][]) => void;
+  onExcelIndir: (headers: string[], rows: string[][], ozelDosyaAdi?: string) => void;
 }) {
   const [gorunum, setGorunum] = useState<"pdf" | "excel">(baslangicMod);
   const [sayfaYonu, setSayfaYonu] = useState<"landscape" | "portrait">(
@@ -79,6 +79,7 @@ export default function RaporOnizlemeModal({
   const [sutunMenuAcik, setSutunMenuAcik] = useState(false);
   const [ozelPanelAcik, setOzelPanelAcik] = useState(false);
   const [ozelBaslik, setOzelBaslik] = useState(data.modulBaslik);
+  const [ozelDosyaAdi, setOzelDosyaAdi] = useState("");
   const [ozelNot, setOzelNot] = useState("");
   const [ozelOnaylayan, setOzelOnaylayan] = useState("");
   const [seciliSutunIdx, setSeciliSutunIdx] = useState<number[]>(() =>
@@ -249,7 +250,7 @@ export default function RaporOnizlemeModal({
 <html lang="tr">
 <head>
   <meta charset="utf-8" />
-  <title>${escapeHtml(ozelBaslik || data.modulBaslik)} - PDF Rapor</title>
+  <title>${escapeHtml(ozelDosyaAdi.trim() || ozelBaslik || data.modulBaslik)} - PDF Rapor</title>
   <style>
     @page { size: A4 ${sayfaYonu}; margin: 10mm 9mm 12mm 9mm; }
     * { box-sizing: border-box; }
@@ -532,7 +533,7 @@ export default function RaporOnizlemeModal({
 
             <button
               type="button"
-              onClick={() => onExcelIndir(aktifHeaders, ozetSatir ? [...aktifRows, ozetSatir] : aktifRows)}
+              onClick={() => onExcelIndir(aktifHeaders, ozetSatir ? [...aktifRows, ozetSatir] : aktifRows, ozelDosyaAdi.trim() || undefined)}
               className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-2 rounded-lg transition"
             >
               <Download className="w-3.5 h-3.5" /> Excel İndir
@@ -550,7 +551,7 @@ export default function RaporOnizlemeModal({
         </div>
 
         {ozelPanelAcik && (
-          <div className="bg-white border-b border-slate-200 px-4 sm:px-5 py-3 grid grid-cols-1 sm:grid-cols-3 gap-2.5 shrink-0">
+          <div className="bg-white border-b border-slate-200 px-4 sm:px-5 py-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 shrink-0">
             <div>
               <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Rapor Başlığı</label>
               <input
@@ -578,6 +579,16 @@ export default function RaporOnizlemeModal({
                 value={ozelOnaylayan}
                 onChange={(e) => setOzelOnaylayan(e.target.value)}
                 placeholder="Ad Soyad (imza altında görünür)..."
+                className="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-slate-900"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Dosya Adı (.xlsx)</label>
+              <input
+                type="text"
+                value={ozelDosyaAdi}
+                onChange={(e) => setOzelDosyaAdi(e.target.value)}
+                placeholder={data.modulBaslik.replace(/[^a-zA-Z0-9ğüşıöçĞÜŞİÖÇ]+/g, "_")}
                 className="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-slate-900"
               />
             </div>

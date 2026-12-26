@@ -3019,6 +3019,43 @@ export default function PortalApp() {
     sadeceCiftKayit ||
     Object.values(sutunFiltreler).some((a) => a.length > 0);
 
+  function renderIlceCipleri(rows: Array<{ ilce?: string | null }>) {
+    if (rows.length === 0) return null;
+    const sayac = new Map<string, number>();
+    for (const r of rows) {
+      const ad = String(r.ilce || "").trim();
+      if (!ad || ad === "-") continue;
+      sayac.set(ad, (sayac.get(ad) || 0) + 1);
+    }
+    const top = Array.from(sayac.entries())
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "tr-TR"))
+      .slice(0, 4);
+    if (top.length < 2) return null;
+    return (
+      <div className="flex flex-wrap items-center gap-1.5">
+        {top.map(([ilceAd, adet]) => {
+          const aktif = ilceFiltre === ilceAd;
+          return (
+            <button
+              key={ilceAd}
+              type="button"
+              onClick={() => setIlceFiltre(aktif ? "TÜMÜ" : ilceAd)}
+              title={aktif ? "İlçe filtresini kaldır" : `${ilceAd} ilçesine göre filtrele`}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border transition ${
+                aktif
+                  ? "bg-amber-500 text-slate-950 border-amber-500 shadow-sm"
+                  : "bg-white hover:bg-amber-50 text-slate-600 border-slate-200 hover:border-amber-300"
+              }`}
+            >
+              <span>{ilceAd}</span>
+              <span className={`tabular-nums text-[10px] ${aktif ? "text-slate-900" : "text-slate-400"}`}>{adet}</span>
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
+
   function filtreliRozet() {
     if (!aktifFiltreVar) return null;
     return (
@@ -4135,6 +4172,7 @@ export default function PortalApp() {
                     </div>
                   </div>
                 )}
+                {(() => { const c = renderIlceCipleri(yilCrmler); return c ? <div className="px-3.5 py-2 bg-slate-50/70 border-b border-slate-200/80">{renderIlceCipleri(yilCrmler)}</div> : null; })()}
                 <div className="overflow-auto max-h-[calc(100vh-250px)]">
                   <table className="w-full min-w-max text-sm text-left whitespace-nowrap">
                     <thead className="sticky top-0 z-20 bg-slate-800 text-slate-100 text-[11px] font-bold tracking-wider uppercase select-none border-b-2 border-sky-400 [&_tr]:divide-x [&_tr]:divide-slate-700/80">
@@ -4438,6 +4476,7 @@ export default function PortalApp() {
                     </div>
                   </div>
                 )}
+                {(() => { const c = renderIlceCipleri(yilAydinlatmalar); return c ? <div className="px-3.5 py-2 bg-slate-50/70 border-b border-slate-200/80">{renderIlceCipleri(yilAydinlatmalar)}</div> : null; })()}
                 <div className="overflow-auto max-h-[calc(100vh-250px)]">
                   <table className="w-full min-w-max text-sm text-left whitespace-nowrap">
                     <thead className="sticky top-0 z-20 bg-slate-800 text-slate-100 text-[11px] font-bold tracking-wider uppercase select-none border-b-2 border-amber-400 [&_tr]:divide-x [&_tr]:divide-slate-700/80">
@@ -4705,6 +4744,7 @@ export default function PortalApp() {
                     </div>
                   </div>
                 )}
+                {(() => { const c = renderIlceCipleri(yilHucreler); return c ? <div className="px-3.5 py-2 bg-slate-50/70 border-b border-slate-200/80">{renderIlceCipleri(yilHucreler)}</div> : null; })()}
                 <div className="overflow-auto max-h-[calc(100vh-250px)]">
                   <table className="w-full min-w-max text-sm text-left whitespace-nowrap">
                     <thead className="sticky top-0 z-20 bg-slate-800 text-slate-100 text-[11px] font-bold tracking-wider uppercase select-none border-b-2 border-rose-400 [&_tr]:divide-x [&_tr]:divide-slate-700/80">
@@ -5559,7 +5599,8 @@ export default function PortalApp() {
                       </div>
                     );
                   })()}
-                  <div className="overflow-auto max-h-[calc(100vh-250px)]">
+                  {(() => { const c = renderIlceCipleri(dinamikKayitlar); return c ? <div className="px-3.5 py-2 bg-slate-50/70 border-b border-slate-200/80">{renderIlceCipleri(dinamikKayitlar)}</div> : null; })()}
+                <div className="overflow-auto max-h-[calc(100vh-250px)]">
                   <table className="w-full min-w-max text-sm text-left whitespace-nowrap">
                     <thead className="sticky top-0 z-20 bg-slate-800 text-slate-100 text-[11px] font-bold tracking-wider uppercase select-none border-b-2 border-emerald-400 [&_tr]:divide-x [&_tr]:divide-slate-700/80">
                       <tr>
@@ -7523,6 +7564,22 @@ export default function PortalApp() {
                       </div>
                     );
                   })()}
+                  {(crmRow || aydRow || hucRow || dynRow) && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        satirBilgileriniKopyala(
+                          detayHedef.modul,
+                          (crmRow || aydRow || hucRow || dynRow) as unknown as Record<string, unknown>
+                        )
+                      }
+                      className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 hover:text-white transition shrink-0"
+                      title="Bilgileri Kopyala"
+                      aria-label="Bilgileri Kopyala"
+                    >
+                      <Copy className="w-4 h-4" />
+                    </button>
+                  )}
                   <button
                     onClick={() => setDetayHedef(null)}
                     className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 hover:text-white transition shrink-0"
@@ -7904,9 +7961,10 @@ export default function PortalApp() {
           data={raporOnizleme.data}
           baslangicMod={raporOnizleme.mod}
           onClose={() => setRaporOnizleme(null)}
-          onExcelIndir={(fHeaders, fRows) => {
+          onExcelIndir={(fHeaders, fRows, ozelDosyaAdi) => {
             const tarihDamga = new Date().toISOString().slice(0, 10);
-            const dosyaAd = `${raporOnizleme.data.modulBaslik.replace(/[^a-zA-Z0-9ğüşıöçĞÜŞİÖÇ]+/g, "_")}_${tarihDamga}.xlsx`;
+            const temelAd = (ozelDosyaAdi || raporOnizleme.data.modulBaslik).replace(/[^a-zA-Z0-9ğüşıöçĞÜŞİÖÇ_-]+/g, "_").replace(/^_+|_+$/g, "") || "rapor";
+            const dosyaAd = ozelDosyaAdi ? `${temelAd}.xlsx` : `${temelAd}_${tarihDamga}.xlsx`;
             exportRowsToXlsx(dosyaAd, fHeaders, fRows, {
               title: `SİSTEM İŞLETME PORTALI — ${raporOnizleme.data.modulBaslik}`,
               subtitle: `Tarih: ${tarihDamga} • Kayıt Sayısı: ${fRows.length}`,
