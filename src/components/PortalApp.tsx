@@ -3908,7 +3908,7 @@ export default function PortalApp() {
                           <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-900 group-hover:translate-x-0.5 transition shrink-0" />
                         </div>
                       </button>
-                      {duzenleyebilir && m.id !== "goruntulu_teyit" && (
+                      {kullanici.rol !== "izleyici" && m.id !== "goruntulu_teyit" && (
                         <button
                           type="button"
                           onClick={(e) => {
