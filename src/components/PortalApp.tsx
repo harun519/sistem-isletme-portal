@@ -3567,14 +3567,28 @@ export default function PortalApp() {
             </div>
           </div>
 
-          <div className="p-4 border-t border-slate-100">
-            <div className="bg-slate-50 rounded-xl p-3 border border-slate-200/70">
-              <p className="text-xs font-semibold text-slate-700">Modül Kapasitesi</p>
-              <p className="text-[11px] text-slate-500 mt-0.5">{toplamAktifModul} / 20 modül aktif</p>
-              <div className="w-full h-1.5 bg-slate-200 rounded-full mt-2 overflow-hidden">
-                <div className="h-full bg-amber-500 rounded-full" style={{ width: `${Math.min(100, (toplamAktifModul / 20) * 100)}%` }} />
+          <div className={`${menuDar ? "p-2" : "p-4"} border-t border-slate-100`}>
+            {menuDar ? (
+              <div
+                title={`Modül Kapasitesi: ${toplamAktifModul} / 20 modül aktif`}
+                className="bg-slate-50 rounded-xl p-2 border border-slate-200/70 flex flex-col items-center gap-1"
+              >
+                <span className="text-[10px] font-bold text-slate-700 tabular-nums whitespace-nowrap">
+                  {toplamAktifModul}/20
+                </span>
+                <div className="w-full h-1 bg-slate-200 rounded-full overflow-hidden">
+                  <div className="h-full bg-amber-500 rounded-full" style={{ width: `${Math.min(100, (toplamAktifModul / 20) * 100)}%` }} />
+                </div>
               </div>
-            </div>
+            ) : (
+              <div className="bg-slate-50 rounded-xl p-3 border border-slate-200/70">
+                <p className="text-xs font-semibold text-slate-700">Modül Kapasitesi</p>
+                <p className="text-[11px] text-slate-500 mt-0.5">{toplamAktifModul} / 20 modül aktif</p>
+                <div className="w-full h-1.5 bg-slate-200 rounded-full mt-2 overflow-hidden">
+                  <div className="h-full bg-amber-500 rounded-full" style={{ width: `${Math.min(100, (toplamAktifModul / 20) * 100)}%` }} />
+                </div>
+              </div>
+            )}
           </div>
         </aside>
         {menuDar && menuTooltip && (
