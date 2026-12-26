@@ -385,19 +385,30 @@ export default function RaporOnizlemeModal({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Üst Araç Çubuğu */}
-        <div className="bg-slate-900 text-white px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="p-2 rounded-lg bg-amber-500 text-slate-950 shrink-0">
-              {gorunum === "pdf" ? <FileText className="w-4 h-4" /> : <FileSpreadsheet className="w-4 h-4" />}
+        <div className="bg-slate-900 text-white px-4 sm:px-5 py-3 flex flex-col gap-3 shrink-0">
+          <div className="flex items-center justify-between gap-3 w-full">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="p-2 rounded-lg bg-amber-500 text-slate-950 shrink-0">
+                {gorunum === "pdf" ? <FileText className="w-4 h-4" /> : <FileSpreadsheet className="w-4 h-4" />}
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-sm sm:text-base font-bold truncate">
+                  {data.modulBaslik} — Rapor Önizleme
+                </h2>
+                <p className="text-[11px] text-slate-300 truncate">
+                  {aktifRows.length} kayıt • {aktifHeaders.length}/{data.headers.length} sütun
+                </p>
+              </div>
             </div>
-            <div className="min-w-0">
-              <h2 className="text-sm sm:text-base font-bold truncate">
-                {data.modulBaslik} — Rapor Önizleme
-              </h2>
-              <p className="text-[11px] text-slate-300 truncate">
-                {aktifRows.length} kayıt • {aktifHeaders.length}/{data.headers.length} sütun
-              </p>
-            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white transition shrink-0"
+              title="Kapat (ESC)"
+              aria-label="Kapat"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -539,14 +550,6 @@ export default function RaporOnizlemeModal({
               <Download className="w-3.5 h-3.5" /> Excel İndir
             </button>
 
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition"
-              title="Kapat"
-            >
-              <X className="w-4 h-4" />
-            </button>
           </div>
         </div>
 
