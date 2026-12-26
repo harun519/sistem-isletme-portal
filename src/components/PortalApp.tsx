@@ -2919,11 +2919,26 @@ export default function PortalApp() {
   }
 
   useEffect(() => {
-    const onScroll = () => setYukariButonGoster(window.scrollY > 360);
-    window.addEventListener("scroll", onScroll, { passive: true });
-    onScroll();
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
+    const kontrolEt = () => {
+      if (window.scrollY > 180) {
+        setYukariButonGoster(true);
+        return;
+      }
+      const tablolar = document.querySelectorAll("main .overflow-auto");
+      let kaydi = false;
+      tablolar.forEach((el) => {
+        if ((el as HTMLElement).scrollTop > 180) kaydi = true;
+      });
+      setYukariButonGoster(kaydi);
+    };
+    window.addEventListener("scroll", kontrolEt, { passive: true });
+    document.addEventListener("scroll", kontrolEt, { passive: true, capture: true });
+    kontrolEt();
+    return () => {
+      window.removeEventListener("scroll", kontrolEt);
+      document.removeEventListener("scroll", kontrolEt, true);
+    };
+  }, [aktifGorunum]);
 
   const aktifFiltreVar =
     ilceFiltre !== "TÜMÜ" ||
@@ -7694,7 +7709,14 @@ export default function PortalApp() {
       {yukariButonGoster && (
         <button
           type="button"
-          onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+          onClick={() => {
+            window.scrollTo({ top: 0, behavior: "smooth" });
+            document.querySelectorAll("main .overflow-auto").forEach((el) => {
+              if ((el as HTMLElement).scrollTop > 0) {
+                (el as HTMLElement).scrollTo({ top: 0, behavior: "smooth" });
+              }
+            });
+          }}
           title="Yukarı Çık"
           aria-label="Yukarı Çık"
           className={`fixed right-5 z-40 w-9 h-9 rounded-full bg-slate-900 hover:bg-slate-800 text-amber-400 border border-slate-700 shadow-lg flex items-center justify-center transition-all duration-150 hover:-translate-y-0.5 ${
