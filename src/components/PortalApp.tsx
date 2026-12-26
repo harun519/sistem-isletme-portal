@@ -7437,13 +7437,22 @@ export default function PortalApp() {
               ? "bg-rose-600 text-white"
               : "bg-emerald-600 text-white";
 
+        const dynSiraAlani = dynRow
+          ? modulAlanlari(dynRow.modul_kodu).find((a) => isSiraAlani(a))
+          : undefined;
+        const dynGorunenNo = dynRow
+          ? (dynSiraAlani && dynRow.veriler?.[dynSiraAlani.alan_kodu] !== undefined && String(dynRow.veriler?.[dynSiraAlani.alan_kodu]).trim() !== ""
+              ? String(dynRow.veriler[dynSiraAlani.alan_kodu]).trim()
+              : String(Math.max(1, filtreliDinamik.findIndex((x) => x.id === dynRow.id) + 1)))
+          : "";
+
         const kayitBaslik = crmRow
           ? crmRow.talep_no
           : aydRow
             ? aydRow.is_emri_no
             : hucRow
               ? `${hucRow.trafo_id} — ${hucRow.trafo_adi}`
-              : `#${dynRow!.id}`;
+              : `Sıra No: ${dynGorunenNo}`;
 
         const endpoint = crmRow
           ? "/api/crm"
