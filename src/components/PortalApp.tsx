@@ -5793,6 +5793,7 @@ export default function PortalApp() {
                     : "Yönetici tarafından sütun tanımlandığında burada görüntülenecektir."}
                 </div>
               ) : (
+                <>
                 {dinamikKayitlar.length > 0 && (() => {
                 const alanlar = modulAlanlari(ozelModulObj.modul_kodu);
                 const kategoriAlan =
@@ -6149,6 +6150,7 @@ export default function PortalApp() {
                   </table>
                   </div>
                 </div>
+                </>
               )}
             </div>
           )}
