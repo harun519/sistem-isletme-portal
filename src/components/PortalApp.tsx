@@ -394,6 +394,7 @@ export default function PortalApp() {
     text: string;
   } | null>(null);
   const [hucreKopyalandi, setHucreKopyalandi] = useState(false);
+  const hucreKopyaTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [topluOnay, setTopluOnay] = useState<{
     tip: "sil" | "guncelle";
     endpoint: string;
@@ -2399,33 +2400,72 @@ export default function PortalApp() {
     }
   }
 
+  function hucreKopyaGizleGecikmeli() {
+    if (hucreKopyaTimerRef.current) clearTimeout(hucreKopyaTimerRef.current);
+    hucreKopyaTimerRef.current = setTimeout(() => {
+      setHucreKopyaBtn(null);
+    }, 150);
+  }
+
+  function hucreKopyaZamanlayiciIptal() {
+    if (hucreKopyaTimerRef.current) {
+      clearTimeout(hucreKopyaTimerRef.current);
+      hucreKopyaTimerRef.current = null;
+    }
+  }
+
+  async function metinPanoyaKopyala(text: string): Promise<boolean> {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {}
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      ta.style.left = "-9999px";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      document.body.removeChild(ta);
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+
   function tabloHucreHover(e: React.MouseEvent<HTMLElement>) {
+    hucreKopyaZamanlayiciIptal();
     const target = e.target as HTMLElement | null;
     if (!target) return;
     if (target.closest("[data-hucre-kopya-btn]")) return;
     const td = target.closest("tbody td") as HTMLTableCellElement | null;
     if (!td || td.colSpan > 1) {
-      setHucreKopyaBtn(null);
+      hucreKopyaGizleGecikmeli();
       return;
     }
     if (td.querySelector("input, select, button, textarea")) {
-      setHucreKopyaBtn(null);
+      hucreKopyaGizleGecikmeli();
       return;
     }
     const text = (td.innerText || td.textContent || "").trim();
     if (!text || text === "-" || text === "—") {
-      setHucreKopyaBtn(null);
+      hucreKopyaGizleGecikmeli();
       return;
     }
     const rect = td.getBoundingClientRect();
     if (rect.width < 48 || rect.height < 20) {
-      setHucreKopyaBtn(null);
+      hucreKopyaGizleGecikmeli();
       return;
     }
     setHucreKopyalandi(false);
     setHucreKopyaBtn({
-      top: Math.max(8, Math.round(rect.top + rect.height / 2 - 11)),
-      left: Math.min(window.innerWidth - 30, Math.round(rect.right - 26)),
+      top: Math.max(8, Math.round(rect.top + rect.height / 2 - 12)),
+      left: Math.min(window.innerWidth - 32, Math.round(rect.right - 28)),
       text,
     });
   }
@@ -4158,7 +4198,7 @@ export default function PortalApp() {
           </div>
         )}
 
-        <main onClick={tabloHucreTikla} onMouseOver={tabloHucreHover} onMouseLeave={() => setHucreKopyaBtn(null)} className="flex-1 p-3 sm:px-5 sm:py-5 w-full overflow-x-hidden">
+        <main onClick={tabloHucreTikla} onMouseOver={tabloHucreHover} onMouseLeave={hucreKopyaGizleGecikmeli} className="flex-1 p-3 sm:px-5 sm:py-5 w-full overflow-x-hidden">
           <div key={aktifGorunum} className="portal-fade-in space-y-5">
           {hata && <div className="bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-xl text-sm">{hata}</div>}
 
@@ -8654,25 +8694,32 @@ export default function PortalApp() {
           type="button"
           data-hucre-kopya-btn="1"
           style={{ top: hucreKopyaBtn.top, left: hucreKopyaBtn.left }}
-          onMouseLeave={() => setHucreKopyaBtn(null)}
-          onClick={(e) => {
+          onMouseEnter={hucreKopyaZamanlayiciIptal}
+          onMouseLeave={hucreKopyaGizleGecikmeli}
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={async (e) => {
             e.stopPropagation();
-            navigator.clipboard?.writeText(hucreKopyaBtn.text).then(() => {
+            e.preventDefault();
+            const ok = await metinPanoyaKopyala(hucreKopyaBtn.text);
+            if (ok) {
               setHucreKopyalandi(true);
               setKopyaBildirim("Hücre değeri kopyalandı");
               setTimeout(() => setKopyaBildirim(null), 1800);
               setTimeout(() => setHucreKopyalandi(false), 1200);
-            }).catch(() => {});
+            } else {
+              setKopyaBildirim("Kopyalama başarısız oldu");
+              setTimeout(() => setKopyaBildirim(null), 1800);
+            }
           }}
           title="Hücre değerini kopyala"
           aria-label="Hücre değerini kopyala"
-          className={`fixed z-40 w-[22px] h-[22px] inline-flex items-center justify-center rounded-md border shadow-sm transition ${
+          className={`fixed z-40 w-6 h-6 inline-flex items-center justify-center rounded-md border shadow-sm transition cursor-pointer ${
             hucreKopyalandi
               ? "bg-emerald-600 text-white border-emerald-600"
-              : "bg-white/95 hover:bg-slate-900 text-slate-500 hover:text-amber-300 border-slate-300 hover:border-slate-900"
+              : "bg-white hover:bg-slate-900 text-slate-600 hover:text-amber-300 border-slate-300 hover:border-slate-900"
           }`}
         >
-          {hucreKopyalandi ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+          {hucreKopyalandi ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
         </button>
       )}
 
