@@ -3898,7 +3898,7 @@ export default function PortalApp() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-2.5">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
                   {siralaModuller(
                     [
                       {
@@ -3945,7 +3945,7 @@ export default function PortalApp() {
                           id: m.modul_kodu,
                           ad: m.ad.toLocaleUpperCase("tr-TR"),
                           adet: dinamikKayitSayilari[m.modul_kodu] ?? 0,
-                          ozet: m.aciklama || `${modulAlanlari(m.modul_kodu).length} özel sütun`,
+                          ozet: m.aciklama || (dinamikKayitSayilari[m.modul_kodu] ? "Aktif kayıt takibi" : "Açık kayıt yok"),
                           renk: r.topBorder,
                           ikonBg: `border ${r.box}`,
                           ikon: modulIkonGetir(m.modul_kodu, m.ad, "w-4 h-4"),
@@ -3978,7 +3978,7 @@ export default function PortalApp() {
                         <div>
                           <div className="flex items-start justify-between gap-2">
                             <div className="flex flex-col gap-1 min-w-0">
-                              <span className="text-[11px] font-bold text-slate-700 leading-tight line-clamp-1" title={m.ad}>{m.ad}</span>
+                              <span className="text-[11px] font-bold text-slate-700 leading-tight line-clamp-2" title={m.ad}>{m.ad}</span>
                               {gizliKart && kullanici.rol === "admin" && (
                                 <span className="inline-flex items-center gap-1 w-fit text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">
                                   <EyeOff className="w-2.5 h-2.5" /> Gizli
@@ -3989,33 +3989,66 @@ export default function PortalApp() {
                           </div>
                           <p className="text-2xl font-extrabold text-slate-900 mt-1.5 tabular-nums leading-none">{m.adet}</p>
                           {(() => {
-                            let pct: number | null = null;
-                            let barCls = "bg-emerald-500";
+                            // 1) CRM: Sayı ve alt tür kırılım barı
                             if (m.id === "crm" && yilCrmler.length > 0) {
-                              const done = yilCrmler.filter((r) => ["TAMAMLANDI", "ONAYLANDI"].includes(r.durum)).length;
-                              pct = Math.round((done / yilCrmler.length) * 100);
-                              barCls = "bg-sky-500";
-                            } else if (m.id === "aydinlatma" && yilAydinlatmalar.length > 0) {
-                              const done = yilAydinlatmalar.filter((r) => r.durum === "TAMAMLANDI").length;
-                              pct = Math.round((done / yilAydinlatmalar.length) * 100);
-                              barCls = "bg-amber-500";
-                            } else if (m.id === "hucreler" && yilHucreler.length > 0) {
-                              const done = yilHucreler.filter((r) => r.durum === "GİDERİLDİ").length;
-                              pct = Math.round((done / yilHucreler.length) * 100);
-                              barCls = "bg-rose-500";
+                              const guc = crmOzet.guc || 0;
+                              const ilave = crmOzet.ilave || 0;
+                              const diger = Math.max(0, yilCrmler.length - guc - ilave);
+                              const total = yilCrmler.length;
+                              return (
+                                <div className="mt-2 space-y-1">
+                                  <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                                    <div className="bg-blue-600" style={{ width: `${(guc / total) * 100}%` }} title={`Güç Artışı: ${guc}`} />
+                                    <div className="bg-violet-500" style={{ width: `${(ilave / total) * 100}%` }} title={`İlave Trafo: ${ilave}`} />
+                                    {diger > 0 && <div className="bg-slate-300" style={{ width: `${(diger / total) * 100}%` }} title={`Diğer: ${diger}`} />}
+                                  </div>
+                                  <div className="flex items-center justify-between text-[9px] font-medium text-slate-500">
+                                    <span className="text-blue-700">Güç: {guc}</span>
+                                    <span className="text-violet-700">İlave: {ilave}</span>
+                                  </div>
+                                </div>
+                              );
                             }
-                            if (pct === null) return null;
-                            return (
-                              <div className="mt-1.5">
-                                <div className="flex items-center justify-between text-[9px] font-semibold text-slate-500 mb-0.5">
-                                  <span>Tamam</span>
-                                  <span className="tabular-nums">%{pct}</span>
+
+                            // 2) Bekleyen Aydınlatmalar: Süre / Yaşlandırma göstergesi
+                            if (m.id === "aydinlatma" && yilAydinlatmalar.length > 0) {
+                              const kritik = aydOzet.maks >= 30;
+                              return (
+                                <div className="mt-2 flex items-center gap-1.5">
+                                  <span
+                                    className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                      kritik ? "bg-amber-50 text-amber-700 border border-amber-200" : "bg-emerald-50 text-emerald-700"
+                                    }`}
+                                  >
+                                    {kritik ? "Gecikme Var" : "Normal"}
+                                  </span>
                                 </div>
-                                <div className="h-1 w-full rounded-full bg-slate-100 overflow-hidden">
-                                  <div className={`h-full rounded-full ${barCls} transition-all`} style={{ width: `${pct}%` }} />
+                              );
+                            }
+
+                            // 3) Görüntülü Teyit: Tamamlanma / Rapor yüzdesi
+                            if (m.id === "goruntulu_teyit") {
+                              return (
+                                <div className="mt-2 flex items-center gap-1.5">
+                                  <span className="inline-flex items-center rounded-full bg-violet-50 border border-violet-200 px-2 py-0.5 text-[10px] font-semibold text-violet-700">
+                                    {yilGoruntuluTeyitler.length > 0 ? "Haftalık % Takip" : "Rapor Bekliyor"}
+                                  </span>
                                 </div>
-                              </div>
-                            );
+                              );
+                            }
+
+                            // 4) Arızalı Hücreler & 0 kayıtlı diğer modüller
+                            if (m.adet === 0) {
+                              return (
+                                <div className="mt-2">
+                                  <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
+                                    Sorun Yok
+                                  </span>
+                                </div>
+                              );
+                            }
+
+                            return null;
                           })()}
                         </div>
                         <div className="mt-2 pt-1.5 border-t border-slate-100 flex items-center justify-between gap-1.5">
