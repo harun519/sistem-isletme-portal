@@ -387,6 +387,13 @@ export default function PortalApp() {
   const [kullaniciGizliSutunlar, setKullaniciGizliSutunlar] = useState<Record<string, string[]>>({});
   const [sutunMenuAcik, setSutunMenuAcik] = useState<string | null>(null);
   const [kisayolModalAcik, setKisayolModalAcik] = useState(false);
+  const [cevrimici, setCevrimici] = useState(true);
+  const [hucreKopyaBtn, setHucreKopyaBtn] = useState<{
+    top: number;
+    left: number;
+    text: string;
+  } | null>(null);
+  const [hucreKopyalandi, setHucreKopyalandi] = useState(false);
   const [topluOnay, setTopluOnay] = useState<{
     tip: "sil" | "guncelle";
     endpoint: string;
@@ -2392,6 +2399,37 @@ export default function PortalApp() {
     }
   }
 
+  function tabloHucreHover(e: React.MouseEvent<HTMLElement>) {
+    const target = e.target as HTMLElement | null;
+    if (!target) return;
+    if (target.closest("[data-hucre-kopya-btn]")) return;
+    const td = target.closest("tbody td") as HTMLTableCellElement | null;
+    if (!td || td.colSpan > 1) {
+      setHucreKopyaBtn(null);
+      return;
+    }
+    if (td.querySelector("input, select, button, textarea")) {
+      setHucreKopyaBtn(null);
+      return;
+    }
+    const text = (td.innerText || td.textContent || "").trim();
+    if (!text || text === "-" || text === "—") {
+      setHucreKopyaBtn(null);
+      return;
+    }
+    const rect = td.getBoundingClientRect();
+    if (rect.width < 48 || rect.height < 20) {
+      setHucreKopyaBtn(null);
+      return;
+    }
+    setHucreKopyalandi(false);
+    setHucreKopyaBtn({
+      top: Math.max(8, Math.round(rect.top + rect.height / 2 - 11)),
+      left: Math.min(window.innerWidth - 30, Math.round(rect.right - 26)),
+      text,
+    });
+  }
+
   function tabloHucreTikla(e: React.MouseEvent<HTMLElement>) {
     const target = e.target as HTMLElement | null;
     if (!target) return;
@@ -3198,7 +3236,32 @@ export default function PortalApp() {
 
   useEffect(() => {
     setSutunMenuAcik(null);
+    setHucreKopyaBtn(null);
   }, [aktifGorunum]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    setCevrimici(navigator.onLine);
+    const onOnline = () => {
+      setCevrimici(true);
+      setKopyaBildirim("İnternet bağlantısı geri geldi");
+      setTimeout(() => setKopyaBildirim(null), 2600);
+    };
+    const onOffline = () => {
+      setCevrimici(false);
+      setKopyaBildirim("İnternet bağlantısı kesildi — Çevrimdışı");
+      setTimeout(() => setKopyaBildirim(null), 3200);
+    };
+    const onScrollHide = () => setHucreKopyaBtn(null);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    document.addEventListener("scroll", onScrollHide, { passive: true, capture: true });
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+      document.removeEventListener("scroll", onScrollHide, true);
+    };
+  }, []);
 
   useEffect(() => {
     const onGlobalKey = (e: KeyboardEvent) => {
@@ -3819,13 +3882,25 @@ export default function PortalApp() {
               ?
             </button>
 
-            <span className="hidden md:inline-flex items-center gap-1.5 text-xs bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 px-2.5 py-1.5 rounded-full">
-              <span className="relative flex h-2 w-2 shrink-0">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
+            {cevrimici ? (
+              <span className="hidden md:inline-flex items-center gap-1.5 text-xs bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 px-2.5 py-1.5 rounded-full" title="Veritabanı bağlantısı aktif">
+                <span className="relative flex h-2 w-2 shrink-0">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
+                </span>
+                <Database className="w-3.5 h-3.5" /> Neon Canlı
               </span>
-              <Database className="w-3.5 h-3.5" /> Neon Canlı
-            </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => kullanici && verileriYukle(kullanici)}
+                className="inline-flex items-center gap-1.5 text-xs bg-rose-500/20 text-rose-200 border border-rose-500/40 px-2.5 py-1.5 rounded-full font-semibold hover:bg-rose-500/30 transition"
+                title="İnternet bağlantısı yok — tekrar denemek için tıklayın"
+              >
+                <span className="h-2 w-2 rounded-full bg-rose-400 shrink-0" />
+                <AlertTriangle className="w-3.5 h-3.5" /> Çevrimdışı
+              </button>
+            )}
 
             {kullanici.rol === "admin" && (
               <button
@@ -4083,7 +4158,7 @@ export default function PortalApp() {
           </div>
         )}
 
-        <main onClick={tabloHucreTikla} className="flex-1 p-3 sm:px-5 sm:py-5 w-full overflow-x-hidden">
+        <main onClick={tabloHucreTikla} onMouseOver={tabloHucreHover} onMouseLeave={() => setHucreKopyaBtn(null)} className="flex-1 p-3 sm:px-5 sm:py-5 w-full overflow-x-hidden">
           <div key={aktifGorunum} className="portal-fade-in space-y-5">
           {hata && <div className="bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-xl text-sm">{hata}</div>}
 
@@ -8572,6 +8647,33 @@ export default function PortalApp() {
             </div>
           </div>
         </div>
+      )}
+
+      {hucreKopyaBtn && (
+        <button
+          type="button"
+          data-hucre-kopya-btn="1"
+          style={{ top: hucreKopyaBtn.top, left: hucreKopyaBtn.left }}
+          onMouseLeave={() => setHucreKopyaBtn(null)}
+          onClick={(e) => {
+            e.stopPropagation();
+            navigator.clipboard?.writeText(hucreKopyaBtn.text).then(() => {
+              setHucreKopyalandi(true);
+              setKopyaBildirim("Hücre değeri kopyalandı");
+              setTimeout(() => setKopyaBildirim(null), 1800);
+              setTimeout(() => setHucreKopyalandi(false), 1200);
+            }).catch(() => {});
+          }}
+          title="Hücre değerini kopyala"
+          aria-label="Hücre değerini kopyala"
+          className={`fixed z-40 w-[22px] h-[22px] inline-flex items-center justify-center rounded-md border shadow-sm transition ${
+            hucreKopyalandi
+              ? "bg-emerald-600 text-white border-emerald-600"
+              : "bg-white/95 hover:bg-slate-900 text-slate-500 hover:text-amber-300 border-slate-300 hover:border-slate-900"
+          }`}
+        >
+          {hucreKopyalandi ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+        </button>
       )}
 
       {kisayolModalAcik && (
