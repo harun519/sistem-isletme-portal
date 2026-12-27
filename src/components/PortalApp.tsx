@@ -384,7 +384,6 @@ export default function PortalApp() {
   const [sadeceKayitOlanlar, setSadeceKayitOlanlar] = useState(false);
   const [grafikModLimit, setGrafikModLimit] = useState<"top10" | "tumu">("top10");
   const [grafikIlceLimit, setGrafikIlceLimit] = useState<"top6" | "tumu">("tumu");
-  const [modulGrafikAcik, setModulGrafikAcik] = useState(true);
   const kaydetVeYeniRef = useRef(false);
   const [koyuMod, setKoyuMod] = useState(false);
   const [seciliIds, setSeciliIds] = useState<number[]>([]);
@@ -2949,16 +2948,6 @@ export default function PortalApp() {
     return "bg-slate-500";
   }
 
-  function toggleModulGrafik() {
-    setModulGrafikAcik((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem("portal_modul_grafik_acik", next ? "1" : "0");
-      } catch {}
-      return next;
-    });
-  }
-
   function bosTabloIcerik(kod: string, ad: string, baslik: string, altMesaj: string) {
     return (
       <div className="py-10 flex flex-col items-center justify-center gap-2.5 text-center">
@@ -3012,8 +3001,6 @@ export default function PortalApp() {
         const arr = JSON.parse(raw);
         if (Array.isArray(arr)) setSonModuller(arr.filter((x) => typeof x === "string").slice(0, 4));
       }
-      const grRaw = localStorage.getItem("portal_modul_grafik_acik");
-      if (grRaw === "0") setModulGrafikAcik(false);
       const siraRaw = localStorage.getItem("portal_modul_siralama");
       if (siraRaw === "adet_desc" || siraRaw === "ad_asc" || siraRaw === "varsayilan") {
         setModulSiralama(siraRaw);
@@ -4328,37 +4315,6 @@ export default function PortalApp() {
                   )}
                 </div>
               </div>
-              {yilCrmler.length > 0 && (() => {
-                const map = new Map<string, number>();
-                yilCrmler.forEach((r) => {
-                  const k = String(r.surec || "BELİRSİZ").trim();
-                  map.set(k, (map.get(k) || 0) + 1);
-                });
-                const rows = Array.from(map.entries()).sort((a, b) => b[1] - a[1]).slice(0, 6);
-                const max = Math.max(1, rows[0]?.[1] || 1);
-                return (
-                  <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm">
-                    <div className="flex items-center justify-between gap-2 mb-2"><p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">CRM Süreç Kırılımı</p><button type="button" onClick={toggleModulGrafik} className="text-[11px] font-semibold text-slate-500 hover:text-slate-900 transition">{modulGrafikAcik ? "Gizle" : "Grafiği Göster"}</button></div>{modulGrafikAcik && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-5 gap-y-2">
-                      {rows.map(([ad, adet]) => {
-                        const aktif = surecFiltre === ad;
-                        return (
-                          <button key={ad} type="button" onClick={() => setSurecFiltre(aktif ? "TÜMÜ" : ad)} className="text-left group space-y-0.5">
-                            <div className="flex items-center justify-between text-[11px] gap-2">
-                              <span className={`font-semibold truncate ${aktif ? "text-amber-700" : "text-slate-700"}`}>{ad}</span>
-                              <span className="font-bold text-slate-900 tabular-nums shrink-0">{adet}</span>
-                            </div>
-                            <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
-                              <div className={`h-full rounded-full ${aktif ? "bg-amber-500" : "bg-sky-500"}`} style={{ width: `${Math.max(4, Math.round((adet / max) * 100))}%` }} />
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    )}
-                  </div>
-                );
-              })()}
               <div className={`bg-white border rounded-xl shadow-sm overflow-hidden transition-all ${(ilceFiltre !== "TÜMÜ" || yilFiltre !== "TÜMÜ" || arama.trim().length > 0 || sadeceCiftKayit || Object.values(sutunFiltreler).some((a) => a.length > 0)) ? "border-amber-400 ring-2 ring-amber-400/20" : "border-slate-200"}`}>
                 <div className="p-3.5 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center gap-2.5">
                   <div className="relative flex-1 min-w-[220px] max-w-md">
@@ -4663,43 +4619,6 @@ export default function PortalApp() {
                   )}
                 </div>
               </div>
-              {yilAydinlatmalar.length > 0 && (() => {
-                const map = new Map<string, { top: number; adet: number }>();
-                yilAydinlatmalar.forEach((r) => {
-                  const k = String(r.ilce || "BELİRSİZ").trim();
-                  const cur = map.get(k) || { top: 0, adet: 0 };
-                  cur.top += Number(r.bekleme_suresi_gun || 0);
-                  cur.adet += 1;
-                  map.set(k, cur);
-                });
-                const rows = Array.from(map.entries())
-                  .map(([ad, v]) => [ad, v.adet > 0 ? Math.round((v.top / v.adet) * 10) / 10 : 0, v.adet] as const)
-                  .sort((a, b) => b[1] - a[1])
-                  .slice(0, 6);
-                const max = Math.max(1, rows[0]?.[1] || 1);
-                return (
-                  <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm">
-                    <div className="flex items-center justify-between gap-2 mb-2"><p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Ortalama Bekleme Süresi (Gün) — İlçe Bazlı</p><button type="button" onClick={toggleModulGrafik} className="text-[11px] font-semibold text-slate-500 hover:text-slate-900 transition">{modulGrafikAcik ? "Gizle" : "Grafiği Göster"}</button></div>{modulGrafikAcik && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-5 gap-y-2">
-                      {rows.map(([ad, ort, adet]) => {
-                        const aktif = ilceFiltre === ad;
-                        return (
-                          <button key={ad} type="button" onClick={() => setIlceFiltre(aktif ? "TÜMÜ" : ad)} className="text-left group space-y-0.5">
-                            <div className="flex items-center justify-between text-[11px] gap-2">
-                              <span className={`font-semibold truncate ${aktif ? "text-amber-700" : "text-slate-700"}`}>{ad} <span className="text-slate-400">({adet})</span></span>
-                              <span className="font-bold text-slate-900 tabular-nums shrink-0">{ort.toLocaleString("tr-TR")} gün</span>
-                            </div>
-                            <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
-                              <div className={`h-full rounded-full ${aktif ? "bg-amber-600" : "bg-amber-500"}`} style={{ width: `${Math.max(4, Math.round((ort / max) * 100))}%` }} />
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    )}
-                  </div>
-                );
-              })()}
               <div className={`bg-white border rounded-xl shadow-sm overflow-hidden transition-all ${(ilceFiltre !== "TÜMÜ" || yilFiltre !== "TÜMÜ" || arama.trim().length > 0 || sadeceCiftKayit || Object.values(sutunFiltreler).some((a) => a.length > 0)) ? "border-amber-400 ring-2 ring-amber-400/20" : "border-slate-200"}`}>
                 <div className="p-3.5 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center gap-2.5">
                   <div className="relative flex-1 min-w-[220px] max-w-md">
@@ -4968,37 +4887,6 @@ export default function PortalApp() {
                   )}
                 </div>
               </div>
-              {yilHucreler.length > 0 && (() => {
-                const map = new Map<string, number>();
-                yilHucreler.forEach((r) => {
-                  const k = String(r.durum || "BELİRSİZ").trim();
-                  map.set(k, (map.get(k) || 0) + 1);
-                });
-                const rows = Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
-                const max = Math.max(1, rows[0]?.[1] || 1);
-                return (
-                  <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm">
-                    <div className="flex items-center justify-between gap-2 mb-2"><p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Arızalı Hücre Durum Dağılımı</p><button type="button" onClick={toggleModulGrafik} className="text-[11px] font-semibold text-slate-500 hover:text-slate-900 transition">{modulGrafikAcik ? "Gizle" : "Grafiği Göster"}</button></div>{modulGrafikAcik && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-5 gap-y-2">
-                      {rows.map(([ad, adet]) => {
-                        const aktif = hucreDurumFiltre === ad;
-                        return (
-                          <button key={ad} type="button" onClick={() => setHucreDurumFiltre(aktif ? "TÜMÜ" : ad)} className="text-left group space-y-0.5">
-                            <div className="flex items-center justify-between text-[11px] gap-2">
-                              <span className={`font-semibold truncate ${aktif ? "text-rose-700" : "text-slate-700"}`}>{ad}</span>
-                              <span className="font-bold text-slate-900 tabular-nums shrink-0">{adet}</span>
-                            </div>
-                            <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
-                              <div className={`h-full rounded-full ${aktif ? "bg-rose-600" : "bg-rose-500"}`} style={{ width: `${Math.max(4, Math.round((adet / max) * 100))}%` }} />
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    )}
-                  </div>
-                );
-              })()}
               <div className={`bg-white border rounded-xl shadow-sm overflow-hidden transition-all ${(ilceFiltre !== "TÜMÜ" || yilFiltre !== "TÜMÜ" || arama.trim().length > 0 || sadeceCiftKayit || Object.values(sutunFiltreler).some((a) => a.length > 0)) ? "border-amber-400 ring-2 ring-amber-400/20" : "border-slate-200"}`}>
                 <div className="p-3.5 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center gap-2.5">
                   <div className="relative flex-1 min-w-[220px] max-w-md">
@@ -5793,69 +5681,7 @@ export default function PortalApp() {
                     : "Yönetici tarafından sütun tanımlandığında burada görüntülenecektir."}
                 </div>
               ) : (
-                <>
-                {dinamikKayitlar.length > 0 && (() => {
-                const alanlar = modulAlanlari(ozelModulObj.modul_kodu);
-                const kategoriAlan =
-                  alanlar.find((a) => /durum|sonu[cç]|ula[sş][iı]m/i.test(`${a.alan_adi} ${a.alan_kodu}`) && !/a[cç][iı]klama/i.test(a.alan_adi)) ||
-                  alanlar.find((a) => a.alan_tipi === "select" && !/y[iı]l|i[sş]letme|il[cç]e/i.test(`${a.alan_adi} ${a.alan_kodu}`)) ||
-                  alanlar.find((a) => /tipi|t[üu]r[üu]|[cç]e[sş]idi|kategori/i.test(`${a.alan_adi} ${a.alan_kodu}`));
-                if (!kategoriAlan) return null;
-                const map = new Map<string, number>();
-                dinamikKayitlar.forEach((r) => {
-                  const v = String(r.veriler?.[kategoriAlan.alan_kodu] ?? "").trim();
-                  if (!v || v === "-") return;
-                  map.set(v, (map.get(v) || 0) + 1);
-                });
-                if (map.size < 2 || map.size > 12) return null;
-                const rows = Array.from(map.entries()).sort((a, b) => b[1] - a[1]).slice(0, 6);
-                const max = Math.max(1, rows[0]?.[1] || 1);
-                const fKey = `dyn:${kategoriAlan.alan_kodu}`;
-                const seciliVals = sutunFiltreler[fKey] || [];
-                const barCls = modulBarRenk(ozelModulObj.modul_kodu, ozelModulObj.ad);
-                return (
-                  <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm">
-                    <div className="flex items-center justify-between gap-2 mb-2">
-                      <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                        {kategoriAlan.alan_adi} Dağılımı
-                      </p>
-                      <button type="button" onClick={toggleModulGrafik} className="text-[11px] font-semibold text-slate-500 hover:text-slate-900 transition">
-                        {modulGrafikAcik ? "Gizle" : "Grafiği Göster"}
-                      </button>
-                    </div>
-                    {modulGrafikAcik && (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-5 gap-y-2">
-                        {rows.map(([ad, adet]) => {
-                          const aktif = seciliVals.includes(ad);
-                          return (
-                            <button
-                              key={ad}
-                              type="button"
-                              onClick={() => {
-                                setSutunFiltreler((prev) => {
-                                  const cur = prev[fKey] || [];
-                                  const next = cur.includes(ad) ? cur.filter((x) => x !== ad) : [...cur, ad];
-                                  return { ...prev, [fKey]: next };
-                                });
-                              }}
-                              className="text-left group space-y-0.5"
-                            >
-                              <div className="flex items-center justify-between text-[11px] gap-2">
-                                <span className={`font-semibold truncate ${aktif ? "text-amber-700" : "text-slate-700"}`}>{ad}</span>
-                                <span className="font-bold text-slate-900 tabular-nums shrink-0">{adet}</span>
-                              </div>
-                              <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
-                                <div className={`h-full rounded-full ${aktif ? "bg-amber-500" : barCls}`} style={{ width: `${Math.max(4, Math.round((adet / max) * 100))}%` }} />
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
-              <div className={`bg-white border rounded-xl shadow-sm overflow-hidden transition-all ${(ilceFiltre !== "TÜMÜ" || yilFiltre !== "TÜMÜ" || arama.trim().length > 0 || sadeceCiftKayit || Object.values(sutunFiltreler).some((a) => a.length > 0)) ? "border-amber-400 ring-2 ring-amber-400/20" : "border-slate-200"}`}>
+                <div className={`bg-white border rounded-xl shadow-sm overflow-hidden transition-all ${(ilceFiltre !== "TÜMÜ" || yilFiltre !== "TÜMÜ" || arama.trim().length > 0 || sadeceCiftKayit || Object.values(sutunFiltreler).some((a) => a.length > 0)) ? "border-amber-400 ring-2 ring-amber-400/20" : "border-slate-200"}`}>
                   <div className="p-4 bg-slate-50/70 border-b border-slate-200 flex flex-wrap gap-3">
                     <div className="relative flex-1 min-w-[220px]">
                       <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
@@ -6150,7 +5976,6 @@ export default function PortalApp() {
                   </table>
                   </div>
                 </div>
-                </>
               )}
             </div>
           )}
