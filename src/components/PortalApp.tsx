@@ -384,6 +384,17 @@ export default function PortalApp() {
   const [sadeceKayitOlanlar, setSadeceKayitOlanlar] = useState(false);
   const [grafikModLimit, setGrafikModLimit] = useState<"top10" | "tumu">("top10");
   const [grafikIlceLimit, setGrafikIlceLimit] = useState<"top6" | "tumu">("tumu");
+  const [kullaniciGizliSutunlar, setKullaniciGizliSutunlar] = useState<Record<string, string[]>>({});
+  const [sutunMenuAcik, setSutunMenuAcik] = useState<string | null>(null);
+  const [kisayolModalAcik, setKisayolModalAcik] = useState(false);
+  const [topluOnay, setTopluOnay] = useState<{
+    tip: "sil" | "guncelle";
+    endpoint: string;
+    payload?: Record<string, unknown>;
+    ozet: string;
+    adet: number;
+    ilceler: Array<[string, number]>;
+  } | null>(null);
   const kaydetVeYeniRef = useRef(false);
   const [koyuMod, setKoyuMod] = useState(false);
   const [seciliIds, setSeciliIds] = useState<number[]>([]);
@@ -1985,44 +1996,83 @@ export default function PortalApp() {
     setSeciliIds(hepsiSecili ? [] : gorunenIds);
   }
 
-  async function topluSil(endpoint: string) {
-    if (seciliIds.length === 0) return;
-    if (!confirm(`Seçili ${seciliIds.length} kaydı silmek istediğinize emin misiniz?`)) return;
-    setTopluIslemYukleniyor(true);
-    try {
-      const res = await fetch(endpoint, {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ids: seciliIds }),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Toplu silme başarısız.");
-      setSeciliIds([]);
-    setSadeceCiftKayit(false);
-      if (kullanici) await verileriYukle(kullanici);
-    } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : "Toplu silme sırasında hata oluştu.");
-    } finally {
-      setTopluIslemYukleniyor(false);
-    }
+  function seciliIlceOzeti(endpoint: string): Array<[string, number]> {
+    const idSet = new Set(seciliIds);
+    const kaynak: Array<{ id: number; ilce?: string | null }> =
+      endpoint.includes("/api/crm")
+        ? crmler
+        : endpoint.includes("/api/aydinlatma")
+        ? aydinlatmalar
+        : endpoint.includes("/api/hucreler")
+        ? hucreler
+        : dinamikKayitlar;
+    const map = new Map<string, number>();
+    kaynak.forEach((r) => {
+      if (!idSet.has(r.id)) return;
+      const ad = String(r.ilce || "BELİRSİZ").trim().toLocaleUpperCase("tr-TR") || "BELİRSİZ";
+      map.set(ad, (map.get(ad) || 0) + 1);
+    });
+    return Array.from(map.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "tr-TR"));
   }
 
-  async function topluGuncelle(endpoint: string, payload: Record<string, unknown>) {
+  function topluSil(endpoint: string) {
     if (seciliIds.length === 0) return;
+    setTopluOnay({
+      tip: "sil",
+      endpoint,
+      ozet: "Seçili kayıtlar kalıcı olarak silinecek.",
+      adet: seciliIds.length,
+      ilceler: seciliIlceOzeti(endpoint),
+    });
+  }
+
+  function topluGuncelle(endpoint: string, payload: Record<string, unknown>) {
+    if (seciliIds.length === 0) return;
+    let ozet = "Seçili kayıtlar toplu olarak güncellenecek.";
+    if (typeof payload.durum === "string" && payload.durum) {
+      ozet = `Durum → "${payload.durum}" olarak güncellenecek.`;
+    } else if (payload.veriler && typeof payload.veriler === "object") {
+      const entries = Object.entries(payload.veriler as Record<string, unknown>);
+      if (entries.length > 0) {
+        const [k, v] = entries[0];
+        const alanAd = modulAlanlari(aktifGorunum).find((a) => a.alan_kodu === k)?.alan_adi || k;
+        ozet = `${alanAd} → "${String(v || "(Boş)")}" olarak güncellenecek.`;
+      }
+    }
+    setTopluOnay({
+      tip: "guncelle",
+      endpoint,
+      payload,
+      ozet,
+      adet: seciliIds.length,
+      ilceler: seciliIlceOzeti(endpoint),
+    });
+  }
+
+  async function topluOnayYurut() {
+    if (!topluOnay) return;
+    const islem = topluOnay;
+    setTopluOnay(null);
     setTopluIslemYukleniyor(true);
     try {
-      const res = await fetch(endpoint, {
-        method: "PATCH",
+      const res = await fetch(islem.endpoint, {
+        method: islem.tip === "sil" ? "DELETE" : "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ids: seciliIds, ...payload }),
+        body: JSON.stringify(
+          islem.tip === "sil" ? { ids: seciliIds } : { ids: seciliIds, ...(islem.payload || {}) }
+        ),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Toplu güncelleme başarısız.");
+      if (!res.ok) throw new Error(json.error || (islem.tip === "sil" ? "Toplu silme başarısız." : "Toplu güncelleme başarısız."));
       setSeciliIds([]);
-      setTopluDurum("");
+      if (islem.tip === "sil") {
+        setSadeceCiftKayit(false);
+      } else {
+        setTopluDurum("");
+      }
       if (kullanici) await verileriYukle(kullanici);
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : "Toplu güncelleme sırasında hata oluştu.");
+      alert(err instanceof Error ? err.message : "Toplu işlem sırasında hata oluştu.");
     } finally {
       setTopluIslemYukleniyor(false);
     }
@@ -2948,6 +2998,108 @@ export default function PortalApp() {
     return "bg-slate-500";
   }
 
+  function kullaniciSutunGorunur(modul: string, kod: string): boolean {
+    const gizli = kullaniciGizliSutunlar[modul];
+    return !gizli || !gizli.includes(kod);
+  }
+
+  function toggleKullaniciSutun(modul: string, kod: string) {
+    setKullaniciGizliSutunlar((prev) => {
+      const cur = prev[modul] || [];
+      const next = cur.includes(kod) ? cur.filter((x) => x !== kod) : [...cur, kod];
+      const updated = { ...prev, [modul]: next };
+      try {
+        localStorage.setItem("portal_kullanici_gizli_sutunlar", JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+  }
+
+  function sifirlaKullaniciSutun(modul: string) {
+    setKullaniciGizliSutunlar((prev) => {
+      const updated = { ...prev };
+      delete updated[modul];
+      try {
+        localStorage.setItem("portal_kullanici_gizli_sutunlar", JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+  }
+
+  function renderSutunMenu(modul: string, sutunlar: Array<{ kod: string; ad: string }>) {
+    if (sutunlar.length < 2) return null;
+    const gizliSet = new Set(kullaniciGizliSutunlar[modul] || []);
+    const gizliSayi = sutunlar.filter((s) => gizliSet.has(s.kod)).length;
+    const acik = sutunMenuAcik === modul;
+    return (
+      <div className="relative">
+        <button
+          type="button"
+          onClick={() => setSutunMenuAcik(acik ? null : modul)}
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition ${
+            gizliSayi > 0 || acik
+              ? "bg-amber-50 text-amber-800 border-amber-300"
+              : "bg-white hover:bg-slate-50 text-slate-600 border-slate-300"
+          }`}
+          title="Bu modülde tablo sütunlarını gizle/göster (Excel ve raporları etkilemez)"
+        >
+          {gizliSayi > 0 ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+          <span>Sütunlar</span>
+          {gizliSayi > 0 && (
+            <span className="text-[10px] font-bold bg-amber-500 text-slate-950 px-1 rounded-full tabular-nums">
+              -{gizliSayi}
+            </span>
+          )}
+        </button>
+        {acik && (
+          <>
+            <div className="fixed inset-0 z-30" onClick={() => setSutunMenuAcik(null)} />
+            <div className="absolute right-0 mt-1.5 z-40 w-60 bg-white border border-slate-200 rounded-xl shadow-xl p-2 space-y-1">
+              <div className="flex items-center justify-between px-2 py-1 border-b border-slate-100">
+                <span className="text-[11px] font-bold text-slate-700">Sütun Görünürlüğü</span>
+                {gizliSayi > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => sifirlaKullaniciSutun(modul)}
+                    className="text-[10px] font-semibold text-amber-700 hover:underline"
+                  >
+                    Tümünü Göster
+                  </button>
+                )}
+              </div>
+              <div className="max-h-60 overflow-y-auto space-y-0.5 py-1">
+                {sutunlar.map((s) => {
+                  const goster = !gizliSet.has(s.kod);
+                  const sonKalan = goster && sutunlar.length - gizliSayi <= 1;
+                  return (
+                    <label
+                      key={s.kod}
+                      className={`flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs cursor-pointer transition ${
+                        goster ? "text-slate-800 hover:bg-slate-50" : "text-slate-400 hover:bg-slate-50"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={goster}
+                        disabled={sonKalan}
+                        onChange={() => toggleKullaniciSutun(modul, s.kod)}
+                        className="rounded border-slate-300 text-amber-500 focus:ring-amber-400"
+                      />
+                      <span className="truncate">{s.ad}</span>
+                    </label>
+                  );
+                })}
+              </div>
+              <p className="text-[10px] text-slate-400 px-2 pt-1 border-t border-slate-100">
+                Excel ve rapor çıktılarını etkilemez.
+              </p>
+            </div>
+          </>
+        )}
+      </div>
+    );
+  }
+
   function bosTabloIcerik(kod: string, ad: string, baslik: string, altMesaj: string) {
     return (
       <div className="py-10 flex flex-col items-center justify-center gap-2.5 text-center">
@@ -3002,6 +3154,11 @@ export default function PortalApp() {
         if (Array.isArray(arr)) setSonModuller(arr.filter((x) => typeof x === "string").slice(0, 4));
       }
       const siraRaw = localStorage.getItem("portal_modul_siralama");
+      const gsRaw = localStorage.getItem("portal_kullanici_gizli_sutunlar");
+      if (gsRaw) {
+        const parsed = JSON.parse(gsRaw);
+        if (parsed && typeof parsed === "object") setKullaniciGizliSutunlar(parsed);
+      }
       if (siraRaw === "adet_desc" || siraRaw === "ad_asc" || siraRaw === "varsayilan") {
         setModulSiralama(siraRaw);
       }
@@ -3038,6 +3195,65 @@ export default function PortalApp() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [detayHedef, filtreliCrm, filtreliAydinlatma, filtreliHucreler, filtreliDinamik]);
+
+  useEffect(() => {
+    setSutunMenuAcik(null);
+  }, [aktifGorunum]);
+
+  useEffect(() => {
+    const onGlobalKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName || "";
+      const yaziAlani = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || Boolean(target?.isContentEditable);
+
+      if (e.key === "Escape") {
+        if (kisayolModalAcik) setKisayolModalAcik(false);
+        if (sutunMenuAcik) setSutunMenuAcik(null);
+        if (topluOnay) setTopluOnay(null);
+        return;
+      }
+
+      if (yaziAlani || e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if (e.key === "?") {
+        e.preventDefault();
+        setKisayolModalAcik((v) => !v);
+        return;
+      }
+
+      const pencereAcik =
+        modalAcik || komutAcik || Boolean(detayHedef) || Boolean(topluOnay) || sifreModalAcik || excelModalAcik || dinamikExcelModalAcik || Boolean(raporOnizleme) || kisayolModalAcik;
+      if (pencereAcik) return;
+
+      if (e.key === "/") {
+        const aramaEl = document.querySelector('main input[type="text"]') as HTMLInputElement | null;
+        if (aramaEl) {
+          e.preventDefault();
+          aramaEl.focus();
+          aramaEl.select();
+        }
+        return;
+      }
+
+      if (e.key === "r" || e.key === "R") {
+        if (kullanici && !yukleniyor) {
+          e.preventDefault();
+          verileriYukle(kullanici);
+        }
+        return;
+      }
+
+      if (e.key === "n" || e.key === "N") {
+        const isDinamikMod = dinamikModuller.some((m) => m.modul_kodu === aktifGorunum);
+        if (kullanici && (["crm", "aydinlatma", "hucreler"].includes(aktifGorunum) || isDinamikMod)) {
+          e.preventDefault();
+          modalAc(aktifGorunum);
+        }
+      }
+    };
+    window.addEventListener("keydown", onGlobalKey);
+    return () => window.removeEventListener("keydown", onGlobalKey);
+  }, [kisayolModalAcik, sutunMenuAcik, topluOnay, modalAcik, komutAcik, detayHedef, sifreModalAcik, excelModalAcik, dinamikExcelModalAcik, raporOnizleme, kullanici, yukleniyor, aktifGorunum, dinamikModuller]);
 
   useEffect(() => {
     const kontrolEt = () => {
@@ -3591,6 +3807,16 @@ export default function PortalApp() {
               aria-label={koyuMod ? "Açık Moda Geç" : "Koyu Moda Geç"}
             >
               {koyuMod ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setKisayolModalAcik(true)}
+              className="hidden sm:inline-flex items-center justify-center w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-bold transition"
+              title="Klavye kısayolları (?)"
+              aria-label="Klavye kısayolları"
+            >
+              ?
             </button>
 
             <span className="hidden md:inline-flex items-center gap-1.5 text-xs bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 px-2.5 py-1.5 rounded-full">
@@ -4342,6 +4568,7 @@ export default function PortalApp() {
                         Çift Kayıt ({ciftKayitIds.crm.size})
                       </button>
                     )}
+                    {renderSutunMenu("crm", siraliSabitSutunlar("crm").filter((s) => sutunGorunurMu("crm", s.kod)).map((s) => ({ kod: s.kod, ad: s.ad })))}
                     <span className="text-xs font-medium text-slate-500">
                       {filtreliCrm.length} kayıt
                     </span>
@@ -4414,7 +4641,7 @@ export default function PortalApp() {
                           </th>
                         )}
                         {siraliSabitSutunlar("crm")
-                          .filter((s) => sutunGorunurMu("crm", s.kod))
+                          .filter((s) => sutunGorunurMu("crm", s.kod) && kullaniciSutunGorunur("crm", s.kod))
                           .map((s, sIdx) => {
                             const rawVals = crmler.map((r) => (r as Record<string, unknown>)[s.kod]);
                             const sortOpts =
@@ -4481,7 +4708,7 @@ export default function PortalApp() {
                             </td>
                           )}
                           {siraliSabitSutunlar("crm")
-                            .filter((s) => sutunGorunurMu("crm", s.kod))
+                            .filter((s) => sutunGorunurMu("crm", s.kod) && kullaniciSutunGorunur("crm", s.kod))
                             .map((s, sIdx) => {
                               if (s.kod === "talep_no") return <td key={s.kod} className="px-4 py-2.5 font-semibold whitespace-nowrap bg-amber-100/70">{r.talep_no}</td>;
                               if (s.kod === "ilce") return <td key={s.kod} className="px-4 py-2.5 font-medium">{r.ilce}</td>;
@@ -4646,6 +4873,7 @@ export default function PortalApp() {
                         Çift Kayıt ({ciftKayitIds.aydinlatma.size})
                       </button>
                     )}
+                    {renderSutunMenu("aydinlatma", siraliSabitSutunlar("aydinlatma").filter((s) => sutunGorunurMu("aydinlatma", s.kod)).map((s) => ({ kod: s.kod, ad: s.ad })))}
                     <span className="text-xs font-medium text-slate-500">
                       {filtreliAydinlatma.length} kayıt
                     </span>
@@ -4718,7 +4946,7 @@ export default function PortalApp() {
                           </th>
                         )}
                         {siraliSabitSutunlar("aydinlatma")
-                          .filter((s) => sutunGorunurMu("aydinlatma", s.kod))
+                          .filter((s) => sutunGorunurMu("aydinlatma", s.kod) && kullaniciSutunGorunur("aydinlatma", s.kod))
                           .map((s, sIdx) => {
                             const rawVals = aydinlatmalar.map((r) => (r as Record<string, unknown>)[s.kod]);
                             const sortOpts =
@@ -4782,7 +5010,7 @@ export default function PortalApp() {
                             </td>
                           )}
                           {siraliSabitSutunlar("aydinlatma")
-                            .filter((s) => sutunGorunurMu("aydinlatma", s.kod))
+                            .filter((s) => sutunGorunurMu("aydinlatma", s.kod) && kullaniciSutunGorunur("aydinlatma", s.kod))
                             .map((s, sIdx) => {
                               if (s.kod === "is_emri_no") return <td key={s.kod} className="px-4 py-2.5 font-semibold">{r.is_emri_no}</td>;
                               if (s.kod === "ilce") return <td key={s.kod} className="px-4 py-2.5 font-medium">{r.ilce}</td>;
@@ -4914,6 +5142,7 @@ export default function PortalApp() {
                         Çift Kayıt ({ciftKayitIds.hucreler.size})
                       </button>
                     )}
+                    {renderSutunMenu("hucreler", siraliSabitSutunlar("hucreler").filter((s) => sutunGorunurMu("hucreler", s.kod)).map((s) => ({ kod: s.kod, ad: s.ad })))}
                     <span className="text-xs font-medium text-slate-500">
                       {filtreliHucreler.length} kayıt
                     </span>
@@ -4986,7 +5215,7 @@ export default function PortalApp() {
                           </th>
                         )}
                         {siraliSabitSutunlar("hucreler")
-                          .filter((s) => sutunGorunurMu("hucreler", s.kod))
+                          .filter((s) => sutunGorunurMu("hucreler", s.kod) && kullaniciSutunGorunur("hucreler", s.kod))
                           .map((s, sIdx) => {
                             if (s.kod === "sira_no") {
                               return (
@@ -5063,7 +5292,7 @@ export default function PortalApp() {
                             </td>
                           )}
                           {siraliSabitSutunlar("hucreler")
-                            .filter((s) => sutunGorunurMu("hucreler", s.kod))
+                            .filter((s) => sutunGorunurMu("hucreler", s.kod) && kullaniciSutunGorunur("hucreler", s.kod))
                             .map((s, sIdx) => {
                               if (s.kod === "sira_no") return <td key={s.kod} className="px-4 py-2.5">{rowIdx + 1}</td>;
                               if (s.kod === "ilce") return <td key={s.kod} className="px-4 py-2.5 font-medium">{r.ilce}</td>;
@@ -5714,6 +5943,7 @@ export default function PortalApp() {
                           Çift Kayıt ({ciftKayitIds.dinamik.size})
                         </button>
                       )}
+                      {renderSutunMenu(ozelModulObj.modul_kodu, modulAlanlari(ozelModulObj.modul_kodu).map((a) => ({ kod: a.alan_kodu, ad: a.alan_adi })))}
                       <span className="text-xs font-medium text-slate-500">
                         {filtreliDinamik.length} kayıt
                       </span>
@@ -5840,7 +6070,7 @@ export default function PortalApp() {
                             />
                           </th>
                         )}
-                        {modulAlanlari(ozelModulObj.modul_kodu).map((a, aIdx) => {
+                        {modulAlanlari(ozelModulObj.modul_kodu).filter((a) => kullaniciSutunGorunur(ozelModulObj.modul_kodu, a.alan_kodu)).map((a, aIdx) => {
                           const aktifSirali = dinamikSirala.alan === a.alan_kodu;
                           return (
                           <th
@@ -5892,7 +6122,7 @@ export default function PortalApp() {
                               />
                             </td>
                           )}
-                          {modulAlanlari(ozelModulObj.modul_kodu).map((a) => {
+                          {modulAlanlari(ozelModulObj.modul_kodu).filter((a) => kullaniciSutunGorunur(ozelModulObj.modul_kodu, a.alan_kodu)).map((a) => {
                             const hucreVal = String(r.veriler?.[a.alan_kodu] || "");
                             const isSelect = a.alan_tipi === "select" && a.secenekler.length > 0;
                             const isDurumAlan =
@@ -8274,6 +8504,118 @@ export default function PortalApp() {
           </button>
         </div>
       )}
+      {topluOnay && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center p-4"
+          onClick={() => setTopluOnay(null)}
+        >
+          <div
+            className="bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className={`p-2 rounded-xl ${topluOnay.tip === "sil" ? "bg-rose-50 text-rose-600" : "bg-amber-50 text-amber-600"}`}>
+                  <AlertTriangle className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">
+                    {topluOnay.tip === "sil" ? "Toplu Silme Onayı" : "Toplu Güncelleme Onayı"}
+                  </h3>
+                  <p className="text-[11px] text-slate-500">{topluOnay.adet} kayıt etkilenecek</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTopluOnay(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition"
+                aria-label="Kapat"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-3">
+              <p className="text-xs text-slate-700">{topluOnay.ozet}</p>
+              {topluOnay.ilceler.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Etkilenen İlçeler</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {topluOnay.ilceler.map(([ilceAd, adet]) => (
+                      <span
+                        key={ilceAd}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 tabular-nums"
+                      >
+                        {ilceAd} <span className="text-slate-400">({adet})</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="px-5 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setTopluOnay(null)}
+                className="px-3.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition"
+              >
+                Vazgeç
+              </button>
+              <button
+                type="button"
+                onClick={topluOnayYurut}
+                className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg text-white transition ${
+                  topluOnay.tip === "sil" ? "bg-rose-600 hover:bg-rose-700" : "bg-amber-600 hover:bg-amber-700"
+                }`}
+              >
+                {topluOnay.tip === "sil" ? `Evet, ${topluOnay.adet} Kaydı Sil` : `Evet, ${topluOnay.adet} Kaydı Güncelle`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {kisayolModalAcik && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center p-4"
+          onClick={() => setKisayolModalAcik(false)}
+        >
+          <div
+            className="bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-900">Klavye Kısayolları</h3>
+              <button
+                type="button"
+                onClick={() => setKisayolModalAcik(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition"
+                aria-label="Kapat"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 space-y-2 text-xs">
+              {[
+                ["Ctrl + K", "Hızlı arama ve modül geçişi"],
+                ["/", "Aktif modül aramasına odaklan"],
+                ["N", "Aktif modülde yeni kayıt ekle"],
+                ["R", "Verileri yenile"],
+                ["← / →", "Detay penceresinde önceki / sonraki kayıt"],
+                ["?", "Bu kısayol rehberini aç / kapat"],
+                ["Esc", "Açık pencere veya menüyü kapat"],
+              ].map(([tus, aciklama]) => (
+                <div key={tus} className="flex items-center justify-between gap-3 py-1 border-b border-slate-100 last:border-0">
+                  <span className="text-slate-600">{aciklama}</span>
+                  <kbd className="px-2 py-0.5 rounded bg-slate-100 border border-slate-300 text-slate-800 font-semibold text-[11px] shrink-0">
+                    {tus}
+                  </kbd>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       {acikSutunFiltre && (() => {
         const secilen = sutunFiltreler[acikSutunFiltre.key] || [];
         const q = sutunFiltreArama.trim().toLocaleLowerCase("tr-TR");
