@@ -1,0 +1,54 @@
+SİSTEM İŞLETME PORTALI — GENEL BAKIŞ KPI & GRAFİK PANELİ KURULUMU
+====================================================================
+
+1) DOSYAYI YÜKLE:
+   Bu zip içindeki "GenelBakisPanel.tsx" dosyasını GitHub / vscode.dev üzerinde:
+   src/components/GenelBakisPanel.tsx
+   konumuna sürükleyip bırakın.
+
+2) src/components/PortalApp.tsx DOSYASINA EKLENECEK 3 KÜÇÜK PARÇA:
+
+--- A) En üstteki import satırlarının altına ekleyin: ---
+import { GenelBakisKPI, GenelBakisGrafikleri } from "@/components/GenelBakisPanel";
+
+--- B) "TÜM MODÜLLER" başlığının hemen üstüne ekleyin: ---
+<GenelBakisKPI
+  toplamKayit={
+    yilCrmler.length +
+    yilAydinlatmalar.length +
+    yilHucreler.length +
+    yilGoruntuluTeyitler.length +
+    Object.values(dinamikKayitSayilari).reduce((a, b) => a + b, 0)
+  }
+  aydinlatmaToplam={yilAydinlatmalar.length}
+  hucreArizali={hucreOzet.arizali}
+  enYogunAd="SAİDİ, SAİFİ, ODE"
+  enYogunAdet={dinamikKayitSayilari["saidi_saifi_ode"] ?? yilCrmler.length}
+/>
+
+--- C) 5x2 modül kartları grid'inin bittiği </div> satırının hemen altına ekleyin: ---
+<GenelBakisGrafikleri
+  toplamKayit={
+    yilCrmler.length +
+    yilAydinlatmalar.length +
+    yilHucreler.length +
+    yilGoruntuluTeyitler.length +
+    Object.values(dinamikKayitSayilari).reduce((a, b) => a + b, 0)
+  }
+  crmToplam={yilCrmler.length}
+  crmGuc={crmOzet.guc}
+  crmIlave={crmOzet.ilave}
+  aydinlatmaToplam={yilAydinlatmalar.length}
+  aydinlatmaOrt={aydOzet.ort}
+  aydinlatmaMaks={aydOzet.maks}
+  hucreArizali={hucreOzet.arizali}
+  hucreOnarim={hucreOzet.onarim}
+  goruntuluTeyitSayisi={yilGoruntuluTeyitler.length}
+  enYogunAd="SAİDİ, SAİFİ, ODE"
+  enYogunAdet={dinamikKayitSayilari["saidi_saifi_ode"] ?? yilCrmler.length}
+  onModulSec={(id) => sekmeSec(id)}
+/>
+
+3) KAYDET VE GÖNDER:
+   vscode.dev -> Kaynak Denetimi -> Mesaj yaz -> Commit & Push.
+   Vercel 1-2 dakikada otomatik güncelleyecektir.
