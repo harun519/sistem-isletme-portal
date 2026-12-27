@@ -3924,10 +3924,8 @@ export default function PortalApp() {
               }>
             ).filter((m) => !modulKaldirildiMi(m.id) && (kullanici.rol === "admin" || !modulGizliMi(m.id)));
 
-            const toplamKayitSayisi = tumGenelModuller.reduce((acc, m) => acc + m.adet, 0);
             const doluModulSayisi = tumGenelModuller.filter((m) => m.adet > 0).length;
             const modYukSirali = [...tumGenelModuller].sort((a, b) => b.adet - a.adet || a.ad.localeCompare(b.ad, "tr-TR"));
-            const enYogunModul = modYukSirali[0] || null;
             const modGrafikRows = grafikModLimit === "top10" ? modYukSirali.slice(0, 10) : modYukSirali;
             const modGrafikMax = Math.max(1, modGrafikRows[0]?.adet || 1);
 
@@ -3951,64 +3949,11 @@ export default function PortalApp() {
             const ilceYukSirali = Array.from(ilceYukMap.entries())
               .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "tr-TR"))
               .slice(0, 12);
-            const enYogunIlce = ilceYukSirali[0] || null;
             const ilceGrafikMax = Math.max(1, ilceYukSirali[0]?.[1] || 1);
             const bosModulSayisi = tumGenelModuller.length - doluModulSayisi;
 
             return (
             <div className="space-y-5">
-              {/* 4'lü Kısa Üst KPI Şeridi (Tüm Modülleri Otomatik Kapsar) */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-                <div className="bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 shadow-sm flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Toplam Aktif Kayıt</p>
-                    <p className="text-xl font-extrabold text-slate-900 tabular-nums mt-0.5">{toplamKayitSayisi.toLocaleString("tr-TR")}</p>
-                  </div>
-                  <div className="p-2 rounded-lg bg-slate-100 text-slate-700 shrink-0">
-                    <Database className="w-4 h-4" />
-                  </div>
-                </div>
-                <div className="bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 shadow-sm flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Dolu Modül</p>
-                    <p className="text-xl font-extrabold text-slate-900 tabular-nums mt-0.5">
-                      {doluModulSayisi} <span className="text-sm font-semibold text-slate-400">/ {tumGenelModuller.length}</span>
-                    </p>
-                  </div>
-                  <div className="p-2 rounded-lg bg-emerald-50 text-emerald-600 shrink-0">
-                    <Layers className="w-4 h-4" />
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => enYogunModul && sekmeSec(enYogunModul.id)}
-                  className="text-left bg-white border border-slate-200 hover:border-amber-400 rounded-xl px-3.5 py-2.5 shadow-sm flex items-center justify-between gap-2 transition"
-                >
-                  <div className="min-w-0">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">En Yoğun Modül</p>
-                    <p className="text-sm font-extrabold text-slate-900 truncate mt-0.5">{enYogunModul ? enYogunModul.ad : "-"}</p>
-                    <p className="text-[10px] text-amber-600 font-bold tabular-nums">{enYogunModul ? `${enYogunModul.adet} kayıt` : ""}</p>
-                  </div>
-                  <div className="p-2 rounded-lg bg-amber-50 text-amber-600 shrink-0">
-                    <BarChart3 className="w-4 h-4" />
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => enYogunIlce && setIlceFiltre(ilceFiltre === enYogunIlce[0] ? "TÜMÜ" : enYogunIlce[0])}
-                  className="text-left bg-white border border-slate-200 hover:border-sky-400 rounded-xl px-3.5 py-2.5 shadow-sm flex items-center justify-between gap-2 transition"
-                >
-                  <div className="min-w-0">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">En Yoğun İlçe</p>
-                    <p className="text-sm font-extrabold text-slate-900 truncate mt-0.5">{enYogunIlce ? enYogunIlce[0] : "-"}</p>
-                    <p className="text-[10px] text-sky-600 font-bold tabular-nums">{enYogunIlce ? `${enYogunIlce[1]} toplam kayıt` : ""}</p>
-                  </div>
-                  <div className="p-2 rounded-lg bg-sky-50 text-sky-600 shrink-0">
-                    <MapPin className="w-4 h-4" />
-                  </div>
-                </button>
-              </div>
-
               {/* Modül Kartları Izgarası (20+ modüle ölçeklenebilir) */}
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
