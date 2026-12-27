@@ -43,7 +43,7 @@ export function GenelBakisKPI({
   const aksiyonBekleyen = aydinlatmaToplam + hucreArizali;
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-2">
       <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex items-start justify-between">
         <div>
           <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
@@ -145,7 +145,7 @@ export function GenelBakisGrafikleri({
   ];
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mt-5">
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mt-2">
       {/* 1) CRM Süreçleri: Adet Bazlı Kırılım */}
       <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col">
         <div className="flex items-start justify-between mb-3">
@@ -167,7 +167,7 @@ export function GenelBakisGrafikleri({
               <BarChart data={crmData} layout="vertical" margin={{ left: 8, right: 20 }}>
                 <XAxis type="number" hide />
                 <YAxis type="category" dataKey="name" width={78} tick={{ fontSize: 11 }} />
-                <Tooltip formatter={(val: number) => [`${val} kayıt`, "Toplam"]} />
+                <Tooltip formatter={(val) => [`${val} kayıt`, "Toplam"]} />
                 <Bar dataKey="adet" radius={[0, 6, 6, 0]} barSize={22}>
                   {crmData.map((entry) => (
                     <Cell key={entry.name} fill={entry.color} />
@@ -205,7 +205,7 @@ export function GenelBakisGrafikleri({
             <BarChart data={aydData} margin={{ top: 10, right: 12, left: -16, bottom: 0 }}>
               <XAxis dataKey="name" tick={{ fontSize: 11 }} />
               <YAxis tick={{ fontSize: 11 }} />
-              <Tooltip formatter={(val: number) => [`${val} gün`, "Süre"]} />
+              <Tooltip formatter={(val) => [`${val} gün`, "Süre"]} />
               <Bar dataKey="gun" radius={[6, 6, 0, 0]} barSize={42}>
                 {aydData.map((entry) => (
                   <Cell key={entry.name} fill={entry.color} />

@@ -59,6 +59,7 @@ import CopKutusuTab from "@/components/CopKutusuTab";
 import IlceKarnesiView from "@/components/IlceKarnesiView";
 import RaporOnizlemeModal, { RaporPreviewData } from "@/components/RaporOnizlemeModal";
 import loginBg from "@/assets/login-bg.jpg";
+import { GenelBakisKPI, GenelBakisGrafikleri } from "@/components/GenelBakisPanel";
 
 type Ilce = { id: number; ad: string };
 type SecenekRow = { id: number; kategori: string; deger: string; sira: number };
@@ -3845,6 +3846,30 @@ export default function PortalApp() {
 
           {aktifGorunum === "genel" && (
             <div className="space-y-6">
+              {(() => {
+                const adaylar = [
+                  { ad: "CRM SÜREÇLERİ", adet: yilCrmler.length },
+                  { ad: "BEKLEYEN AYDINLATMALAR", adet: yilAydinlatmalar.length },
+                  { ad: "ARIZALI HÜCRELER", adet: yilHucreler.length },
+                  { ad: "GÖRÜNTÜLÜ TEYİT", adet: yilGoruntuluTeyitler.length },
+                  ...dinamikModuller.map((dm) => ({
+                    ad: dm.ad.toUpperCase(),
+                    adet: Number(dinamikKayitSayilari[dm.modul_kodu] ?? 0),
+                  })),
+                ];
+                const enYogun = adaylar.reduce((max, cur) => (cur.adet > max.adet ? cur : max), { ad: "—", adet: 0 });
+                const toplamKayit = adaylar.reduce((acc, cur) => acc + cur.adet, 0);
+                return (
+                  <GenelBakisKPI
+                    toplamKayit={toplamKayit}
+                    aydinlatmaToplam={yilAydinlatmalar.length}
+                    hucreArizali={hucreOzet.arizali}
+                    enYogunAd={enYogun.ad}
+                    enYogunAdet={enYogun.adet}
+                  />
+                );
+              })()}
+
               {/* Modül Kartları Izgarası (20+ modüle ölçeklenebilir) */}
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -4076,6 +4101,38 @@ export default function PortalApp() {
 
                 </div>
               </div>
+
+              {(() => {
+                const adaylar = [
+                  { ad: "CRM SÜREÇLERİ", adet: yilCrmler.length },
+                  { ad: "BEKLEYEN AYDINLATMALAR", adet: yilAydinlatmalar.length },
+                  { ad: "ARIZALI HÜCRELER", adet: yilHucreler.length },
+                  { ad: "GÖRÜNTÜLÜ TEYİT", adet: yilGoruntuluTeyitler.length },
+                  ...dinamikModuller.map((dm) => ({
+                    ad: dm.ad.toUpperCase(),
+                    adet: Number(dinamikKayitSayilari[dm.modul_kodu] ?? 0),
+                  })),
+                ];
+                const enYogun = adaylar.reduce((max, cur) => (cur.adet > max.adet ? cur : max), { ad: "—", adet: 0 });
+                const toplamKayit = adaylar.reduce((acc, cur) => acc + cur.adet, 0);
+                return (
+                  <GenelBakisGrafikleri
+                    toplamKayit={toplamKayit}
+                    crmToplam={yilCrmler.length}
+                    crmGuc={crmOzet.guc}
+                    crmIlave={crmOzet.ilave}
+                    aydinlatmaToplam={yilAydinlatmalar.length}
+                    aydinlatmaOrt={aydOzet.ort}
+                    aydinlatmaMaks={aydOzet.maks}
+                    hucreArizali={hucreOzet.arizali}
+                    hucreOnarim={hucreOzet.onarim}
+                    goruntuluTeyitSayisi={yilGoruntuluTeyitler.length}
+                    enYogunAd={enYogun.ad}
+                    enYogunAdet={enYogun.adet}
+                    onModulSec={(id) => sekmeSec(id)}
+                  />
+                );
+              })()}
             </div>
           )}
 
