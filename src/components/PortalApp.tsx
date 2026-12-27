@@ -59,7 +59,6 @@ import CopKutusuTab from "@/components/CopKutusuTab";
 import IlceKarnesiView from "@/components/IlceKarnesiView";
 import RaporOnizlemeModal, { RaporPreviewData } from "@/components/RaporOnizlemeModal";
 import loginBg from "@/assets/login-bg.jpg";
-import { GenelBakisKPI, GenelBakisGrafikleri } from "@/components/GenelBakisPanel";
 
 type Ilce = { id: number; ad: string };
 type SecenekRow = { id: number; kategori: string; deger: string; sira: number };
@@ -382,6 +381,8 @@ export default function PortalApp() {
   const [sonModuller, setSonModuller] = useState<string[]>([]);
   const [sonYenileme, setSonYenileme] = useState<string>("");
   const [modulSiralama, setModulSiralama] = useState<"varsayilan" | "adet_desc" | "ad_asc">("varsayilan");
+  const [sadeceKayitOlanlar, setSadeceKayitOlanlar] = useState(false);
+  const [grafikModLimit, setGrafikModLimit] = useState<"top10" | "tumu">("top10");
   const kaydetVeYeniRef = useRef(false);
   const [koyuMod, setKoyuMod] = useState(false);
   const [seciliIds, setSeciliIds] = useState<number[]>([]);
@@ -2931,6 +2932,21 @@ export default function PortalApp() {
     setAcikSutunFiltre(null);
   }
 
+  function modulBarRenk(kod: string, ad: string): string {
+    const t = `${kod} ${ad}`.toLocaleUpperCase("tr-TR");
+    if (kod === "crm") return "bg-sky-500";
+    if (kod === "aydinlatma") return "bg-amber-500";
+    if (kod === "hucreler") return "bg-rose-500";
+    if (kod === "goruntulu_teyit") return "bg-violet-500";
+    if (t.includes("VOLTAJ") || t.includes("GERİLİM") || t.includes("ENERJİ")) return "bg-cyan-500";
+    if (t.includes("SAİDİ") || t.includes("SAİFİ") || t.includes("SAIDI") || t.includes("ODE") || t.includes("KESİNTİ")) return "bg-indigo-500";
+    if (t.includes("TRAFO") || t.includes("PANO") || t.includes("DEĞİŞİM")) return "bg-teal-500";
+    if (t.includes("DİREK") || t.includes("ÇÜRÜK") || t.includes("ONARIM") || t.includes("ARIZA")) return "bg-orange-500";
+    if (t.includes("ORMAN") || t.includes("KORİDOR") || t.includes("AĞAÇ") || t.includes("BUDAMA")) return "bg-emerald-500";
+    if (t.includes("KUM") || t.includes("HAVUZ") || t.includes("MALZEME") || t.includes("STOK")) return "bg-lime-500";
+    return "bg-slate-500";
+  }
+
   function bosTabloIcerik(kod: string, ad: string, baslik: string, altMesaj: string) {
     return (
       <div className="py-10 flex flex-col items-center justify-center gap-2.5 text-center">
@@ -3844,39 +3860,181 @@ export default function PortalApp() {
           <div key={aktifGorunum} className="portal-fade-in space-y-5">
           {hata && <div className="bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-xl text-sm">{hata}</div>}
 
-          {aktifGorunum === "genel" && (
-            <div className="space-y-6">
-              {(() => {
-                const adaylar = [
-                  { ad: "CRM SÜREÇLERİ", adet: yilCrmler.length },
-                  { ad: "BEKLEYEN AYDINLATMALAR", adet: yilAydinlatmalar.length },
-                  { ad: "ARIZALI HÜCRELER", adet: yilHucreler.length },
-                  { ad: "GÖRÜNTÜLÜ TEYİT", adet: yilGoruntuluTeyitler.length },
-                  ...dinamikModuller.map((dm) => ({
-                    ad: dm.ad.toUpperCase(),
-                    adet: Number(dinamikKayitSayilari[dm.modul_kodu] ?? 0),
-                  })),
-                ];
-                const enYogun = adaylar.reduce((max, cur) => (cur.adet > max.adet ? cur : max), { ad: "—", adet: 0 });
-                const toplamKayit = adaylar.reduce((acc, cur) => acc + cur.adet, 0);
-                return (
-                  <GenelBakisKPI
-                    toplamKayit={toplamKayit}
-                    aydinlatmaToplam={yilAydinlatmalar.length}
-                    hucreArizali={hucreOzet.arizali}
-                    enYogunAd={enYogun.ad}
-                    enYogunAdet={enYogun.adet}
-                  />
-                );
-              })()}
+          {aktifGorunum === "genel" && (() => {
+            const tumGenelModuller = siralaModuller(
+              [
+                {
+                  id: "crm",
+                  ad: "CRM SÜREÇLERİ",
+                  adet: yilCrmler.length,
+                  ozet: `Güç Artışı: ${crmOzet.guc} • İlave Trafo: ${crmOzet.ilave}`,
+                  renk: "border-t-blue-500 hover:border-blue-400",
+                  ikonBg: "bg-blue-50 text-blue-600",
+                  ikon: <Activity className="w-4 h-4" />,
+                },
+                {
+                  id: "aydinlatma",
+                  ad: "BEKLEYEN AYDINLATMALAR",
+                  adet: yilAydinlatmalar.length,
+                  ozet: `Ort: ${aydOzet.ort.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} gün • Maks: ${aydOzet.maks.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} gün`,
+                  renk: "border-t-amber-500 hover:border-amber-400",
+                  ikonBg: "bg-amber-50 text-amber-600",
+                  ikon: <Lightbulb className="w-4 h-4" />,
+                },
+                {
+                  id: "hucreler",
+                  ad: "ARIZALI HÜCRELER",
+                  adet: yilHucreler.length,
+                  ozet: `Arızalı: ${hucreOzet.arizali} • Onarımda: ${hucreOzet.onarim}`,
+                  renk: "border-t-rose-500 hover:border-rose-400",
+                  ikonBg: "bg-rose-50 text-rose-600",
+                  ikon: <AlertTriangle className="w-4 h-4" />,
+                },
+                {
+                  id: "goruntulu_teyit",
+                  ad: "GÖRÜNTÜLÜ TEYİT",
+                  adet: yilGoruntuluTeyitler.length,
+                  ozet: yilGoruntuluTeyitler[0]
+                    ? `Son: ${yilGoruntuluTeyitler[0].etiket}`
+                    : "Supabase haftalık raporları",
+                  renk: "border-t-violet-500 hover:border-violet-400",
+                  ikonBg: "bg-violet-50 text-violet-600",
+                  ikon: <Video className="w-4 h-4" />,
+                },
+                ...dinamikModuller.map((m) => {
+                  const r = modulIkonRenk(m.modul_kodu, m.ad);
+                  return {
+                    id: m.modul_kodu,
+                    ad: m.ad.toLocaleUpperCase("tr-TR"),
+                    adet: dinamikKayitSayilari[m.modul_kodu] ?? 0,
+                    ozet: m.aciklama || `${modulAlanlari(m.modul_kodu).length} özel sütun`,
+                    renk: r.topBorder,
+                    ikonBg: `border ${r.box}`,
+                    ikon: modulIkonGetir(m.modul_kodu, m.ad, "w-4 h-4"),
+                  };
+                }),
+              ] as Array<{
+                id: string;
+                ad: string;
+                adet: number;
+                ozet: string;
+                renk: string;
+                ikonBg: string;
+                ikon: React.ReactNode;
+              }>
+            ).filter((m) => !modulKaldirildiMi(m.id) && (kullanici.rol === "admin" || !modulGizliMi(m.id)));
+
+            const toplamKayitSayisi = tumGenelModuller.reduce((acc, m) => acc + m.adet, 0);
+            const doluModulSayisi = tumGenelModuller.filter((m) => m.adet > 0).length;
+            const modYukSirali = [...tumGenelModuller].sort((a, b) => b.adet - a.adet || a.ad.localeCompare(b.ad, "tr-TR"));
+            const enYogunModul = modYukSirali[0] || null;
+            const modGrafikRows = grafikModLimit === "top10" ? modYukSirali.slice(0, 10) : modYukSirali;
+            const modGrafikMax = Math.max(1, modGrafikRows[0]?.adet || 1);
+
+            const ilceYukMap = new Map<string, number>();
+            const ekleIlce = (ad?: string | null) => {
+              const temiz = String(ad || "").trim().toLocaleUpperCase("tr-TR");
+              if (!temiz || temiz === "-") return;
+              ilceYukMap.set(temiz, (ilceYukMap.get(temiz) || 0) + 1);
+            };
+            if (!modulKaldirildiMi("crm") && (kullanici.rol === "admin" || !modulGizliMi("crm"))) yilCrmler.forEach((r) => ekleIlce(r.ilce));
+            if (!modulKaldirildiMi("aydinlatma") && (kullanici.rol === "admin" || !modulGizliMi("aydinlatma"))) yilAydinlatmalar.forEach((r) => ekleIlce(r.ilce));
+            if (!modulKaldirildiMi("hucreler") && (kullanici.rol === "admin" || !modulGizliMi("hucreler"))) yilHucreler.forEach((r) => ekleIlce(r.ilce));
+            dinamikKayitlar.forEach((r) => {
+              if (modulKaldirildiMi(r.modul_kodu) || (kullanici.rol !== "admin" && modulGizliMi(r.modul_kodu))) return;
+              if (yilFiltre !== "TÜMÜ") {
+                const vStr = JSON.stringify(r.veriler || {});
+                if (!vStr.includes(yilFiltre)) return;
+              }
+              ekleIlce(r.ilce);
+            });
+            const ilceYukSirali = Array.from(ilceYukMap.entries())
+              .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "tr-TR"))
+              .slice(0, 12);
+            const enYogunIlce = ilceYukSirali[0] || null;
+            const ilceGrafikMax = Math.max(1, ilceYukSirali[0]?.[1] || 1);
+            const bosModulSayisi = tumGenelModuller.length - doluModulSayisi;
+
+            return (
+            <div className="space-y-5">
+              {/* 4'lü Kısa Üst KPI Şeridi (Tüm Modülleri Otomatik Kapsar) */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                <div className="bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 shadow-sm flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Toplam Aktif Kayıt</p>
+                    <p className="text-xl font-extrabold text-slate-900 tabular-nums mt-0.5">{toplamKayitSayisi.toLocaleString("tr-TR")}</p>
+                  </div>
+                  <div className="p-2 rounded-lg bg-slate-100 text-slate-700 shrink-0">
+                    <Database className="w-4 h-4" />
+                  </div>
+                </div>
+                <div className="bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 shadow-sm flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Dolu Modül</p>
+                    <p className="text-xl font-extrabold text-slate-900 tabular-nums mt-0.5">
+                      {doluModulSayisi} <span className="text-sm font-semibold text-slate-400">/ {tumGenelModuller.length}</span>
+                    </p>
+                  </div>
+                  <div className="p-2 rounded-lg bg-emerald-50 text-emerald-600 shrink-0">
+                    <Layers className="w-4 h-4" />
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => enYogunModul && sekmeSec(enYogunModul.id)}
+                  className="text-left bg-white border border-slate-200 hover:border-amber-400 rounded-xl px-3.5 py-2.5 shadow-sm flex items-center justify-between gap-2 transition"
+                >
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">En Yoğun Modül</p>
+                    <p className="text-sm font-extrabold text-slate-900 truncate mt-0.5">{enYogunModul ? enYogunModul.ad : "-"}</p>
+                    <p className="text-[10px] text-amber-600 font-bold tabular-nums">{enYogunModul ? `${enYogunModul.adet} kayıt` : ""}</p>
+                  </div>
+                  <div className="p-2 rounded-lg bg-amber-50 text-amber-600 shrink-0">
+                    <BarChart3 className="w-4 h-4" />
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => enYogunIlce && setIlceFiltre(ilceFiltre === enYogunIlce[0] ? "TÜMÜ" : enYogunIlce[0])}
+                  className="text-left bg-white border border-slate-200 hover:border-sky-400 rounded-xl px-3.5 py-2.5 shadow-sm flex items-center justify-between gap-2 transition"
+                >
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">En Yoğun İlçe</p>
+                    <p className="text-sm font-extrabold text-slate-900 truncate mt-0.5">{enYogunIlce ? enYogunIlce[0] : "-"}</p>
+                    <p className="text-[10px] text-sky-600 font-bold tabular-nums">{enYogunIlce ? `${enYogunIlce[1]} toplam kayıt` : ""}</p>
+                  </div>
+                  <div className="p-2 rounded-lg bg-sky-50 text-sky-600 shrink-0">
+                    <MapPin className="w-4 h-4" />
+                  </div>
+                </button>
+              </div>
 
               {/* Modül Kartları Izgarası (20+ modüle ölçeklenebilir) */}
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <h3 className="text-sm font-bold uppercase tracking-wider text-slate-700">
-                    Tüm Modüller ({toplamAktifModul})
+                    Tüm Modüller ({tumGenelModuller.length})
                   </h3>
-                  <div className="flex items-center gap-2 w-full sm:w-auto">
+                  <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                    {bosModulSayisi > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setSadeceKayitOlanlar((v) => !v)}
+                        className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-xl border shrink-0 transition ${
+                          sadeceKayitOlanlar
+                            ? "bg-slate-900 text-amber-300 border-slate-900"
+                            : "bg-white hover:bg-slate-50 text-slate-700 border-slate-300"
+                        }`}
+                        title="Kayıt sayısı 0 olan modülleri gizle/göster"
+                      >
+                        <span>Sadece kayıt olanlar</span>
+                        {sadeceKayitOlanlar && (
+                          <span className="text-[10px] font-bold bg-amber-500 text-slate-950 px-1.5 rounded-full tabular-nums">
+                            -{bosModulSayisi}
+                          </span>
+                        )}
+                      </button>
+                    )}
                     <select
                       value={modulSiralama}
                       onChange={(e) => {
@@ -3923,70 +4081,9 @@ export default function PortalApp() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
-                  {siralaModuller(
-                    [
-                      {
-                        id: "crm",
-                        ad: "CRM SÜREÇLERİ",
-                        adet: yilCrmler.length,
-                        ozet: `Güç Artışı: ${crmOzet.guc} • İlave Trafo: ${crmOzet.ilave}`,
-                        renk: "border-t-blue-500 hover:border-blue-400",
-                        ikonBg: "bg-blue-50 text-blue-600",
-                        ikon: <Activity className="w-4 h-4" />,
-                      },
-                      {
-                        id: "aydinlatma",
-                        ad: "BEKLEYEN AYDINLATMALAR",
-                        adet: yilAydinlatmalar.length,
-                        ozet: `Ort: ${aydOzet.ort.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} gün • Maks: ${aydOzet.maks.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} gün`,
-                        renk: "border-t-amber-500 hover:border-amber-400",
-                        ikonBg: "bg-amber-50 text-amber-600",
-                        ikon: <Lightbulb className="w-4 h-4" />,
-                      },
-                      {
-                        id: "hucreler",
-                        ad: "ARIZALI HÜCRELER",
-                        adet: yilHucreler.length,
-                        ozet: `Arızalı: ${hucreOzet.arizali} • Onarımda: ${hucreOzet.onarim}`,
-                        renk: "border-t-rose-500 hover:border-rose-400",
-                        ikonBg: "bg-rose-50 text-rose-600",
-                        ikon: <AlertTriangle className="w-4 h-4" />,
-                      },
-                      {
-                        id: "goruntulu_teyit",
-                        ad: "GÖRÜNTÜLÜ TEYİT",
-                        adet: yilGoruntuluTeyitler.length,
-                        ozet: yilGoruntuluTeyitler[0]
-                          ? `Son: ${yilGoruntuluTeyitler[0].etiket}`
-                          : "Supabase haftalık raporları",
-                        renk: "border-t-violet-500 hover:border-violet-400",
-                        ikonBg: "bg-violet-50 text-violet-600",
-                        ikon: <Video className="w-4 h-4" />,
-                      },
-                      ...dinamikModuller.map((m) => {
-                        const r = modulIkonRenk(m.modul_kodu, m.ad);
-                        return {
-                          id: m.modul_kodu,
-                          ad: m.ad.toLocaleUpperCase("tr-TR"),
-                          adet: dinamikKayitSayilari[m.modul_kodu] ?? 0,
-                          ozet: m.aciklama || (dinamikKayitSayilari[m.modul_kodu] ? "Aktif kayıt takibi" : "Açık kayıt yok"),
-                          renk: r.topBorder,
-                          ikonBg: `border ${r.box}`,
-                          ikon: modulIkonGetir(m.modul_kodu, m.ad, "w-4 h-4"),
-                        };
-                      }),
-                    ] as Array<{
-                      id: string;
-                      ad: string;
-                      adet: number;
-                      ozet: string;
-                      renk: string;
-                      ikonBg: string;
-                      ikon: React.ReactNode;
-                    }>
-                  )
-                    .filter((m) => !modulKaldirildiMi(m.id) && (kullanici.rol === "admin" || !modulGizliMi(m.id)) && (!modulArama.trim() || m.ad.toLocaleLowerCase("tr-TR").includes(modulArama.trim().toLocaleLowerCase("tr-TR"))))
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-2.5">
+                  {tumGenelModuller
+                    .filter((m) => (!sadeceKayitOlanlar || m.adet > 0) && (!modulArama.trim() || m.ad.toLocaleLowerCase("tr-TR").includes(modulArama.trim().toLocaleLowerCase("tr-TR"))))
                     .sort((a, b) => {
                       if (modulSiralama === "adet_desc") return b.adet - a.adet || a.ad.localeCompare(b.ad, "tr-TR");
                       if (modulSiralama === "ad_asc") return a.ad.localeCompare(b.ad, "tr-TR");
@@ -4003,7 +4100,7 @@ export default function PortalApp() {
                         <div>
                           <div className="flex items-start justify-between gap-2">
                             <div className="flex flex-col gap-1 min-w-0">
-                              <span className="text-[11px] font-bold text-slate-700 leading-tight line-clamp-2" title={m.ad}>{m.ad}</span>
+                              <span className="text-[11px] font-bold text-slate-700 leading-tight line-clamp-1" title={m.ad}>{m.ad}</span>
                               {gizliKart && kullanici.rol === "admin" && (
                                 <span className="inline-flex items-center gap-1 w-fit text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">
                                   <EyeOff className="w-2.5 h-2.5" /> Gizli
@@ -4014,66 +4111,33 @@ export default function PortalApp() {
                           </div>
                           <p className="text-2xl font-extrabold text-slate-900 mt-1.5 tabular-nums leading-none">{m.adet}</p>
                           {(() => {
-                            // 1) CRM: Sayı ve alt tür kırılım barı
+                            let pct: number | null = null;
+                            let barCls = "bg-emerald-500";
                             if (m.id === "crm" && yilCrmler.length > 0) {
-                              const guc = crmOzet.guc || 0;
-                              const ilave = crmOzet.ilave || 0;
-                              const diger = Math.max(0, yilCrmler.length - guc - ilave);
-                              const total = yilCrmler.length;
-                              return (
-                                <div className="mt-2 space-y-1">
-                                  <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                                    <div className="bg-blue-600" style={{ width: `${(guc / total) * 100}%` }} title={`Güç Artışı: ${guc}`} />
-                                    <div className="bg-violet-500" style={{ width: `${(ilave / total) * 100}%` }} title={`İlave Trafo: ${ilave}`} />
-                                    {diger > 0 && <div className="bg-slate-300" style={{ width: `${(diger / total) * 100}%` }} title={`Diğer: ${diger}`} />}
-                                  </div>
-                                  <div className="flex items-center justify-between text-[9px] font-medium text-slate-500">
-                                    <span className="text-blue-700">Güç: {guc}</span>
-                                    <span className="text-violet-700">İlave: {ilave}</span>
-                                  </div>
-                                </div>
-                              );
+                              const done = yilCrmler.filter((r) => ["TAMAMLANDI", "ONAYLANDI"].includes(r.durum)).length;
+                              pct = Math.round((done / yilCrmler.length) * 100);
+                              barCls = "bg-sky-500";
+                            } else if (m.id === "aydinlatma" && yilAydinlatmalar.length > 0) {
+                              const done = yilAydinlatmalar.filter((r) => r.durum === "TAMAMLANDI").length;
+                              pct = Math.round((done / yilAydinlatmalar.length) * 100);
+                              barCls = "bg-amber-500";
+                            } else if (m.id === "hucreler" && yilHucreler.length > 0) {
+                              const done = yilHucreler.filter((r) => r.durum === "GİDERİLDİ").length;
+                              pct = Math.round((done / yilHucreler.length) * 100);
+                              barCls = "bg-rose-500";
                             }
-
-                            // 2) Bekleyen Aydınlatmalar: Süre / Yaşlandırma göstergesi
-                            if (m.id === "aydinlatma" && yilAydinlatmalar.length > 0) {
-                              const kritik = aydOzet.maks >= 30;
-                              return (
-                                <div className="mt-2 flex items-center gap-1.5">
-                                  <span
-                                    className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                                      kritik ? "bg-amber-50 text-amber-700 border border-amber-200" : "bg-emerald-50 text-emerald-700"
-                                    }`}
-                                  >
-                                    {kritik ? "Gecikme Var" : "Normal"}
-                                  </span>
+                            if (pct === null) return null;
+                            return (
+                              <div className="mt-1.5">
+                                <div className="flex items-center justify-between text-[9px] font-semibold text-slate-500 mb-0.5">
+                                  <span>Tamam</span>
+                                  <span className="tabular-nums">%{pct}</span>
                                 </div>
-                              );
-                            }
-
-                            // 3) Görüntülü Teyit: Tamamlanma / Rapor yüzdesi
-                            if (m.id === "goruntulu_teyit") {
-                              return (
-                                <div className="mt-2 flex items-center gap-1.5">
-                                  <span className="inline-flex items-center rounded-full bg-violet-50 border border-violet-200 px-2 py-0.5 text-[10px] font-semibold text-violet-700">
-                                    {yilGoruntuluTeyitler.length > 0 ? "Haftalık % Takip" : "Rapor Bekliyor"}
-                                  </span>
+                                <div className="h-1 w-full rounded-full bg-slate-100 overflow-hidden">
+                                  <div className={`h-full rounded-full ${barCls} transition-all`} style={{ width: `${pct}%` }} />
                                 </div>
-                              );
-                            }
-
-                            // 4) Arızalı Hücreler & 0 kayıtlı diğer modüller
-                            if (m.adet === 0) {
-                              return (
-                                <div className="mt-2">
-                                  <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
-                                    Sorun Yok
-                                  </span>
-                                </div>
-                              );
-                            }
-
-                            return null;
+                              </div>
+                            );
                           })()}
                         </div>
                         <div className="mt-2 pt-1.5 border-t border-slate-100 flex items-center justify-between gap-1.5">
@@ -4102,39 +4166,113 @@ export default function PortalApp() {
                 </div>
               </div>
 
-              {(() => {
-                const adaylar = [
-                  { ad: "CRM SÜREÇLERİ", adet: yilCrmler.length },
-                  { ad: "BEKLEYEN AYDINLATMALAR", adet: yilAydinlatmalar.length },
-                  { ad: "ARIZALI HÜCRELER", adet: yilHucreler.length },
-                  { ad: "GÖRÜNTÜLÜ TEYİT", adet: yilGoruntuluTeyitler.length },
-                  ...dinamikModuller.map((dm) => ({
-                    ad: dm.ad.toUpperCase(),
-                    adet: Number(dinamikKayitSayilari[dm.modul_kodu] ?? 0),
-                  })),
-                ];
-                const enYogun = adaylar.reduce((max, cur) => (cur.adet > max.adet ? cur : max), { ad: "—", adet: 0 });
-                const toplamKayit = adaylar.reduce((acc, cur) => acc + cur.adet, 0);
-                return (
-                  <GenelBakisGrafikleri
-                    toplamKayit={toplamKayit}
-                    crmToplam={yilCrmler.length}
-                    crmGuc={crmOzet.guc}
-                    crmIlave={crmOzet.ilave}
-                    aydinlatmaToplam={yilAydinlatmalar.length}
-                    aydinlatmaOrt={aydOzet.ort}
-                    aydinlatmaMaks={aydOzet.maks}
-                    hucreArizali={hucreOzet.arizali}
-                    hucreOnarim={hucreOzet.onarim}
-                    goruntuluTeyitSayisi={yilGoruntuluTeyitler.length}
-                    enYogunAd={enYogun.ad}
-                    enYogunAdet={enYogun.adet}
-                    onModulSec={(id) => sekmeSec(id)}
-                  />
-                );
-              })()}
+              {/* 2 Ortak Grafik (Otomatik Ölçeklenir — Tüm 20+ Modülü Kapsar) */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {/* 1. Modül Bazlı İş Yükü (Sıralı Yatay Bar) */}
+                <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h4 className="text-sm font-bold text-slate-900">Modül Bazlı İş Yükü</h4>
+                      <p className="text-[11px] text-slate-500">Kayıt sayısına göre sıralı (tıklayıp modüle gidin)</p>
+                    </div>
+                    {modYukSirali.length > 10 && (
+                      <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-[11px] font-semibold">
+                        <button
+                          type="button"
+                          onClick={() => setGrafikModLimit("top10")}
+                          className={`px-2 py-0.5 rounded-md transition ${grafikModLimit === "top10" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}
+                        >
+                          İlk 10
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setGrafikModLimit("tumu")}
+                          className={`px-2 py-0.5 rounded-md transition ${grafikModLimit === "tumu" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}
+                        >
+                          Tümü ({modYukSirali.length})
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  <div className="space-y-2">
+                    {modGrafikRows.map((m) => {
+                      const pct = Math.max(m.adet > 0 ? 3 : 0, Math.round((m.adet / modGrafikMax) * 100));
+                      return (
+                        <button
+                          key={`chart-${m.id}`}
+                          type="button"
+                          onClick={() => sekmeSec(m.id)}
+                          className="w-full text-left group space-y-0.5"
+                        >
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="font-semibold text-slate-700 group-hover:text-slate-950 truncate">{m.ad}</span>
+                            <span className="font-bold text-slate-900 tabular-nums shrink-0">{m.adet.toLocaleString("tr-TR")}</span>
+                          </div>
+                          <div className="h-2.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all duration-300 ${modulBarRenk(m.id, m.ad)} group-hover:opacity-85`}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 2. İlçe Bazlı Toplam Yük (Tek Grafik) */}
+                <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h4 className="text-sm font-bold text-slate-900">İlçe Bazlı Toplam Yük</h4>
+                      <p className="text-[11px] text-slate-500">Tüm aktif modüllerdeki kayıtların ilçe dağılımı</p>
+                    </div>
+                    {ilceFiltre !== "TÜMÜ" && (
+                      <button
+                        type="button"
+                        onClick={() => setIlceFiltre("TÜMÜ")}
+                        className="text-[11px] font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-300 px-2 py-0.5 rounded-full transition"
+                      >
+                        {ilceFiltre} ×
+                      </button>
+                    )}
+                  </div>
+                  {ilceYukSirali.length === 0 ? (
+                    <div className="py-8 text-center text-xs text-slate-400">İlçe bazlı görüntülenecek kayıt bulunamadı.</div>
+                  ) : (
+                    <div className="space-y-2">
+                      {ilceYukSirali.map(([ilceAd, adet]) => {
+                        const pct = Math.max(3, Math.round((adet / ilceGrafikMax) * 100));
+                        const aktifIlce = ilceFiltre === ilceAd;
+                        return (
+                          <button
+                            key={`ilce-chart-${ilceAd}`}
+                            type="button"
+                            onClick={() => setIlceFiltre(aktifIlce ? "TÜMÜ" : ilceAd)}
+                            className="w-full text-left group space-y-0.5"
+                          >
+                            <div className="flex items-center justify-between gap-2 text-xs">
+                              <span className={`font-semibold truncate ${aktifIlce ? "text-amber-700" : "text-slate-700 group-hover:text-slate-950"}`}>
+                                {ilceAd}
+                              </span>
+                              <span className="font-bold text-slate-900 tabular-nums shrink-0">{adet.toLocaleString("tr-TR")}</span>
+                            </div>
+                            <div className="h-2.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                              <div
+                                className={`h-full rounded-full transition-all duration-300 ${aktifIlce ? "bg-amber-500" : "bg-sky-500 group-hover:bg-sky-600"}`}
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
-          )}
+            );
+          })()}
 
           {aktifGorunum === "ilce_karnesi" && (
             <IlceKarnesiView
@@ -4210,6 +4348,36 @@ export default function PortalApp() {
                   )}
                 </div>
               </div>
+              {yilCrmler.length > 0 && (() => {
+                const map = new Map<string, number>();
+                yilCrmler.forEach((r) => {
+                  const k = String(r.surec || "BELİRSİZ").trim();
+                  map.set(k, (map.get(k) || 0) + 1);
+                });
+                const rows = Array.from(map.entries()).sort((a, b) => b[1] - a[1]).slice(0, 6);
+                const max = Math.max(1, rows[0]?.[1] || 1);
+                return (
+                  <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">CRM Süreç Kırılımı</p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-5 gap-y-2">
+                      {rows.map(([ad, adet]) => {
+                        const aktif = surecFiltre === ad;
+                        return (
+                          <button key={ad} type="button" onClick={() => setSurecFiltre(aktif ? "TÜMÜ" : ad)} className="text-left group space-y-0.5">
+                            <div className="flex items-center justify-between text-[11px] gap-2">
+                              <span className={`font-semibold truncate ${aktif ? "text-amber-700" : "text-slate-700"}`}>{ad}</span>
+                              <span className="font-bold text-slate-900 tabular-nums shrink-0">{adet}</span>
+                            </div>
+                            <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+                              <div className={`h-full rounded-full ${aktif ? "bg-amber-500" : "bg-sky-500"}`} style={{ width: `${Math.max(4, Math.round((adet / max) * 100))}%` }} />
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
               <div className={`bg-white border rounded-xl shadow-sm overflow-hidden transition-all ${(ilceFiltre !== "TÜMÜ" || yilFiltre !== "TÜMÜ" || arama.trim().length > 0 || sadeceCiftKayit || Object.values(sutunFiltreler).some((a) => a.length > 0)) ? "border-amber-400 ring-2 ring-amber-400/20" : "border-slate-200"}`}>
                 <div className="p-3.5 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center gap-2.5">
                   <div className="relative flex-1 min-w-[220px] max-w-md">
@@ -4514,6 +4682,42 @@ export default function PortalApp() {
                   )}
                 </div>
               </div>
+              {yilAydinlatmalar.length > 0 && (() => {
+                const map = new Map<string, { top: number; adet: number }>();
+                yilAydinlatmalar.forEach((r) => {
+                  const k = String(r.ilce || "BELİRSİZ").trim();
+                  const cur = map.get(k) || { top: 0, adet: 0 };
+                  cur.top += Number(r.bekleme_suresi_gun || 0);
+                  cur.adet += 1;
+                  map.set(k, cur);
+                });
+                const rows = Array.from(map.entries())
+                  .map(([ad, v]) => [ad, v.adet > 0 ? Math.round((v.top / v.adet) * 10) / 10 : 0, v.adet] as const)
+                  .sort((a, b) => b[1] - a[1])
+                  .slice(0, 6);
+                const max = Math.max(1, rows[0]?.[1] || 1);
+                return (
+                  <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">Ortalama Bekleme Süresi (Gün) — İlçe Bazlı</p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-5 gap-y-2">
+                      {rows.map(([ad, ort, adet]) => {
+                        const aktif = ilceFiltre === ad;
+                        return (
+                          <button key={ad} type="button" onClick={() => setIlceFiltre(aktif ? "TÜMÜ" : ad)} className="text-left group space-y-0.5">
+                            <div className="flex items-center justify-between text-[11px] gap-2">
+                              <span className={`font-semibold truncate ${aktif ? "text-amber-700" : "text-slate-700"}`}>{ad} <span className="text-slate-400">({adet})</span></span>
+                              <span className="font-bold text-slate-900 tabular-nums shrink-0">{ort.toLocaleString("tr-TR")} gün</span>
+                            </div>
+                            <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+                              <div className={`h-full rounded-full ${aktif ? "bg-amber-600" : "bg-amber-500"}`} style={{ width: `${Math.max(4, Math.round((ort / max) * 100))}%` }} />
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
               <div className={`bg-white border rounded-xl shadow-sm overflow-hidden transition-all ${(ilceFiltre !== "TÜMÜ" || yilFiltre !== "TÜMÜ" || arama.trim().length > 0 || sadeceCiftKayit || Object.values(sutunFiltreler).some((a) => a.length > 0)) ? "border-amber-400 ring-2 ring-amber-400/20" : "border-slate-200"}`}>
                 <div className="p-3.5 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center gap-2.5">
                   <div className="relative flex-1 min-w-[220px] max-w-md">
@@ -4782,6 +4986,36 @@ export default function PortalApp() {
                   )}
                 </div>
               </div>
+              {yilHucreler.length > 0 && (() => {
+                const map = new Map<string, number>();
+                yilHucreler.forEach((r) => {
+                  const k = String(r.durum || "BELİRSİZ").trim();
+                  map.set(k, (map.get(k) || 0) + 1);
+                });
+                const rows = Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
+                const max = Math.max(1, rows[0]?.[1] || 1);
+                return (
+                  <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-sm">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">Arızalı Hücre Durum Dağılımı</p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-5 gap-y-2">
+                      {rows.map(([ad, adet]) => {
+                        const aktif = hucreDurumFiltre === ad;
+                        return (
+                          <button key={ad} type="button" onClick={() => setHucreDurumFiltre(aktif ? "TÜMÜ" : ad)} className="text-left group space-y-0.5">
+                            <div className="flex items-center justify-between text-[11px] gap-2">
+                              <span className={`font-semibold truncate ${aktif ? "text-rose-700" : "text-slate-700"}`}>{ad}</span>
+                              <span className="font-bold text-slate-900 tabular-nums shrink-0">{adet}</span>
+                            </div>
+                            <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+                              <div className={`h-full rounded-full ${aktif ? "bg-rose-600" : "bg-rose-500"}`} style={{ width: `${Math.max(4, Math.round((adet / max) * 100))}%` }} />
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
               <div className={`bg-white border rounded-xl shadow-sm overflow-hidden transition-all ${(ilceFiltre !== "TÜMÜ" || yilFiltre !== "TÜMÜ" || arama.trim().length > 0 || sadeceCiftKayit || Object.values(sutunFiltreler).some((a) => a.length > 0)) ? "border-amber-400 ring-2 ring-amber-400/20" : "border-slate-200"}`}>
                 <div className="p-3.5 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center gap-2.5">
                   <div className="relative flex-1 min-w-[220px] max-w-md">
