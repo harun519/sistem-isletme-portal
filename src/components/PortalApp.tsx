@@ -3166,7 +3166,31 @@ export default function PortalApp() {
     if (t.includes("VOLTAJ") || t.includes("GERİLİM") || t.includes("ENERJİ")) return <Zap className={cls} />;
     if (t.includes("SAİDİ") || t.includes("SAİFİ") || t.includes("SAIDI") || t.includes("ODE") || t.includes("KESİNTİ")) return <BarChart3 className={cls} />;
     if (t.includes("TRAFO") || t.includes("PANO") || t.includes("DEĞİŞİM")) return <RefreshCw className={cls} />;
-    if (t.includes("DİREK") || t.includes("ÇÜRÜK") || t.includes("ONARIM") || t.includes("ARIZA")) return <Wrench className={cls} />;
+    if (t.includes("DİREK") || t.includes("DIREK") || t.includes("ÇÜRÜK") || t.includes("CURUK")) {
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={cls}>
+          <path d="M12 2v20" />
+          <path d="M5 7h14" />
+          <path d="M7 11h10" />
+          <path d="M6 5v2" />
+          <path d="M18 5v2" />
+          <path d="M8 22h8" />
+        </svg>
+      );
+    }
+    if (t.includes("KESİCİ") || t.includes("KESICI") || t.includes("AYIRICI") || t.includes("ŞALT") || t.includes("SALT")) {
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={cls}>
+          <path d="M2 12h5" />
+          <path d="M17 12h5" />
+          <circle cx="8" cy="12" r="1.5" />
+          <circle cx="16" cy="12" r="1.5" />
+          <path d="M9.2 11L15 6.5" />
+          <rect x="3" y="4" width="18" height="16" rx="2.5" strokeOpacity="0.35" />
+        </svg>
+      );
+    }
+    if (t.includes("ONARIM") || t.includes("ARIZA")) return <Wrench className={cls} />;
     if (t.includes("ORMAN") || t.includes("KORİDOR") || t.includes("AĞAÇ") || t.includes("BUDAMA")) return <Trees className={cls} />;
     if (t.includes("KUM") || t.includes("HAVUZ") || t.includes("MALZEME") || t.includes("STOK")) return <Boxes className={cls} />;
     return <Layers className={cls} />;
