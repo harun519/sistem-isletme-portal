@@ -7572,17 +7572,32 @@ export default function PortalApp() {
                                 <option key={opt} value={opt}>{opt}</option>
                               ))}
                             </select>
-                          ) : isSok && sokakOnerileri.length > 0 ? (
-                            <select
-                              value={ekFormData[a.alan_kodu] || ""}
-                              onChange={(e) => setEkFormData({ ...ekFormData, [a.alan_kodu]: e.target.value })}
-                              className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
-                            >
-                              <option value="">Seçiniz</option>
-                              {Array.from(new Set([ekFormData[a.alan_kodu] || "", ...sokakOnerileri].filter(Boolean))).map((opt) => (
-                                <option key={opt} value={opt}>{opt}</option>
-                              ))}
-                            </select>
+                          ) : isSok ? (
+                            <>
+                              <input
+                                type="text"
+                                list={`sokak-list-${a.alan_kodu}`}
+                                placeholder={
+                                  sokakYukleniyor
+                                    ? "Sokaklar yükleniyor..."
+                                    : sokakOnerileri.length > 0
+                                      ? "Listeden seçin veya elle yazın (örn: 8054. Sokak)"
+                                      : modalSeciliMahalle
+                                        ? "Sokak yazın (örn: 8054. Sokak)"
+                                        : "Önce mahalle seçin"
+                                }
+                                value={ekFormData[a.alan_kodu] || ""}
+                                onChange={(e) => setEkFormData({ ...ekFormData, [a.alan_kodu]: e.target.value })}
+                                className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                              />
+                              {sokakOnerileri.length > 0 && (
+                                <datalist id={`sokak-list-${a.alan_kodu}`}>
+                                  {Array.from(new Set([ekFormData[a.alan_kodu] || "", ...sokakOnerileri].filter(Boolean))).map((opt) => (
+                                    <option key={opt} value={opt} />
+                                  ))}
+                                </datalist>
+                              )}
+                            </>
                           ) : (
                             <input
                               type={isTarih ? "date" : a.alan_tipi}
@@ -7706,17 +7721,32 @@ export default function PortalApp() {
                                   <option key={opt} value={opt}>{opt}</option>
                                 ))}
                               </select>
-                            ) : isSok && sokakOnerileri.length > 0 ? (
-                              <select
-                                value={ekFormData[a.alan_kodu] || ""}
-                                onChange={(e) => setEkFormData({ ...ekFormData, [a.alan_kodu]: e.target.value })}
-                                className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
-                              >
-                                <option value="">Seçiniz</option>
-                                {Array.from(new Set([ekFormData[a.alan_kodu] || "", ...sokakOnerileri].filter(Boolean))).map((opt) => (
-                                  <option key={opt} value={opt}>{opt}</option>
-                                ))}
-                              </select>
+                            ) : isSok ? (
+                              <>
+                                <input
+                                  type="text"
+                                  list={`sokak-list-${a.alan_kodu}`}
+                                  placeholder={
+                                    sokakYukleniyor
+                                      ? "Sokaklar yükleniyor..."
+                                      : sokakOnerileri.length > 0
+                                        ? "Listeden seçin veya elle yazın (örn: 8054. Sokak)"
+                                        : modalSeciliMahalle
+                                          ? "Sokak yazın (örn: 8054. Sokak)"
+                                          : "Önce mahalle seçin"
+                                  }
+                                  value={ekFormData[a.alan_kodu] || ""}
+                                  onChange={(e) => setEkFormData({ ...ekFormData, [a.alan_kodu]: e.target.value })}
+                                  className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                                />
+                                {sokakOnerileri.length > 0 && (
+                                  <datalist id={`sokak-list-${a.alan_kodu}`}>
+                                    {Array.from(new Set([ekFormData[a.alan_kodu] || "", ...sokakOnerileri].filter(Boolean))).map((opt) => (
+                                      <option key={opt} value={opt} />
+                                    ))}
+                                  </datalist>
+                                )}
+                              </>
                             ) : (
                               <input
                                 type={isTarih ? "date" : a.alan_tipi}
