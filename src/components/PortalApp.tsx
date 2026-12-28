@@ -2731,7 +2731,7 @@ export default function PortalApp() {
     if (aktifGorunum === "crm") {
       const val = norm(formData.talep_no);
       if (val) {
-        const eslesen = crmler.filter((r) => r.id !== duzenlenenId && norm(r.talep_no) === val);
+        const eslesen = crmler.filter((r) => !(duzenlenenId !== null && Number(r.id) === Number(duzenlenenId)) && norm(r.talep_no) === val);
         if (eslesen.length > 0) {
           sonuclar.push({
             alan: "Talep No",
@@ -2744,7 +2744,7 @@ export default function PortalApp() {
     } else if (aktifGorunum === "aydinlatma") {
       const val = norm(formData.is_emri_no);
       if (val) {
-        const eslesen = aydinlatmalar.filter((r) => r.id !== duzenlenenId && norm(r.is_emri_no) === val);
+        const eslesen = aydinlatmalar.filter((r) => !(duzenlenenId !== null && Number(r.id) === Number(duzenlenenId)) && norm(r.is_emri_no) === val);
         if (eslesen.length > 0) {
           sonuclar.push({
             alan: "İş Emri No",
@@ -2757,7 +2757,7 @@ export default function PortalApp() {
     } else if (aktifGorunum === "hucreler") {
       const val = norm(formData.trafo_id);
       if (val) {
-        const eslesen = hucreler.filter((r) => r.id !== duzenlenenId && norm(r.trafo_id) === val);
+        const eslesen = hucreler.filter((r) => !(duzenlenenId !== null && Number(r.id) === Number(duzenlenenId)) && norm(r.trafo_id) === val);
         if (eslesen.length > 0) {
           sonuclar.push({
             alan: "Trafo ID",
@@ -2780,7 +2780,7 @@ export default function PortalApp() {
         const eslesen = dinamikKayitlar.filter(
           (r) =>
             r.modul_kodu === aktifGorunum &&
-            r.id !== duzenlenenId &&
+            !(duzenlenenId !== null && Number(r.id) === Number(duzenlenenId)) &&
             norm((r.veriler || {})[a.alan_kodu]) === val
         );
         if (eslesen.length > 0) {
