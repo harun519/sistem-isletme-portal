@@ -3023,7 +3023,7 @@ export default function PortalApp() {
         talep_no: String(row.talep_no || ""),
         mahalle: String(row.mahalle || ""),
         trafo_adi: String(row.trafo_adi || ""),
-        talep_tarihi: String(row.talep_tarihi || ""),
+        talep_tarihi: tarihInputDeger(String(row.talep_tarihi || "")),
         surec: String(row.surec || crmSurecListesi[0] || ""),
         durum: String(row.durum || crmDurumListesi[0] || ""),
       });
@@ -7374,7 +7374,7 @@ export default function PortalApp() {
                             return (
                               <div key={col.key}>
                                 <label className="block text-xs font-medium text-slate-600 mb-1">Tarih</label>
-                                <input type="date" value={formData.talep_tarihi || ""} onChange={(e) => setFormData({ ...formData, talep_tarihi: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white" />
+                                <input type="date" value={tarihInputDeger(formData.talep_tarihi)} onChange={(e) => setFormData({ ...formData, talep_tarihi: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white" />
                               </div>
                             );
                           }
