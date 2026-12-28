@@ -366,7 +366,7 @@ export default function PortalApp() {
     yon: "asc" | "desc";
   }>({ alan: "nok", yon: "desc" });
 
-  const [adminAltSekme, setAdminAltSekme] = useState<"kullanicilar" | "listeler" | "tasarimci" | "loglar" | "cop">("kullanicilar");
+  const [adminAltSekme, setAdminAltSekme] = useState<"listeler" | "tasarimci" | "loglar" | "cop">("listeler");
   const [adminAktiviteLoglar, setAdminAktiviteLoglar] = useState<Array<{ kullanici_id?: number | string | null; kullanici_ad?: string | null; kullanici_eposta?: string | null; islem_turu?: string | null; created_at?: string | null; tarih?: string | null }>>([]);
   const [adminAktiviteYukleniyor, setAdminAktiviteYukleniyor] = useState(false);
   const [kopyaBildirim, setKopyaBildirim] = useState<string | null>(null);
@@ -3584,7 +3584,7 @@ export default function PortalApp() {
   }
 
   useEffect(() => {
-    if (!kullanici || kullanici.rol !== "admin" || aktifGorunum !== "admin" || adminAltSekme !== "kullanicilar") return;
+    if (!kullanici || kullanici.rol !== "admin" || aktifGorunum !== "admin" || adminAltSekme !== "loglar") return;
     let aktif = true;
     setAdminAktiviteYukleniyor(true);
     fetch("/api/admin/loglar", { cache: "no-store" })
@@ -6491,12 +6491,9 @@ export default function PortalApp() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="text-xl font-bold text-slate-900">Yönetim Paneli</h2>
-                  <p className="text-sm text-slate-500">Kullanıcıları, açılır listeleri ve yeni modül / sütunları kod yazmadan yönetin</p>
+                  <p className="text-sm text-slate-500">Açılır listeleri, yeni modül / sütunları ve işlem geçmişini kod yazmadan yönetin</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <button onClick={() => setAdminAltSekme("kullanicilar")} className={`px-3.5 py-2 rounded-xl text-xs font-semibold ${adminAltSekme === "kullanicilar" ? "bg-slate-900 text-white" : "bg-white border border-slate-200"}`}>
-                    Kullanıcılar ({adminUsers.length})
-                  </button>
                   <button onClick={() => setAdminAltSekme("listeler")} className={`px-3.5 py-2 rounded-xl text-xs font-semibold ${adminAltSekme === "listeler" ? "bg-slate-900 text-white" : "bg-white border border-slate-200"}`}>
                     Sabit Listeler
                   </button>
@@ -6509,11 +6506,14 @@ export default function PortalApp() {
                   <button onClick={() => setAdminAltSekme("cop")} className={`px-3.5 py-2 rounded-xl text-xs font-semibold ${adminAltSekme === "cop" ? "bg-rose-600 text-white" : "bg-white border border-slate-200 text-rose-700"}`}>
                     Çöp Kutusu
                   </button>
-                  {adminAltSekme === "kullanicilar" && (
-                    <button onClick={() => modalAc("admin")} className="inline-flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold px-4 py-2 rounded-xl">
-                      <UserPlus className="w-4 h-4" /> Yeni Kullanıcı
-                    </button>
-                  )}
+                  <a
+                    href="https://balikesir-sistem-isletme.vercel.app/kullanicilar"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold px-4 py-2 rounded-xl"
+                  >
+                    <Users className="w-4 h-4" /> Merkezi Kullanıcı Yönetimi ↗
+                  </a>
                 </div>
               </div>
 
@@ -7025,56 +7025,7 @@ export default function PortalApp() {
                 </div>
               )}
 
-              {adminAltSekme === "kullanicilar" && (
-                <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
-                  <table className="w-full min-w-max text-sm text-left whitespace-nowrap">
-                    <thead className="bg-slate-800 text-slate-100 text-[11px] font-bold tracking-wider uppercase border-b-2 border-slate-500 [&_tr]:divide-x [&_tr]:divide-slate-700/80">
-                      <tr>
-                        <th className="px-4 py-3">Ad Soyad</th>
-                        <th className="px-4 py-3">E-posta</th>
-                        <th className="px-4 py-3">Rol</th>
-                        <th className="px-4 py-3">Sorumlu İlçe</th>
-                        <th className="px-4 py-3">Durum</th>
-                        <th className="px-4 py-3 text-right sticky right-0 z-30 bg-slate-800 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.25)]">İşlem</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200 [&_tr]:divide-x [&_tr]:divide-slate-200/60">
-                      {adminUsers.map((u) => (
-                        <tr key={u.id} className="hover:bg-slate-50">
-                          <td className="px-4 py-2.5 font-semibold flex items-center gap-2"><Users className="w-4 h-4 text-slate-400" /> {u.ad_soyad}</td>
-                          <td className="px-4 py-2.5 text-slate-600">{u.eposta}</td>
-                          <td className="px-4 py-2.5">
-                            <select value={u.rol} onChange={(e) => guncelle("/api/admin/kullanicilar", { id: u.id, rol: e.target.value, sorumlu_ilce_id: u.sorumlu_ilce_id ?? "" })} className="text-xs font-medium bg-white border border-slate-300 rounded-md px-2 py-1">
-                              <option value="admin">Admin (Tam Yetki + Tasarım)</option>
-                              <option value="operator">Kullanıcı (Ekleme / Düzenleme / Silme)</option>
-                              <option value="izleyici">Standart Kullanıcı (Ekleme / Düzenleme / Silme)</option>
-                            </select>
-                          </td>
-                          <td className="px-4 py-2.5">
-                            <select value={u.sorumlu_ilce_id ?? ""} onChange={(e) => guncelle("/api/admin/kullanicilar", { id: u.id, sorumlu_ilce_id: e.target.value })} className="text-xs font-medium bg-white border border-slate-300 rounded-md px-2 py-1">
-                              <option value="">Tüm İlçeler</option>
-                              {ilceler.map((i) => <option key={i.id} value={i.id}>{i.ad}</option>)}
-                            </select>
-                          </td>
-                          <td className="px-4 py-2.5">
-                            <button onClick={() => guncelle("/api/admin/kullanicilar", { id: u.id, aktif: !u.aktif, sorumlu_ilce_id: u.sorumlu_ilce_id ?? "" })} className={`text-xs font-semibold px-2.5 py-1 rounded-full ${u.aktif ? "bg-emerald-100 text-emerald-800" : "bg-slate-200 text-slate-600"}`}>
-                              {u.aktif ? "Aktif" : "Pasif"}
-                            </button>
-                          </td>
-                          <td className="px-4 py-2.5 text-right">
-                            {u.id !== kullanici.id ? (
-                              <button onClick={() => kullaniciSil(u)} className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:bg-rose-50 px-2.5 py-1 rounded-lg">
-                                <Trash2 className="w-3.5 h-3.5" /> Sil
-                              </button>
-                            ) : <span className="text-[11px] text-slate-400">Siz</span>}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-              {adminAltSekme === "kullanicilar" && (
+              {adminAltSekme === "loglar" && (
                 <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden mt-4">
                   <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50">
                     <div>
