@@ -4969,16 +4969,16 @@ export default function PortalApp() {
                                 const a = item.alan;
                                 return (
                                   <td key={item.key} className="px-4 py-2.5">
-                                    <span className="text-xs text-slate-700 font-medium"><span className="block max-w-[220px] truncate" title={r.ek_alanlar?.[a.alan_kodu] ? String(r.ek_alanlar?.[a.alan_kodu]) : undefined}>{formatSayiHucre(r.ek_alanlar?.[a.alan_kodu])}</span></span>
+                                    <span className="text-slate-700"><span className="block max-w-[220px] truncate" title={r.ek_alanlar?.[a.alan_kodu] ? String(r.ek_alanlar?.[a.alan_kodu]) : undefined}>{formatSayiHucre(r.ek_alanlar?.[a.alan_kodu])}</span></span>
                                   </td>
                                 );
                               }
                               const s = item.sabit;
                               if (s.kod === "talep_no") return <td key={item.key} className="px-4 py-2.5 font-semibold whitespace-nowrap bg-amber-100/70">{r.talep_no}</td>;
                               if (s.kod === "ilce") return <td key={item.key} className="px-4 py-2.5 font-medium">{r.ilce}</td>;
-                              if (s.kod === "mahalle") return <td key={item.key} className="px-4 py-2.5 text-slate-600">{r.mahalle || "-"}</td>;
+                              if (s.kod === "mahalle") return <td key={item.key} className="px-4 py-2.5 text-slate-700">{r.mahalle || "-"}</td>;
                               if (s.kod === "trafo_adi") return <td key={item.key} className="px-4 py-2.5 text-slate-700">{r.trafo_adi || "-"}</td>;
-                              if (s.kod === "talep_tarihi") return <td key={item.key} className="px-4 py-2.5 text-slate-500 whitespace-nowrap">{r.talep_tarihi || "-"}</td>;
+                              if (s.kod === "talep_tarihi") return <td key={item.key} className="px-4 py-2.5 text-slate-700 whitespace-nowrap">{r.talep_tarihi || "-"}</td>;
                               if (s.kod === "surec")
                                 return (
                                   <td key={item.key} className="px-4 py-2.5 whitespace-nowrap" onClick={(e) => duzenlemeYetkili && e.stopPropagation()}>
@@ -5279,14 +5279,14 @@ export default function PortalApp() {
                                 const a = item.alan;
                                 return (
                                   <td key={item.key} className="px-4 py-2.5">
-                                    <span className="text-xs text-slate-700 font-medium"><span className="block max-w-[220px] truncate" title={r.ek_alanlar?.[a.alan_kodu] ? String(r.ek_alanlar?.[a.alan_kodu]) : undefined}>{formatSayiHucre(r.ek_alanlar?.[a.alan_kodu])}</span></span>
+                                    <span className="text-slate-700"><span className="block max-w-[220px] truncate" title={r.ek_alanlar?.[a.alan_kodu] ? String(r.ek_alanlar?.[a.alan_kodu]) : undefined}>{formatSayiHucre(r.ek_alanlar?.[a.alan_kodu])}</span></span>
                                   </td>
                                 );
                               }
                               const s = item.sabit;
                               if (s.kod === "is_emri_no") return <td key={item.key} className="px-4 py-2.5 font-semibold">{r.is_emri_no}</td>;
                               if (s.kod === "ilce") return <td key={item.key} className="px-4 py-2.5 font-medium">{r.ilce}</td>;
-                              if (s.kod === "adres") return <td key={item.key} className="px-4 py-2.5 text-slate-600">{r.adres || "-"}</td>;
+                              if (s.kod === "adres") return <td key={item.key} className="px-4 py-2.5 text-slate-700">{r.adres || "-"}</td>;
                               if (s.kod === "bekleme_suresi_gun") return <td key={item.key} className="px-4 py-2.5 font-semibold text-amber-700">{Number(r.bekleme_suresi_gun).toLocaleString("tr-TR")}</td>;
                               return (
                                 <td key={item.key} className="px-4 py-2.5 whitespace-nowrap" onClick={(e) => duzenlemeYetkili && e.stopPropagation()}>
@@ -5569,7 +5569,7 @@ export default function PortalApp() {
                                 const a = item.alan;
                                 return (
                                   <td key={item.key} className="px-4 py-2.5">
-                                    <span className="text-xs text-slate-700 font-medium"><span className="block max-w-[220px] truncate" title={r.ek_alanlar?.[a.alan_kodu] ? String(r.ek_alanlar?.[a.alan_kodu]) : undefined}>{formatSayiHucre(r.ek_alanlar?.[a.alan_kodu])}</span></span>
+                                    <span className="text-slate-700"><span className="block max-w-[220px] truncate" title={r.ek_alanlar?.[a.alan_kodu] ? String(r.ek_alanlar?.[a.alan_kodu]) : undefined}>{formatSayiHucre(r.ek_alanlar?.[a.alan_kodu])}</span></span>
                                   </td>
                                 );
                               }
@@ -5577,7 +5577,7 @@ export default function PortalApp() {
                               if (s.kod === "sira_no") return <td key={item.key} className="px-4 py-2.5">{rowIdx + 1}</td>;
                               if (s.kod === "ilce") return <td key={item.key} className="px-4 py-2.5 font-medium">{r.ilce}</td>;
                               if (s.kod === "trafo_id") return <td key={item.key} className="px-4 py-2.5 font-semibold">{r.trafo_id}</td>;
-                              if (s.kod === "trafo_adi") return <td key={item.key} className="px-4 py-2.5">{r.trafo_adi}</td>;
+                              if (s.kod === "trafo_adi") return <td key={item.key} className="px-4 py-2.5 text-slate-700">{r.trafo_adi}</td>;
                               if (s.kod === "hucre_tipi")
                                 return (
                                   <td key={item.key} className="px-4 py-2.5 whitespace-nowrap" onClick={(e) => duzenlemeYetkili && e.stopPropagation()}>
