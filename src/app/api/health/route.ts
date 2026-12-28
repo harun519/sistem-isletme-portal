@@ -24,6 +24,26 @@ export async function GET() {
       // islem_loglari sorgusu başarısız olursa sağlık yanıtını bozma
     }
 
+    let lastBackupAt: string | null = null;
+    let lastBackupName: string | null = null;
+    try {
+      const backupRows = await sql`
+        SELECT ad, created_at
+        FROM portal_yedekleri
+        ORDER BY id DESC
+        LIMIT 1
+      `;
+      if (backupRows[0]?.created_at) {
+        const d = new Date(backupRows[0].created_at);
+        if (!Number.isNaN(d.getTime())) {
+          lastBackupAt = d.toISOString();
+          lastBackupName = String(backupRows[0].ad || "");
+        }
+      }
+    } catch {
+      // Henüz ilk yedek alınmadıysa portal_yedekleri tablosu olmayabilir
+    }
+
     const backupScheduleConfigured = Boolean(process.env.CRON_SECRET);
 
     return NextResponse.json(
@@ -32,8 +52,8 @@ export async function GET() {
         database: true,
         latencyMs,
         lastDataAt,
-        lastBackupAt: null,
-        lastBackupName: null,
+        lastBackupAt,
+        lastBackupName,
         backupScheduleConfigured,
         checkedAt: new Date().toISOString(),
       },
