@@ -2731,6 +2731,39 @@ export default function PortalApp() {
     return sonuclar;
   }, [modalAcik, aktifGorunum, duzenlenenId, formData, ekFormData, crmler, aydinlatmalar, hucreler, dinamikKayitlar, dinamikAlanlar, secenekler]);
 
+  function isTarihField(a: { alan_kodu: string; alan_adi: string; alan_tipi: string }): boolean {
+    if (a.alan_tipi === "date") return true;
+    if (a.alan_tipi !== "text") return false;
+    const t = `${a.alan_adi} ${a.alan_kodu}`.toLocaleLowerCase("tr-TR").replace(/ı/g, "i");
+    return (t.includes("tarih") || t.includes("date")) && !t.includes("saat") && !t.includes("süre") && !t.includes("sure");
+  }
+
+  function tarihInputDeger(raw?: string): string {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
+    const tr = s.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);
+    if (tr) return `${tr[3]}-${tr[2].padStart(2, "0")}-${tr[1].padStart(2, "0")}`;
+    return "";
+  }
+
+  function isPanoDurumuAlani(a: { alan_kodu: string; alan_adi: string }): boolean {
+    const t = `${a.alan_adi} ${a.alan_kodu}`.toLocaleLowerCase("tr-TR").replace(/ı/g, "i");
+    return t.includes("pano") && t.includes("durum");
+  }
+
+  function panoDurumuFormatla(raw?: string): string {
+    const s = String(raw || "").trim();
+    if (!s || s === "-" || s === "—") return s;
+    // Match two numbers separated by -, /, →, ->, or whitespace (with optional kVA)
+    const two = s.match(/^(\d+(?:[.,]\d+)?)\s*(?:kva)?\s*(?:->|→|-|–|—|\/|\s+)\s*(\d+(?:[.,]\d+)?)\s*(?:kva)?$/i);
+    if (two) return `${two[1]} → ${two[2]} kVA`;
+    const one = s.match(/^(\d+(?:[.,]\d+)?)\s*(?:kva)?$/i);
+    if (one) return `${one[1]} kVA`;
+    return s;
+  }
+
   function isPanoSeriAlani(a: { alan_kodu: string; alan_adi: string }): boolean {
     const t = `${a.alan_adi} ${a.alan_kodu}`.toLocaleLowerCase("tr-TR");
     return t.includes("pano") && t.includes("seri");
@@ -2779,6 +2812,8 @@ export default function PortalApp() {
       for (const a of modalAlanlar) {
         if (panoSeriGizliMi(modalAlanlar, a, temizEkFormData)) {
           temizEkFormData[a.alan_kodu] = "";
+        } else if (isPanoDurumuAlani(a) && temizEkFormData[a.alan_kodu]) {
+          temizEkFormData[a.alan_kodu] = panoDurumuFormatla(temizEkFormData[a.alan_kodu]);
         }
       }
     }
@@ -7174,6 +7209,8 @@ export default function PortalApp() {
                     if (panoSeriGizliMi(tumModalAlanlar, a, ekFormData)) return null;
                     const isIlce = isIlceAlani(a);
                     const isIslemTuru = /islem.?t[uü]r|i[sş]lem.?t[uü]r|de[gğ]i[sş]im.?t[uü]r/i.test(`${a.alan_adi} ${a.alan_kodu}`);
+                    const isTarih = isTarihField(a);
+                    const isPanoDurumu = isPanoDurumuAlani(a);
                     const isMah = a.alan_tipi === "text" && isMahalleAlani(a);
                     const isSok = a.alan_tipi === "text" && isSokakAlani(a);
                     const varsayilanIslemSecenekleri = ["Sadece Pano", "Sadece Trafo", "Trafo + Pano"];
@@ -7247,9 +7284,11 @@ export default function PortalApp() {
                           </select>
                         ) : (
                           <input
-                            type={a.alan_tipi}
+                            type={isTarih ? "date" : a.alan_tipi}
                             placeholder={
-                              isMah
+                              isTarih
+                                ? undefined
+                                : isMah
                                 ? mahalleYukleniyor
                                   ? "Mahalleler yükleniyor..."
                                   : modalSeciliIlce
@@ -7261,11 +7300,19 @@ export default function PortalApp() {
                                     : modalSeciliMahalle
                                       ? "Sokak bulunamadı, elle yazın"
                                       : "Önce mahalle seçin"
-                                  : undefined
+                                  : isPanoDurumu
+                                    ? "Örn: 160-250 → 160 → 250 kVA"
+                                    : undefined
                             }
-                            value={ekFormData[a.alan_kodu] || ""}
+                            value={isTarih ? tarihInputDeger(ekFormData[a.alan_kodu]) : (ekFormData[a.alan_kodu] || "")}
                             onChange={(e) => setEkFormData({ ...ekFormData, [a.alan_kodu]: e.target.value })}
-                            className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                            onBlur={(e) => {
+                              if (isPanoDurumu && e.target.value.trim()) {
+                                const f = panoDurumuFormatla(e.target.value);
+                                if (f !== e.target.value) setEkFormData((prev) => ({ ...prev, [a.alan_kodu]: f }));
+                              }
+                            }}
+                            className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
                           />
                         )}
                       </div>
