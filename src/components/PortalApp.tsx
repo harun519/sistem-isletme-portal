@@ -794,7 +794,8 @@ export default function PortalApp() {
       .filter(Boolean);
     const ordered: typeof base = [];
     for (const k of keys) {
-      const found = base.find((b) => b.key === k);
+      const kUp = k.toLocaleUpperCase("tr-TR");
+      const found = base.find((b) => b.key.toLocaleUpperCase("tr-TR") === kUp);
       if (found) ordered.push(found);
     }
     for (const b of base) {
@@ -6805,17 +6806,27 @@ export default function PortalApp() {
                                 <div
                                   key={item.key}
                                   draggable
-                                  onDragStart={() => setSuruklenenBirlesik(item.key)}
+                                  onDragStart={(e) => {
+                                    setSuruklenenBirlesik(item.key);
+                                    try {
+                                      e.dataTransfer.effectAllowed = "move";
+                                      e.dataTransfer.setData("text/plain", item.key);
+                                    } catch {}
+                                  }}
                                   onDragOver={(e) => {
                                     e.preventDefault();
-                                    if (suruklenenBirlesik && suruklenenBirlesik !== item.key) setHedefBirlesik(item.key);
+                                    try { e.dataTransfer.dropEffect = "move"; } catch {}
+                                    if (suruklenenBirlesik !== item.key) setHedefBirlesik(item.key);
                                   }}
                                   onDragLeave={() => {
                                     if (hedefBirlesik === item.key) setHedefBirlesik(null);
                                   }}
                                   onDrop={async (e) => {
                                     e.preventDefault();
-                                    const kaynak = suruklenenBirlesik;
+                                    let kaynak = suruklenenBirlesik;
+                                    if (!kaynak) {
+                                      try { kaynak = e.dataTransfer.getData("text/plain") || null; } catch {}
+                                    }
                                     setSuruklenenBirlesik(null);
                                     setHedefBirlesik(null);
                                     if (kaynak && kaynak !== item.key) {
