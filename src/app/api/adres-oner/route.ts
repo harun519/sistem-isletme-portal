@@ -174,9 +174,9 @@ async function fetchKaresiMaksMap(): Promise<Map<string, KaresiMaksEntry[]>> {
       const cells = row.match(/<t[dh][^>]*>[\s\S]*?<\/t[dh]>/gi) || [];
       if (cells.length < 3) continue;
 
-      const mahRaw = stripTags(cells[0]);
-      const eskiRaw = stripTags(cells[1]);
-      const yeniRaw = stripTags(cells[2]);
+      const mahRaw = stripTags(cells[0] ?? "");
+      const eskiRaw = stripTags(cells[1] ?? "");
+      const yeniRaw = stripTags(cells[2] ?? "");
 
       if (!mahRaw) continue;
       const mahUpper = normalizeTr(mahRaw);
