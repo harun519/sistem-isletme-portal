@@ -463,3 +463,22 @@ html.dark-portal input[type="file"]::file-selector-button {
 html.dark-portal input[type="file"]::file-selector-button:hover {
   background-color: #334155;
 }
+
+/* Koyu modda sol menü (modüller) ve genel hover kontrastı */
+html.dark-portal aside button:hover,
+html.dark-portal aside a:hover {
+  background-color: #1e293b !important;
+  color: #f8fafc !important;
+}
+
+html.dark-portal .hover\:bg-slate-50:hover,
+html.dark-portal .hover\:bg-slate-100:hover,
+html.dark-portal .hover\:bg-slate-200:hover,
+html.dark-portal .hover\:bg-white:hover {
+  background-color: #1e293b !important;
+}
+
+html.dark-portal .hover\:text-slate-900:hover,
+html.dark-portal .hover\:text-slate-800:hover {
+  color: #f8fafc !important;
+}
