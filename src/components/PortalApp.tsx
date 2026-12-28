@@ -421,6 +421,8 @@ export default function PortalApp() {
   const [yeniAlanSecenekler, setYeniAlanSecenekler] = useState("");
   const [duzenlenenAlanId, setDuzenlenenAlanId] = useState<number | null>(null);
   const [suruklenenSabit, setSuruklenenSabit] = useState<string | null>(null);
+  const [suruklenenBirlesik, setSuruklenenBirlesik] = useState<string | null>(null);
+  const [hedefBirlesik, setHedefBirlesik] = useState<string | null>(null);
   const [suruklenenModul, setSuruklenenModul] = useState<string | null>(null);
   const [hedefModul, setHedefModul] = useState<string | null>(null);
   const [hedefSabit, setHedefSabit] = useState<string | null>(null);
@@ -766,6 +768,71 @@ export default function PortalApp() {
     }
     return ordered;
   }
+
+  function birlesikSutunlar(modul: string): Array<
+    | { tur: "sabit"; key: string; sabit: { kod: string; ad: string; tip: string; kategori?: string } }
+    | { tur: "ozel"; key: string; alan: DinamikAlan }
+  > {
+    const sabitler = siraliSabitSutunlar(modul)
+      .filter((s) => sutunGorunurMu(modul, s.kod))
+      .map((s) => ({ tur: "sabit" as const, key: `sabit:${s.kod}`, sabit: s }));
+    const ozeller = modulAlanlari(modul).map((a) => ({
+      tur: "ozel" as const,
+      key: `ozel:${a.id}`,
+      alan: a,
+    }));
+    const base = [...sabitler, ...ozeller];
+    const prefix = `${modul.toLocaleUpperCase("tr-TR")}:`;
+    const kayit = secenekler.find(
+      (s) => s.kategori === "BIRLESIK_SUTUN_SIRA" && s.deger.toLocaleUpperCase("tr-TR").startsWith(prefix)
+    );
+    if (!kayit) return base;
+    const keys = kayit.deger
+      .slice(prefix.length)
+      .split(",")
+      .map((x) => x.trim())
+      .filter(Boolean);
+    const ordered: typeof base = [];
+    for (const k of keys) {
+      const found = base.find((b) => b.key === k);
+      if (found) ordered.push(found);
+    }
+    for (const b of base) {
+      if (!ordered.some((o) => o.key === b.key)) ordered.push(b);
+    }
+    return ordered;
+  }
+
+  async function birlesikSutunBirak(modul: string, kaynakKey: string, hedefKey: string) {
+    if (!kullanici || kaynakKey === hedefKey) return;
+    const liste = birlesikSutunlar(modul);
+    const kIdx = liste.findIndex((x) => x.key === kaynakKey);
+    const hIdx = liste.findIndex((x) => x.key === hedefKey);
+    if (kIdx < 0 || hIdx < 0) return;
+    const kopya = [...liste];
+    const [item] = kopya.splice(kIdx, 1);
+    kopya.splice(hIdx, 0, item);
+
+    const prefix = `${modul.toLocaleUpperCase("tr-TR")}:`;
+    const eskiler = secenekler.filter(
+      (s) => s.kategori === "BIRLESIK_SUTUN_SIRA" && s.deger.toLocaleUpperCase("tr-TR").startsWith(prefix)
+    );
+    for (const e of eskiler) {
+      await fetch("/api/secenekler", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: e.id }),
+      });
+    }
+    const yeniDeger = `${prefix}${kopya.map((x) => x.key).join(",")}`;
+    const res = await fetch("/api/secenekler", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kategori: "BIRLESIK_SUTUN_SIRA", deger: yeniDeger }),
+    });
+    if (res.ok) await verileriYukle(kullanici);
+  }
+
 
   async function sabitSutunTasi(modul: string, kod: string, yon: -1 | 1) {
     if (!kullanici) return;
@@ -4818,9 +4885,21 @@ export default function PortalApp() {
                             />
                           </th>
                         )}
-                        {siraliSabitSutunlar("crm")
-                          .filter((s) => sutunGorunurMu("crm", s.kod) && kullaniciSutunGorunur("crm", s.kod))
-                          .map((s, sIdx) => {
+                        {birlesikSutunlar("crm")
+                          .filter((item) => item.tur === "ozel" || kullaniciSutunGorunur("crm", item.sabit.kod))
+                          .map((item) => {
+                            if (item.tur === "ozel") {
+                              const a = item.alan;
+                              return (
+                                <th key={item.key} className="px-3 py-2.5 whitespace-normal leading-tight max-w-[140px] align-bottom">
+                                  <span className="inline-flex items-center">
+                                    <span>{a.alan_adi}</span>
+                                    {renderFiltreButon(`ek:${a.alan_kodu}`, a.alan_adi, crmler.map((r) => r.ek_alanlar?.[a.alan_kodu]))}
+                                  </span>
+                                </th>
+                              );
+                            }
+                            const s = item.sabit;
                             const rawVals = crmler.map((r) => (r as Record<string, unknown>)[s.kod]);
                             const sortOpts =
                               s.kod === "talep_no"
@@ -4843,7 +4922,7 @@ export default function PortalApp() {
                               : "";
                             return (
                               <th
-                                key={s.kod}
+                                key={item.key}
                                 className={`px-3 py-2.5 whitespace-normal leading-tight max-w-[140px] align-bottom transition-colors ${
                                   sortOk ? "bg-amber-500/15 text-amber-200 shadow-[inset_0_-2px_0_#f59e0b]" : ""
                                 }`}
@@ -4858,14 +4937,6 @@ export default function PortalApp() {
                               </th>
                             );
                           })}
-                        {modulAlanlari("crm").map((a) => (
-                          <th key={a.alan_kodu} className="px-3 py-2.5 whitespace-normal leading-tight max-w-[140px] align-bottom">
-                            <span className="inline-flex items-center">
-                              <span>{a.alan_adi}</span>
-                              {renderFiltreButon(`ek:${a.alan_kodu}`, a.alan_adi, crmler.map((r) => r.ek_alanlar?.[a.alan_kodu]))}
-                            </span>
-                          </th>
-                        ))}
                         <th className="px-4 py-3 text-right sticky right-0 z-30 bg-slate-800 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.25)]">İşlem</th>
                       </tr>
                     </thead>
@@ -4885,17 +4956,26 @@ export default function PortalApp() {
                               />
                             </td>
                           )}
-                          {siraliSabitSutunlar("crm")
-                            .filter((s) => sutunGorunurMu("crm", s.kod) && kullaniciSutunGorunur("crm", s.kod))
-                            .map((s, sIdx) => {
-                              if (s.kod === "talep_no") return <td key={s.kod} className="px-4 py-2.5 font-semibold whitespace-nowrap bg-amber-100/70">{r.talep_no}</td>;
-                              if (s.kod === "ilce") return <td key={s.kod} className="px-4 py-2.5 font-medium">{r.ilce}</td>;
-                              if (s.kod === "mahalle") return <td key={s.kod} className="px-4 py-2.5 text-slate-600">{r.mahalle || "-"}</td>;
-                              if (s.kod === "trafo_adi") return <td key={s.kod} className="px-4 py-2.5 text-slate-700">{r.trafo_adi || "-"}</td>;
-                              if (s.kod === "talep_tarihi") return <td key={s.kod} className="px-4 py-2.5 text-slate-500 whitespace-nowrap">{r.talep_tarihi || "-"}</td>;
+                          {birlesikSutunlar("crm")
+                            .filter((item) => item.tur === "ozel" || kullaniciSutunGorunur("crm", item.sabit.kod))
+                            .map((item) => {
+                              if (item.tur === "ozel") {
+                                const a = item.alan;
+                                return (
+                                  <td key={item.key} className="px-4 py-2.5">
+                                    <span className="text-xs text-slate-700 font-medium"><span className="block max-w-[220px] truncate" title={r.ek_alanlar?.[a.alan_kodu] ? String(r.ek_alanlar?.[a.alan_kodu]) : undefined}>{formatSayiHucre(r.ek_alanlar?.[a.alan_kodu])}</span></span>
+                                  </td>
+                                );
+                              }
+                              const s = item.sabit;
+                              if (s.kod === "talep_no") return <td key={item.key} className="px-4 py-2.5 font-semibold whitespace-nowrap bg-amber-100/70">{r.talep_no}</td>;
+                              if (s.kod === "ilce") return <td key={item.key} className="px-4 py-2.5 font-medium">{r.ilce}</td>;
+                              if (s.kod === "mahalle") return <td key={item.key} className="px-4 py-2.5 text-slate-600">{r.mahalle || "-"}</td>;
+                              if (s.kod === "trafo_adi") return <td key={item.key} className="px-4 py-2.5 text-slate-700">{r.trafo_adi || "-"}</td>;
+                              if (s.kod === "talep_tarihi") return <td key={item.key} className="px-4 py-2.5 text-slate-500 whitespace-nowrap">{r.talep_tarihi || "-"}</td>;
                               if (s.kod === "surec")
                                 return (
-                                  <td key={s.kod} className="px-4 py-2.5 whitespace-nowrap" onClick={(e) => duzenlemeYetkili && e.stopPropagation()}>
+                                  <td key={item.key} className="px-4 py-2.5 whitespace-nowrap" onClick={(e) => duzenlemeYetkili && e.stopPropagation()}>
                                     {duzenlemeYetkili ? (
                                       <select
                                         value={r.surec}
@@ -4920,7 +5000,7 @@ export default function PortalApp() {
                                   </td>
                                 );
                               return (
-                                <td key={s.kod} className="px-4 py-2.5 whitespace-nowrap" onClick={(e) => duzenlemeYetkili && e.stopPropagation()}>
+                                <td key={item.key} className="px-4 py-2.5 whitespace-nowrap" onClick={(e) => duzenlemeYetkili && e.stopPropagation()}>
                                   {duzenlemeYetkili ? (
                                     <select
                                       value={r.durum}
@@ -4945,11 +5025,6 @@ export default function PortalApp() {
                                 </td>
                               );
                             })}
-                          {modulAlanlari("crm").map((a) => (
-                            <td key={a.alan_kodu} className="px-4 py-2.5">
-                              <span className="text-xs text-slate-700 font-medium"><span className="block max-w-[220px] truncate" title={r.ek_alanlar?.[a.alan_kodu] ? String(r.ek_alanlar?.[a.alan_kodu]) : undefined}>{formatSayiHucre(r.ek_alanlar?.[a.alan_kodu])}</span></span>
-                            </td>
-                          ))}
                           <td className={`px-3 py-2.5 text-right whitespace-nowrap sticky right-0 z-10 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.08)] ${sel ? "bg-amber-50" : isOdd ? "bg-slate-50" : "bg-white"}`}>
                             <button
                               onClick={(e) =>
@@ -5123,9 +5198,21 @@ export default function PortalApp() {
                             />
                           </th>
                         )}
-                        {siraliSabitSutunlar("aydinlatma")
-                          .filter((s) => sutunGorunurMu("aydinlatma", s.kod) && kullaniciSutunGorunur("aydinlatma", s.kod))
-                          .map((s, sIdx) => {
+                        {birlesikSutunlar("aydinlatma")
+                          .filter((item) => item.tur === "ozel" || kullaniciSutunGorunur("aydinlatma", item.sabit.kod))
+                          .map((item) => {
+                            if (item.tur === "ozel") {
+                              const a = item.alan;
+                              return (
+                                <th key={item.key} className="px-3 py-2.5 whitespace-normal leading-tight max-w-[140px] align-bottom">
+                                  <span className="inline-flex items-center">
+                                    <span>{a.alan_adi}</span>
+                                    {renderFiltreButon(`ek:${a.alan_kodu}`, a.alan_adi, aydinlatmalar.map((r) => r.ek_alanlar?.[a.alan_kodu]))}
+                                  </span>
+                                </th>
+                              );
+                            }
+                            const s = item.sabit;
                             const rawVals = aydinlatmalar.map((r) => (r as Record<string, unknown>)[s.kod]);
                             const sortOpts =
                               s.kod === "is_emri_no"
@@ -5145,7 +5232,7 @@ export default function PortalApp() {
                               : "";
                             return (
                               <th
-                                key={s.kod}
+                                key={item.key}
                                 className={`px-3 py-2.5 whitespace-normal leading-tight max-w-[140px] align-bottom transition-colors ${
                                   sortOk ? "bg-amber-500/15 text-amber-200 shadow-[inset_0_-2px_0_#f59e0b]" : ""
                                 }`}
@@ -5160,14 +5247,6 @@ export default function PortalApp() {
                               </th>
                             );
                           })}
-                        {modulAlanlari("aydinlatma").map((a) => (
-                          <th key={a.alan_kodu} className="px-3 py-2.5 whitespace-normal leading-tight max-w-[140px] align-bottom">
-                            <span className="inline-flex items-center">
-                              <span>{a.alan_adi}</span>
-                              {renderFiltreButon(`ek:${a.alan_kodu}`, a.alan_adi, aydinlatmalar.map((r) => r.ek_alanlar?.[a.alan_kodu]))}
-                            </span>
-                          </th>
-                        ))}
                         <th className="px-4 py-3 text-right sticky right-0 z-30 bg-slate-800 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.25)]">İşlem</th>
                       </tr>
                     </thead>
@@ -5187,15 +5266,24 @@ export default function PortalApp() {
                               />
                             </td>
                           )}
-                          {siraliSabitSutunlar("aydinlatma")
-                            .filter((s) => sutunGorunurMu("aydinlatma", s.kod) && kullaniciSutunGorunur("aydinlatma", s.kod))
-                            .map((s, sIdx) => {
-                              if (s.kod === "is_emri_no") return <td key={s.kod} className="px-4 py-2.5 font-semibold">{r.is_emri_no}</td>;
-                              if (s.kod === "ilce") return <td key={s.kod} className="px-4 py-2.5 font-medium">{r.ilce}</td>;
-                              if (s.kod === "adres") return <td key={s.kod} className="px-4 py-2.5 text-slate-600">{r.adres || "-"}</td>;
-                              if (s.kod === "bekleme_suresi_gun") return <td key={s.kod} className="px-4 py-2.5 font-semibold text-amber-700">{Number(r.bekleme_suresi_gun).toLocaleString("tr-TR")}</td>;
+                          {birlesikSutunlar("aydinlatma")
+                            .filter((item) => item.tur === "ozel" || kullaniciSutunGorunur("aydinlatma", item.sabit.kod))
+                            .map((item) => {
+                              if (item.tur === "ozel") {
+                                const a = item.alan;
+                                return (
+                                  <td key={item.key} className="px-4 py-2.5">
+                                    <span className="text-xs text-slate-700 font-medium"><span className="block max-w-[220px] truncate" title={r.ek_alanlar?.[a.alan_kodu] ? String(r.ek_alanlar?.[a.alan_kodu]) : undefined}>{formatSayiHucre(r.ek_alanlar?.[a.alan_kodu])}</span></span>
+                                  </td>
+                                );
+                              }
+                              const s = item.sabit;
+                              if (s.kod === "is_emri_no") return <td key={item.key} className="px-4 py-2.5 font-semibold">{r.is_emri_no}</td>;
+                              if (s.kod === "ilce") return <td key={item.key} className="px-4 py-2.5 font-medium">{r.ilce}</td>;
+                              if (s.kod === "adres") return <td key={item.key} className="px-4 py-2.5 text-slate-600">{r.adres || "-"}</td>;
+                              if (s.kod === "bekleme_suresi_gun") return <td key={item.key} className="px-4 py-2.5 font-semibold text-amber-700">{Number(r.bekleme_suresi_gun).toLocaleString("tr-TR")}</td>;
                               return (
-                                <td key={s.kod} className="px-4 py-2.5 whitespace-nowrap" onClick={(e) => duzenlemeYetkili && e.stopPropagation()}>
+                                <td key={item.key} className="px-4 py-2.5 whitespace-nowrap" onClick={(e) => duzenlemeYetkili && e.stopPropagation()}>
                                   {duzenlemeYetkili ? (
                                     <select
                                       value={r.durum}
@@ -5220,11 +5308,6 @@ export default function PortalApp() {
                                 </td>
                               );
                             })}
-                          {modulAlanlari("aydinlatma").map((a) => (
-                            <td key={a.alan_kodu} className="px-4 py-2.5">
-                              <span className="text-xs text-slate-700 font-medium"><span className="block max-w-[220px] truncate" title={r.ek_alanlar?.[a.alan_kodu] ? String(r.ek_alanlar?.[a.alan_kodu]) : undefined}>{formatSayiHucre(r.ek_alanlar?.[a.alan_kodu])}</span></span>
-                            </td>
-                          ))}
                           <td className={`px-3 py-2.5 text-right whitespace-nowrap sticky right-0 z-10 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.08)] ${sel ? "bg-amber-50" : isOdd ? "bg-slate-50" : "bg-white"}`}>
                             <button
                               onClick={(e) =>
@@ -5392,13 +5475,25 @@ export default function PortalApp() {
                             />
                           </th>
                         )}
-                        {siraliSabitSutunlar("hucreler")
-                          .filter((s) => sutunGorunurMu("hucreler", s.kod) && kullaniciSutunGorunur("hucreler", s.kod))
-                          .map((s, sIdx) => {
+                        {birlesikSutunlar("hucreler")
+                          .filter((item) => item.tur === "ozel" || kullaniciSutunGorunur("hucreler", item.sabit.kod))
+                          .map((item) => {
+                            if (item.tur === "ozel") {
+                              const a = item.alan;
+                              return (
+                                <th key={item.key} className="px-3 py-2.5 whitespace-normal leading-tight max-w-[140px] align-bottom">
+                                  <span className="inline-flex items-center">
+                                    <span>{a.alan_adi}</span>
+                                    {renderFiltreButon(`ek:${a.alan_kodu}`, a.alan_adi, hucreler.map((r) => r.ek_alanlar?.[a.alan_kodu]))}
+                                  </span>
+                                </th>
+                              );
+                            }
+                            const s = item.sabit;
                             if (s.kod === "sira_no") {
                               return (
                                 <th
-                                  key={s.kod}
+                                  key={item.key}
                                   onClick={() => setHucreSirala(hucreSirala === "id_desc" ? "id_asc" : "id_desc")}
                                   className={`px-4 py-3 cursor-pointer hover:text-amber-300 whitespace-nowrap transition-colors ${
                                     hucreSirala === "id_desc" || hucreSirala === "id_asc" ? "bg-amber-500/15 text-amber-200 shadow-[inset_0_-2px_0_#f59e0b]" : ""
@@ -5427,7 +5522,7 @@ export default function PortalApp() {
                               : "";
                             return (
                               <th
-                                key={s.kod}
+                                key={item.key}
                                 className={`px-3 py-2.5 whitespace-normal leading-tight max-w-[140px] align-bottom transition-colors ${
                                   sortOk ? "bg-amber-500/15 text-amber-200 shadow-[inset_0_-2px_0_#f59e0b]" : ""
                                 }`}
@@ -5442,14 +5537,6 @@ export default function PortalApp() {
                               </th>
                             );
                           })}
-                        {modulAlanlari("hucreler").map((a) => (
-                          <th key={a.alan_kodu} className="px-3 py-2.5 whitespace-normal leading-tight max-w-[140px] align-bottom">
-                            <span className="inline-flex items-center">
-                              <span>{a.alan_adi}</span>
-                              {renderFiltreButon(`ek:${a.alan_kodu}`, a.alan_adi, hucreler.map((r) => r.ek_alanlar?.[a.alan_kodu]))}
-                            </span>
-                          </th>
-                        ))}
                         <th className="px-4 py-3 text-right sticky right-0 z-30 bg-slate-800 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.25)]">İşlem</th>
                       </tr>
                     </thead>
@@ -5469,16 +5556,25 @@ export default function PortalApp() {
                               />
                             </td>
                           )}
-                          {siraliSabitSutunlar("hucreler")
-                            .filter((s) => sutunGorunurMu("hucreler", s.kod) && kullaniciSutunGorunur("hucreler", s.kod))
-                            .map((s, sIdx) => {
-                              if (s.kod === "sira_no") return <td key={s.kod} className="px-4 py-2.5">{rowIdx + 1}</td>;
-                              if (s.kod === "ilce") return <td key={s.kod} className="px-4 py-2.5 font-medium">{r.ilce}</td>;
-                              if (s.kod === "trafo_id") return <td key={s.kod} className="px-4 py-2.5 font-semibold">{r.trafo_id}</td>;
-                              if (s.kod === "trafo_adi") return <td key={s.kod} className="px-4 py-2.5">{r.trafo_adi}</td>;
+                          {birlesikSutunlar("hucreler")
+                            .filter((item) => item.tur === "ozel" || kullaniciSutunGorunur("hucreler", item.sabit.kod))
+                            .map((item) => {
+                              if (item.tur === "ozel") {
+                                const a = item.alan;
+                                return (
+                                  <td key={item.key} className="px-4 py-2.5">
+                                    <span className="text-xs text-slate-700 font-medium"><span className="block max-w-[220px] truncate" title={r.ek_alanlar?.[a.alan_kodu] ? String(r.ek_alanlar?.[a.alan_kodu]) : undefined}>{formatSayiHucre(r.ek_alanlar?.[a.alan_kodu])}</span></span>
+                                  </td>
+                                );
+                              }
+                              const s = item.sabit;
+                              if (s.kod === "sira_no") return <td key={item.key} className="px-4 py-2.5">{rowIdx + 1}</td>;
+                              if (s.kod === "ilce") return <td key={item.key} className="px-4 py-2.5 font-medium">{r.ilce}</td>;
+                              if (s.kod === "trafo_id") return <td key={item.key} className="px-4 py-2.5 font-semibold">{r.trafo_id}</td>;
+                              if (s.kod === "trafo_adi") return <td key={item.key} className="px-4 py-2.5">{r.trafo_adi}</td>;
                               if (s.kod === "hucre_tipi")
                                 return (
-                                  <td key={s.kod} className="px-4 py-2.5 whitespace-nowrap" onClick={(e) => duzenlemeYetkili && e.stopPropagation()}>
+                                  <td key={item.key} className="px-4 py-2.5 whitespace-nowrap" onClick={(e) => duzenlemeYetkili && e.stopPropagation()}>
                                     {duzenlemeYetkili ? (
                                       <select
                                         value={r.hucre_tipi}
@@ -5503,7 +5599,7 @@ export default function PortalApp() {
                                   </td>
                                 );
                               return (
-                                <td key={s.kod} className="px-4 py-2.5 whitespace-nowrap" onClick={(e) => duzenlemeYetkili && e.stopPropagation()}>
+                                <td key={item.key} className="px-4 py-2.5 whitespace-nowrap" onClick={(e) => duzenlemeYetkili && e.stopPropagation()}>
                                   {duzenlemeYetkili ? (
                                     <select
                                       value={r.durum}
@@ -5528,11 +5624,6 @@ export default function PortalApp() {
                                 </td>
                               );
                             })}
-                          {modulAlanlari("hucreler").map((a) => (
-                            <td key={a.alan_kodu} className="px-4 py-2.5">
-                              <span className="text-xs text-slate-700 font-medium"><span className="block max-w-[220px] truncate" title={r.ek_alanlar?.[a.alan_kodu] ? String(r.ek_alanlar?.[a.alan_kodu]) : undefined}>{formatSayiHucre(r.ek_alanlar?.[a.alan_kodu])}</span></span>
-                            </td>
-                          ))}
                           <td className={`px-3 py-2.5 text-right whitespace-nowrap sticky right-0 z-10 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.08)] ${sel ? "bg-amber-50" : isOdd ? "bg-slate-50" : "bg-white"}`}>
                             <button
                               onClick={(e) =>
@@ -6692,156 +6783,200 @@ export default function PortalApp() {
                         </button>
                       </div>
                     )}
-                    {["crm", "aydinlatma", "hucreler"].includes(tasarimModul) && (() => {
-                      const liste = siraliSabitSutunlar(tasarimModul).filter((s) => sutunGorunurMu(tasarimModul, s.kod));
+                    {["crm", "aydinlatma", "hucreler"].includes(tasarimModul) ? (() => {
+                      const liste = birlesikSutunlar(tasarimModul);
                       if (liste.length === 0) return null;
                       return (
                         <div className="bg-slate-50 border border-slate-200 rounded-xl overflow-hidden">
-                          <div className="px-3.5 py-2 border-b border-slate-200 flex items-center justify-between">
+                          <div className="px-3.5 py-2 border-b border-slate-200 flex items-center justify-between gap-2">
                             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                              Mevcut Sabit Sütunlar
+                              Tüm Sütunlar (Sabit + Özel)
                             </span>
                             <span className="text-[10px] text-slate-400">
-                              Sürükle-bırak ile sırala • İstemediğini sil
+                              Sürükle-bırak ile istediğin sıraya taşı
                             </span>
                           </div>
-                          <div className="divide-y divide-slate-200/70">
-                            {liste.map((s) => (
-                              <div
-                                key={s.kod}
-                                draggable
-                                onDragStart={() => setSuruklenenSabit(s.kod)}
-                                onDragOver={(e) => {
-                                  e.preventDefault();
-                                  if (suruklenenSabit && suruklenenSabit !== s.kod) setHedefSabit(s.kod);
-                                }}
-                                onDragLeave={() => {
-                                  if (hedefSabit === s.kod) setHedefSabit(null);
-                                }}
-                                onDrop={async (e) => {
-                                  e.preventDefault();
-                                  const kaynak = suruklenenSabit;
-                                  setSuruklenenSabit(null);
-                                  setHedefSabit(null);
-                                  if (kaynak && kaynak !== s.kod) {
-                                    await sabitSutunBirak(tasarimModul, kaynak, s.kod);
-                                  }
-                                }}
-                                onDragEnd={() => {
-                                  setSuruklenenSabit(null);
-                                  setHedefSabit(null);
-                                }}
-                                className={`flex items-center justify-between px-3.5 py-2 text-xs gap-2 transition select-none ${
-                                  suruklenenSabit === s.kod
-                                    ? "opacity-40 bg-amber-50"
-                                    : hedefSabit === s.kod
-                                      ? "bg-amber-50 border-t-2 border-amber-500"
-                                      : "hover:bg-white"
-                                }`}
-                              >
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <GripVertical className="w-4 h-4 text-slate-400 cursor-grab active:cursor-grabbing shrink-0" />
-                                  <span className="font-semibold text-slate-700 truncate">{s.ad}</span>
-                                  <span className="text-[11px] text-slate-400 shrink-0">({s.tip})</span>
+                          <div className="divide-y divide-slate-200/70 max-h-[420px] overflow-y-auto">
+                            {liste.map((item) => {
+                              const isSabit = item.tur === "sabit";
+                              const ad = isSabit ? item.sabit.ad : item.alan.alan_adi;
+                              const tip = isSabit ? item.sabit.tip : item.alan.alan_tipi;
+                              return (
+                                <div
+                                  key={item.key}
+                                  draggable
+                                  onDragStart={() => setSuruklenenBirlesik(item.key)}
+                                  onDragOver={(e) => {
+                                    e.preventDefault();
+                                    if (suruklenenBirlesik && suruklenenBirlesik !== item.key) setHedefBirlesik(item.key);
+                                  }}
+                                  onDragLeave={() => {
+                                    if (hedefBirlesik === item.key) setHedefBirlesik(null);
+                                  }}
+                                  onDrop={async (e) => {
+                                    e.preventDefault();
+                                    const kaynak = suruklenenBirlesik;
+                                    setSuruklenenBirlesik(null);
+                                    setHedefBirlesik(null);
+                                    if (kaynak && kaynak !== item.key) {
+                                      await birlesikSutunBirak(tasarimModul, kaynak, item.key);
+                                    }
+                                  }}
+                                  onDragEnd={() => {
+                                    setSuruklenenBirlesik(null);
+                                    setHedefBirlesik(null);
+                                  }}
+                                  className={`flex items-center justify-between px-3.5 py-2 text-xs gap-2 transition select-none ${
+                                    suruklenenBirlesik === item.key
+                                      ? "opacity-40 bg-amber-50"
+                                      : hedefBirlesik === item.key
+                                        ? "bg-amber-50 border-t-2 border-amber-500"
+                                        : "hover:bg-white"
+                                  }`}
+                                >
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <GripVertical className="w-4 h-4 text-slate-400 cursor-grab active:cursor-grabbing shrink-0" />
+                                    <div className="min-w-0">
+                                      <div className="flex items-center gap-1.5 min-w-0">
+                                        <span className="font-semibold text-slate-800 truncate">{ad}</span>
+                                        <span className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded shrink-0 ${
+                                          isSabit ? "bg-slate-200/80 text-slate-600" : "bg-amber-100 text-amber-700"
+                                        }`}>
+                                          {isSabit ? "sabit" : "özel"}
+                                        </span>
+                                        <span className="text-[11px] text-slate-400 shrink-0">({tip})</span>
+                                      </div>
+                                      {!isSabit && item.alan.secenekler?.length > 0 && (
+                                        <p className="text-[10px] text-slate-500 mt-0.5 truncate">{item.alan.secenekler.join(", ")}</p>
+                                      )}
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center gap-3 shrink-0">
+                                    {isSabit ? (
+                                      <>
+                                        {item.sabit.kategori && (
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setSeciliKategori(item.sabit.kategori!);
+                                              setAdminAltSekme("listeler");
+                                            }}
+                                            className="text-[11px] font-semibold text-amber-700 hover:text-amber-900 hover:underline"
+                                          >
+                                            Seçenekler →
+                                          </button>
+                                        )}
+                                        <button
+                                          type="button"
+                                          onClick={() => sabitSutunToggle(tasarimModul, item.sabit.kod)}
+                                          className="text-[11px] font-semibold text-rose-600 hover:underline"
+                                        >
+                                          Sil
+                                        </button>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setDuzenlenenAlanId(item.alan.id);
+                                            setYeniAlanAd(item.alan.alan_adi);
+                                            setYeniAlanTip((item.alan.alan_tipi as "text" | "number" | "date" | "select") || "text");
+                                            setYeniAlanSecenekler((item.alan.secenekler || []).join(", "));
+                                          }}
+                                          className="text-[11px] text-amber-700 hover:underline font-semibold"
+                                        >
+                                          Düzenle
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => yapiSil("alan", item.alan.id)}
+                                          className="text-[11px] text-rose-600 hover:underline"
+                                        >
+                                          Sil
+                                        </button>
+                                      </>
+                                    )}
+                                  </div>
                                 </div>
-                                <div className="flex items-center gap-3 shrink-0">
-                                  {s.kategori && (
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setSeciliKategori(s.kategori!);
-                                        setAdminAltSekme("listeler");
-                                      }}
-                                      className="text-[11px] font-semibold text-amber-700 hover:text-amber-900 hover:underline"
-                                    >
-                                      Seçenekler →
-                                    </button>
-                                  )}
-                                  <button
-                                    type="button"
-                                    onClick={() => sabitSutunToggle(tasarimModul, s.kod)}
-                                    className="text-[11px] font-semibold text-rose-600 hover:underline"
-                                  >
-                                    Sil
-                                  </button>
-                                </div>
-                              </div>
-                            ))}
+                              );
+                            })}
                           </div>
                         </div>
                       );
-                    })()}
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between px-1">
-                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                          Sonradan Eklenen Özel Sütunlar
-                        </p>
-                        <span className="text-[10px] text-slate-400">
-                          Sürükle-bırak ile sırala
-                        </span>
-                      </div>
-                      <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl max-h-72 overflow-y-auto">
-                        {modulAlanlari(tasarimModul).map((a) => (
-                          <div
-                            key={a.id}
-                            draggable
-                            onDragStart={() => setSuruklenenOzel(a.id)}
-                            onDragOver={(e) => {
-                              e.preventDefault();
-                              if (suruklenenOzel !== null && suruklenenOzel !== a.id) setHedefOzel(a.id);
-                            }}
-                            onDragLeave={() => {
-                              if (hedefOzel === a.id) setHedefOzel(null);
-                            }}
-                            onDrop={async (e) => {
-                              e.preventDefault();
-                              const kaynak = suruklenenOzel;
-                              setSuruklenenOzel(null);
-                              setHedefOzel(null);
-                              if (kaynak !== null && kaynak !== a.id) {
-                                await ozelSutunBirak(tasarimModul, kaynak, a.id);
-                              }
-                            }}
-                            onDragEnd={() => {
-                              setSuruklenenOzel(null);
-                              setHedefOzel(null);
-                            }}
-                            className={`flex items-center justify-between px-3.5 py-2.5 text-xs gap-2 transition select-none ${
-                              suruklenenOzel === a.id
-                                ? "opacity-40 bg-amber-50"
-                                : hedefOzel === a.id
-                                  ? "bg-amber-50 border-t-2 border-amber-500"
-                                  : "hover:bg-slate-50"
-                            }`}
-                          >
-                            <div className="flex items-center gap-2 min-w-0">
-                              <GripVertical className="w-4 h-4 text-slate-400 cursor-grab active:cursor-grabbing shrink-0" />
-                              <div className="min-w-0">
-                                <span className="font-bold text-slate-800">{a.alan_adi}</span>{" "}
-                                <span className="text-slate-400">({a.alan_tipi})</span>
-                                {a.secenekler?.length > 0 && <p className="text-slate-500 mt-0.5 truncate">{a.secenekler.join(", ")}</p>}
+                    })() : (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between px-1">
+                          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                            Modül Sütunları
+                          </p>
+                          <span className="text-[10px] text-slate-400">
+                            Sürükle-bırak ile sırala
+                          </span>
+                        </div>
+                        <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl max-h-72 overflow-y-auto">
+                          {modulAlanlari(tasarimModul).map((a) => (
+                            <div
+                              key={a.id}
+                              draggable
+                              onDragStart={() => setSuruklenenOzel(a.id)}
+                              onDragOver={(e) => {
+                                e.preventDefault();
+                                if (suruklenenOzel !== null && suruklenenOzel !== a.id) setHedefOzel(a.id);
+                              }}
+                              onDragLeave={() => {
+                                if (hedefOzel === a.id) setHedefOzel(null);
+                              }}
+                              onDrop={async (e) => {
+                                e.preventDefault();
+                                const kaynak = suruklenenOzel;
+                                setSuruklenenOzel(null);
+                                setHedefOzel(null);
+                                if (kaynak !== null && kaynak !== a.id) {
+                                  await ozelSutunBirak(tasarimModul, kaynak, a.id);
+                                }
+                              }}
+                              onDragEnd={() => {
+                                setSuruklenenOzel(null);
+                                setHedefOzel(null);
+                              }}
+                              className={`flex items-center justify-between px-3.5 py-2.5 text-xs gap-2 transition select-none ${
+                                suruklenenOzel === a.id
+                                  ? "opacity-40 bg-amber-50"
+                                  : hedefOzel === a.id
+                                    ? "bg-amber-50 border-t-2 border-amber-500"
+                                    : "hover:bg-slate-50"
+                              }`}
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <GripVertical className="w-4 h-4 text-slate-400 cursor-grab active:cursor-grabbing shrink-0" />
+                                <div className="min-w-0">
+                                  <span className="font-bold text-slate-800">{a.alan_adi}</span>{" "}
+                                  <span className="text-slate-400">({a.alan_tipi})</span>
+                                  {a.secenekler?.length > 0 && <p className="text-slate-500 mt-0.5 truncate">{a.secenekler.join(", ")}</p>}
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-3 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setDuzenlenenAlanId(a.id);
+                                    setYeniAlanAd(a.alan_adi);
+                                    setYeniAlanTip((a.alan_tipi as "text" | "number" | "date" | "select") || "text");
+                                    setYeniAlanSecenekler((a.secenekler || []).join(", "));
+                                  }}
+                                  className="text-amber-700 hover:underline font-semibold"
+                                >
+                                  Düzenle
+                                </button>
+                                <button type="button" onClick={() => yapiSil("alan", a.id)} className="text-rose-600 hover:underline">Sil</button>
                               </div>
                             </div>
-                            <div className="flex items-center gap-3 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setDuzenlenenAlanId(a.id);
-                                  setYeniAlanAd(a.alan_adi);
-                                  setYeniAlanTip((a.alan_tipi as "text" | "number" | "date" | "select") || "text");
-                                  setYeniAlanSecenekler((a.secenekler || []).join(", "));
-                                }}
-                                className="text-amber-700 hover:underline font-semibold"
-                              >
-                                Düzenle
-                              </button>
-                              <button type="button" onClick={() => yapiSil("alan", a.id)} className="text-rose-600 hover:underline">Sil</button>
-                            </div>
-                          </div>
-                        ))}
-                        {modulAlanlari(tasarimModul).length === 0 && <p className="p-4 text-xs text-slate-400 text-center">Bu modüle henüz özel sütun eklenmedi. Yukarıdaki formdan ekleyebilirsiniz.</p>}
+                          ))}
+                          {modulAlanlari(tasarimModul).length === 0 && <p className="p-4 text-xs text-slate-400 text-center">Bu modüle henüz özel sütun eklenmedi. Yukarıdaki formdan ekleyebilirsiniz.</p>}
+                        </div>
                       </div>
-                    </div>
+                    )}
                   </div>
                 </div>
               )}
