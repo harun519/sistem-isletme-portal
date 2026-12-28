@@ -4,6 +4,16 @@ import { getSessionUser } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
+function normalizeDateParam(raw: unknown): string | null {
+  const s = String(raw ?? "").trim();
+  if (!s) return null;
+  const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (iso && iso[1] && iso[2] && iso[3]) return `${iso[1]}-${iso[2]}-${iso[3]}`;
+  const tr = s.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);
+  if (tr && tr[1] && tr[2] && tr[3]) return `${tr[3]}-${tr[2].padStart(2, "0")}-${tr[1].padStart(2, "0")}`;
+  return null;
+}
+
 export async function GET() {
   try {
     const me = await getSessionUser();
@@ -54,7 +64,7 @@ export async function POST(req: NextRequest) {
         ${hedefIlce},
         ${mahalle || null},
         ${trafo_adi || null},
-        ${talep_tarihi || null},
+        ${normalizeDateParam(talep_tarihi)},
         ${String(surec).trim()},
         ${durum || "AÇIK"},
         ${aciklama || null},
@@ -83,6 +93,7 @@ export async function PATCH(req: NextRequest) {
 
     const body = await req.json();
     const { id, ids, ilce_id, talep_no, mahalle, trafo_adi, talep_tarihi, ek_alanlar, surec, durum, beklenen_guncelleme } = body;
+    const temizTarih = normalizeDateParam(talep_tarihi);
     const targetIds: number[] = Array.isArray(ids) ? ids.map(Number).filter(Boolean) : id ? [Number(id)] : [];
     if (targetIds.length === 0) return NextResponse.json({ error: "Kayıt ID zorunludur." }, { status: 400 });
 
@@ -104,7 +115,7 @@ export async function PATCH(req: NextRequest) {
         SET talep_no = COALESCE(${talep_no ?? null}, talep_no),
             mahalle = COALESCE(${mahalle ?? null}, mahalle),
             trafo_adi = COALESCE(${trafo_adi ?? null}, trafo_adi),
-            talep_tarihi = COALESCE(${talep_tarihi ?? null}, talep_tarihi),
+            talep_tarihi = COALESCE(${temizTarih}, talep_tarihi),
             surec = COALESCE(${surec ?? null}, surec),
             durum = COALESCE(${durum ?? null}, durum),
             ek_alanlar = COALESCE(crm_surecleri.ek_alanlar, '{}'::jsonb) || ${JSON.stringify(ek_alanlar || {})}::jsonb,
@@ -119,7 +130,7 @@ export async function PATCH(req: NextRequest) {
             talep_no = COALESCE(${talep_no ?? null}, talep_no),
             mahalle = COALESCE(${mahalle ?? null}, mahalle),
             trafo_adi = COALESCE(${trafo_adi ?? null}, trafo_adi),
-            talep_tarihi = COALESCE(${talep_tarihi ?? null}, talep_tarihi),
+            talep_tarihi = COALESCE(${temizTarih}, talep_tarihi),
             surec = COALESCE(${surec ?? null}, surec),
             durum = COALESCE(${durum ?? null}, durum),
             ek_alanlar = COALESCE(crm_surecleri.ek_alanlar, '{}'::jsonb) || ${JSON.stringify(ek_alanlar || {})}::jsonb,
