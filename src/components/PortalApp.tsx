@@ -1445,11 +1445,14 @@ export default function PortalApp() {
   useEffect(() => {
     if (!modalAcik || !modalSeciliIlce) {
       setMahalleOnerileri([]);
+      setSokakOnerileri([]);
       return;
     }
     let iptal = false;
+    setMahalleOnerileri([]);
+    setSokakOnerileri([]);
     setMahalleYukleniyor(true);
-    fetch(`/api/adres-oner?tur=mahalle&ilce=${encodeURIComponent(modalSeciliIlce)}`)
+    fetch(`/api/adres-oner?tur=mahalle&ilce=${encodeURIComponent(modalSeciliIlce)}`, { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : { mahalleler: [] }))
       .then((j) => {
         if (!iptal) setMahalleOnerileri(Array.isArray(j.mahalleler) ? j.mahalleler : []);
@@ -1471,10 +1474,12 @@ export default function PortalApp() {
       return;
     }
     let iptal = false;
+    setSokakOnerileri([]);
     const timer = setTimeout(() => {
       setSokakYukleniyor(true);
       fetch(
-        `/api/adres-oner?tur=sokak&ilce=${encodeURIComponent(modalSeciliIlce)}&mahalle=${encodeURIComponent(modalSeciliMahalle)}`
+        `/api/adres-oner?tur=sokak&ilce=${encodeURIComponent(modalSeciliIlce)}&mahalle=${encodeURIComponent(modalSeciliMahalle)}`,
+        { cache: "no-store" }
       )
         .then((r) => (r.ok ? r.json() : { sokaklar: [] }))
         .then((j) => {
@@ -7265,205 +7270,491 @@ export default function PortalApp() {
                 </>
               ) : (
                 <>
-                  {!kullanici.sorumlu_ilce_id && ["crm", "aydinlatma", "hucreler"].includes(aktifGorunum) && sutunGorunurMu(aktifGorunum, "ilce") && (
-                    <select required value={formData.ilce_id || ""} onChange={(e) => setFormData({ ...formData, ilce_id: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">
-                      {ilceler.map((i) => <option key={i.id} value={i.id}>{i.ad}</option>)}
-                    </select>
-                  )}
-                  {aktifGorunum === "crm" && (
-                    <>
-                      {sutunGorunurMu("crm", "talep_no") && (
-                        <input required placeholder="Talep No" value={formData.talep_no || ""} onChange={(e) => setFormData({ ...formData, talep_no: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
-                      )}
-                      {sutunGorunurMu("crm", "mahalle") && (
-                        mahalleOnerileri.length > 0 ? (
-                          <select
-                            value={formData.mahalle || ""}
-                            onChange={(e) => setFormData({ ...formData, mahalle: e.target.value })}
-                            className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
-                          >
-                            <option value="">Seçiniz</option>
-                            {Array.from(new Set([formData.mahalle || "", ...mahalleOnerileri].filter(Boolean))).map((m) => (
-                              <option key={m} value={m}>{m}</option>
-                            ))}
-                          </select>
-                        ) : (
-                          <input placeholder={mahalleYukleniyor ? "Mahalleler yükleniyor..." : "Mahalle"} value={formData.mahalle || ""} onChange={(e) => setFormData({ ...formData, mahalle: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
-                        )
-                      )}
-                      {sutunGorunurMu("crm", "trafo_adi") && (
-                        <input placeholder="Trafo / Tesis" value={formData.trafo_adi || ""} onChange={(e) => setFormData({ ...formData, trafo_adi: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
-                      )}
-                      {sutunGorunurMu("crm", "talep_tarihi") && (
-                        <input type="date" value={formData.talep_tarihi || ""} onChange={(e) => setFormData({ ...formData, talep_tarihi: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
-                      )}
-                      {sutunGorunurMu("crm", "surec") && (
-                        <select value={formData.surec || crmSurecListesi[0]} onChange={(e) => setFormData({ ...formData, surec: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">
-                          {crmSurecListesi.map((s) => <option key={s} value={s}>{s}</option>)}
-                        </select>
-                      )}
-                    </>
-                  )}
-                  {aktifGorunum === "aydinlatma" && (
-                    <>
-                      {sutunGorunurMu("aydinlatma", "is_emri_no") && (
-                        <input required placeholder="İş Emri No" value={formData.is_emri_no || ""} onChange={(e) => setFormData({ ...formData, is_emri_no: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
-                      )}
-                      {sutunGorunurMu("aydinlatma", "adres") && (
-                        mahalleOnerileri.length > 0 ? (
-                          <select
-                            value={formData.adres || ""}
-                            onChange={(e) => setFormData({ ...formData, adres: e.target.value })}
-                            className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
-                          >
-                            <option value="">Seçiniz</option>
-                            {Array.from(new Set([formData.adres || "", ...mahalleOnerileri].filter(Boolean))).map((m) => (
-                              <option key={m} value={m}>{m}</option>
-                            ))}
-                          </select>
-                        ) : (
-                          <input placeholder={mahalleYukleniyor ? "Mahalleler yükleniyor..." : "Mahalle / Köy"} value={formData.adres || ""} onChange={(e) => setFormData({ ...formData, adres: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
-                        )
-                      )}
-                      {sutunGorunurMu("aydinlatma", "bekleme_suresi_gun") && (
-                        <input type="number" step="0.01" placeholder="Bekleme Süresi (Gün)" value={formData.bekleme_suresi_gun || ""} onChange={(e) => setFormData({ ...formData, bekleme_suresi_gun: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
-                      )}
-                    </>
-                  )}
-                  {aktifGorunum === "hucreler" && (
-                    <>
-                      {sutunGorunurMu("hucreler", "trafo_id") && (
-                        <input placeholder="Trafo ID" value={formData.trafo_id || ""} onChange={(e) => setFormData({ ...formData, trafo_id: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
-                      )}
-                      {sutunGorunurMu("hucreler", "trafo_adi") && (
-                        <input placeholder="Trafo Adı" value={formData.trafo_adi || ""} onChange={(e) => setFormData({ ...formData, trafo_adi: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2" />
-                      )}
-                      {sutunGorunurMu("hucreler", "hucre_tipi") && (
-                        <select value={formData.hucre_tipi || hucreTipListesi[0]} onChange={(e) => setFormData({ ...formData, hucre_tipi: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2">
-                          {hucreTipListesi.map((t) => <option key={t} value={t}>{t}</option>)}
-                        </select>
-                      )}
-                    </>
-                  )}
-                  {/* Dinamik ek sütunlar */}
-                  {!["crm", "aydinlatma", "hucreler"].includes(aktifGorunum) && modulAlanlari(aktifGorunum).length === 0 && (
-                    <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3">
-                      Bu modülde henüz sütun tanımlanmamış. Önce Yönetim Paneli → Modül &amp; Sütun Tasarımcısı üzerinden sütun ekleyin.
-                    </p>
-                  )}
-                  {modulAlanlari(aktifGorunum).map((a, _idx, tumModalAlanlar) => {
-                    if (panoSeriGizliMi(tumModalAlanlar, a, ekFormData)) return null;
-                    const isIlce = isIlceAlani(a);
-                    const isIslemTuru = /islem.?t[uü]r|i[sş]lem.?t[uü]r|de[gğ]i[sş]im.?t[uü]r/i.test(`${a.alan_adi} ${a.alan_kodu}`);
-                    const isTarih = isTarihField(a);
-                    const isPanoDurumu = isPanoDurumuAlani(a);
-                    const isMah = a.alan_tipi === "text" && isMahalleAlani(a);
-                    const isSok = a.alan_tipi === "text" && isSokakAlani(a);
-                    const varsayilanIslemSecenekleri = ["Sadece Pano", "Sadece Trafo", "Trafo + Pano"];
-                    const secenekListesi =
-                      isIlce && a.secenekler.length === 0
-                        ? ilceler.map((i) => i.ad)
-                        : isIslemTuru && a.secenekler.length === 0
-                        ? Array.from(new Set([ekFormData[a.alan_kodu] || "", ...varsayilanIslemSecenekleri].filter(Boolean)))
-                        : a.secenekler;
-                    return (
-                      <div key={a.alan_kodu}>
-                        <label className="block text-xs font-medium text-slate-600 mb-1">
-                          {a.alan_adi}
-                          {isMah && (
-                            <span className="ml-1.5 text-[10px] font-normal text-slate-400">
-                              {mahalleYukleniyor ? "· yükleniyor..." : mahalleOnerileri.length > 0 ? `· ${mahalleOnerileri.length} öneri` : ""}
-                            </span>
-                          )}
-                          {isSok && (
-                            <span className="ml-1.5 text-[10px] font-normal text-slate-400">
-                              {sokakYukleniyor ? "· yükleniyor..." : sokakOnerileri.length > 0 ? `· ${sokakOnerileri.length} öneri` : ""}
-                            </span>
-                          )}
-                        </label>
-                        {a.alan_tipi === "select" || isIlce || isIslemTuru ? (
-                          <select
-                            value={ekFormData[a.alan_kodu] || (isIlce && kullanici.sorumlu_ilce_ad ? kullanici.sorumlu_ilce_ad : "")}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              const nextData = { ...ekFormData, [a.alan_kodu]: val };
-                              if (isIslemTuru && !val.toLocaleLowerCase("tr-TR").includes("pano")) {
-                                for (const f of tumModalAlanlar) {
-                                  if (isPanoSeriAlani(f)) nextData[f.alan_kodu] = "";
+                  {["crm", "aydinlatma", "hucreler"].includes(aktifGorunum) ? (
+                    birlesikSutunlar(aktifGorunum).map((col) => {
+                      if (col.tur === "sabit") {
+                        const kod = col.sabit.kod;
+                        if (kod === "ilce") {
+                          if (kullanici.sorumlu_ilce_id) return null;
+                          return (
+                            <div key={col.key}>
+                              <label className="block text-xs font-medium text-slate-600 mb-1">İlçe</label>
+                              <select
+                                required
+                                value={formData.ilce_id || ""}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setFormData({ ...formData, ilce_id: val, mahalle: "", adres: "" });
+                                  setEkFormData((prev) => {
+                                    const next = { ...prev };
+                                    for (const f of modulAlanlari(aktifGorunum)) {
+                                      if (isMahalleAlani(f) || isSokakAlani(f)) next[f.alan_kodu] = "";
+                                    }
+                                    return next;
+                                  });
+                                  setMahalleOnerileri([]);
+                                  setSokakOnerileri([]);
+                                }}
+                                className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                              >
+                                {ilceler.map((i) => <option key={i.id} value={i.id}>{i.ad}</option>)}
+                              </select>
+                            </div>
+                          );
+                        }
+                        if (aktifGorunum === "crm") {
+                          if (kod === "talep_no") {
+                            return (
+                              <div key={col.key}>
+                                <label className="block text-xs font-medium text-slate-600 mb-1">Talep No</label>
+                                <input required placeholder="Talep No" value={formData.talep_no || ""} onChange={(e) => setFormData({ ...formData, talep_no: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white" />
+                              </div>
+                            );
+                          }
+                          if (kod === "mahalle") {
+                            return (
+                              <div key={col.key}>
+                                <label className="block text-xs font-medium text-slate-600 mb-1">
+                                  Mahalle
+                                  <span className="ml-1.5 text-[10px] font-normal text-slate-400">
+                                    {mahalleYukleniyor ? "· yükleniyor..." : mahalleOnerileri.length > 0 ? `· ${mahalleOnerileri.length} öneri` : ""}
+                                  </span>
+                                </label>
+                                {mahalleOnerileri.length > 0 ? (
+                                  <select
+                                    value={formData.mahalle || ""}
+                                    onChange={(e) => {
+                                      setFormData({ ...formData, mahalle: e.target.value });
+                                      setEkFormData((prev) => {
+                                        const next = { ...prev };
+                                        for (const f of modulAlanlari("crm")) {
+                                          if (isSokakAlani(f)) next[f.alan_kodu] = "";
+                                        }
+                                        return next;
+                                      });
+                                      setSokakOnerileri([]);
+                                    }}
+                                    className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                                  >
+                                    <option value="">Seçiniz</option>
+                                    {Array.from(new Set([formData.mahalle || "", ...mahalleOnerileri].filter(Boolean))).map((m) => (
+                                      <option key={m} value={m}>{m}</option>
+                                    ))}
+                                  </select>
+                                ) : (
+                                  <input
+                                    placeholder={mahalleYukleniyor ? "Mahalleler yükleniyor..." : "Mahalle"}
+                                    value={formData.mahalle || ""}
+                                    onChange={(e) => {
+                                      setFormData({ ...formData, mahalle: e.target.value });
+                                      setEkFormData((prev) => {
+                                        const next = { ...prev };
+                                        for (const f of modulAlanlari("crm")) {
+                                          if (isSokakAlani(f)) next[f.alan_kodu] = "";
+                                        }
+                                        return next;
+                                      });
+                                      setSokakOnerileri([]);
+                                    }}
+                                    className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                                  />
+                                )}
+                              </div>
+                            );
+                          }
+                          if (kod === "trafo_adi") {
+                            return (
+                              <div key={col.key}>
+                                <label className="block text-xs font-medium text-slate-600 mb-1">Trafo / Tesis</label>
+                                <input placeholder="Trafo / Tesis" value={formData.trafo_adi || ""} onChange={(e) => setFormData({ ...formData, trafo_adi: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white" />
+                              </div>
+                            );
+                          }
+                          if (kod === "talep_tarihi") {
+                            return (
+                              <div key={col.key}>
+                                <label className="block text-xs font-medium text-slate-600 mb-1">Tarih</label>
+                                <input type="date" value={formData.talep_tarihi || ""} onChange={(e) => setFormData({ ...formData, talep_tarihi: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white" />
+                              </div>
+                            );
+                          }
+                          if (kod === "surec") {
+                            return (
+                              <div key={col.key}>
+                                <label className="block text-xs font-medium text-slate-600 mb-1">Süreç</label>
+                                <select value={formData.surec || crmSurecListesi[0]} onChange={(e) => setFormData({ ...formData, surec: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white">
+                                  {crmSurecListesi.map((s) => <option key={s} value={s}>{s}</option>)}
+                                </select>
+                              </div>
+                            );
+                          }
+                          return null;
+                        }
+                        if (aktifGorunum === "aydinlatma") {
+                          if (kod === "is_emri_no") {
+                            return (
+                              <div key={col.key}>
+                                <label className="block text-xs font-medium text-slate-600 mb-1">İş Emri No</label>
+                                <input required placeholder="İş Emri No" value={formData.is_emri_no || ""} onChange={(e) => setFormData({ ...formData, is_emri_no: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white" />
+                              </div>
+                            );
+                          }
+                          if (kod === "adres") {
+                            return (
+                              <div key={col.key}>
+                                <label className="block text-xs font-medium text-slate-600 mb-1">
+                                  Mahalle / Köy
+                                  <span className="ml-1.5 text-[10px] font-normal text-slate-400">
+                                    {mahalleYukleniyor ? "· yükleniyor..." : mahalleOnerileri.length > 0 ? `· ${mahalleOnerileri.length} öneri` : ""}
+                                  </span>
+                                </label>
+                                {mahalleOnerileri.length > 0 ? (
+                                  <select
+                                    value={formData.adres || ""}
+                                    onChange={(e) => {
+                                      setFormData({ ...formData, adres: e.target.value });
+                                      setEkFormData((prev) => {
+                                        const next = { ...prev };
+                                        for (const f of modulAlanlari("aydinlatma")) {
+                                          if (isSokakAlani(f)) next[f.alan_kodu] = "";
+                                        }
+                                        return next;
+                                      });
+                                      setSokakOnerileri([]);
+                                    }}
+                                    className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                                  >
+                                    <option value="">Seçiniz</option>
+                                    {Array.from(new Set([formData.adres || "", ...mahalleOnerileri].filter(Boolean))).map((m) => (
+                                      <option key={m} value={m}>{m}</option>
+                                    ))}
+                                  </select>
+                                ) : (
+                                  <input
+                                    placeholder={mahalleYukleniyor ? "Mahalleler yükleniyor..." : "Mahalle / Köy"}
+                                    value={formData.adres || ""}
+                                    onChange={(e) => {
+                                      setFormData({ ...formData, adres: e.target.value });
+                                      setEkFormData((prev) => {
+                                        const next = { ...prev };
+                                        for (const f of modulAlanlari("aydinlatma")) {
+                                          if (isSokakAlani(f)) next[f.alan_kodu] = "";
+                                        }
+                                        return next;
+                                      });
+                                      setSokakOnerileri([]);
+                                    }}
+                                    className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                                  />
+                                )}
+                              </div>
+                            );
+                          }
+                          if (kod === "bekleme_suresi_gun") {
+                            return (
+                              <div key={col.key}>
+                                <label className="block text-xs font-medium text-slate-600 mb-1">Bekleme Süresi (Gün)</label>
+                                <input type="number" step="0.01" placeholder="Bekleme Süresi (Gün)" value={formData.bekleme_suresi_gun || ""} onChange={(e) => setFormData({ ...formData, bekleme_suresi_gun: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white" />
+                              </div>
+                            );
+                          }
+                          return null;
+                        }
+                        if (aktifGorunum === "hucreler") {
+                          if (kod === "trafo_id") {
+                            return (
+                              <div key={col.key}>
+                                <label className="block text-xs font-medium text-slate-600 mb-1">Trafo ID</label>
+                                <input placeholder="Trafo ID" value={formData.trafo_id || ""} onChange={(e) => setFormData({ ...formData, trafo_id: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white" />
+                              </div>
+                            );
+                          }
+                          if (kod === "trafo_adi") {
+                            return (
+                              <div key={col.key}>
+                                <label className="block text-xs font-medium text-slate-600 mb-1">Trafo Adı</label>
+                                <input placeholder="Trafo Adı" value={formData.trafo_adi || ""} onChange={(e) => setFormData({ ...formData, trafo_adi: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white" />
+                              </div>
+                            );
+                          }
+                          if (kod === "hucre_tipi") {
+                            return (
+                              <div key={col.key}>
+                                <label className="block text-xs font-medium text-slate-600 mb-1">Hücre Tipi</label>
+                                <select value={formData.hucre_tipi || hucreTipListesi[0]} onChange={(e) => setFormData({ ...formData, hucre_tipi: e.target.value })} className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white">
+                                  {hucreTipListesi.map((t) => <option key={t} value={t}>{t}</option>)}
+                                </select>
+                              </div>
+                            );
+                          }
+                          return null;
+                        }
+                        return null;
+                      }
+                      const a = col.alan;
+                      const tumModalAlanlar = modulAlanlari(aktifGorunum);
+                      if (panoSeriGizliMi(tumModalAlanlar, a, ekFormData)) return null;
+                      const isIlce = isIlceAlani(a);
+                      const isIslemTuru = /islem.?t[uü]r|i[sş]lem.?t[uü]r|de[gğ]i[sş]im.?t[uü]r/i.test(`${a.alan_adi} ${a.alan_kodu}`);
+                      const isTarih = isTarihField(a);
+                      const isPanoDurumu = isPanoDurumuAlani(a);
+                      const isMah = a.alan_tipi === "text" && isMahalleAlani(a);
+                      const isSok = a.alan_tipi === "text" && isSokakAlani(a);
+                      const varsayilanIslemSecenekleri = ["Sadece Pano", "Sadece Trafo", "Trafo + Pano"];
+                      const secenekListesi =
+                        isIlce && a.secenekler.length === 0
+                          ? ilceler.map((i) => i.ad)
+                          : isIslemTuru && a.secenekler.length === 0
+                          ? Array.from(new Set([ekFormData[a.alan_kodu] || "", ...varsayilanIslemSecenekleri].filter(Boolean)))
+                          : a.secenekler;
+                      return (
+                        <div key={col.key}>
+                          <label className="block text-xs font-medium text-slate-600 mb-1">
+                            {a.alan_adi}
+                            {isMah && (
+                              <span className="ml-1.5 text-[10px] font-normal text-slate-400">
+                                {mahalleYukleniyor ? "· yükleniyor..." : mahalleOnerileri.length > 0 ? `· ${mahalleOnerileri.length} öneri` : ""}
+                              </span>
+                            )}
+                            {isSok && (
+                              <span className="ml-1.5 text-[10px] font-normal text-slate-400">
+                                {sokakYukleniyor ? "· yükleniyor..." : sokakOnerileri.length > 0 ? `· ${sokakOnerileri.length} öneri` : ""}
+                              </span>
+                            )}
+                          </label>
+                          {a.alan_tipi === "select" || isIlce || isIslemTuru ? (
+                            <select
+                              value={ekFormData[a.alan_kodu] || (isIlce && kullanici.sorumlu_ilce_ad ? kullanici.sorumlu_ilce_ad : "")}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                const nextData = { ...ekFormData, [a.alan_kodu]: val };
+                                if (isIlce) {
+                                  for (const f of tumModalAlanlar) {
+                                    if (isMahalleAlani(f) || isSokakAlani(f)) nextData[f.alan_kodu] = "";
+                                  }
+                                  setMahalleOnerileri([]);
+                                  setSokakOnerileri([]);
                                 }
+                                if (isIslemTuru && !val.toLocaleLowerCase("tr-TR").includes("pano")) {
+                                  for (const f of tumModalAlanlar) {
+                                    if (isPanoSeriAlani(f)) nextData[f.alan_kodu] = "";
+                                  }
+                                }
+                                setEkFormData(nextData);
+                              }}
+                              className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                            >
+                              <option value="">Seçiniz</option>
+                              {secenekListesi.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
+                            </select>
+                          ) : isSiraAlani(a) ? (
+                            <input
+                              type="text"
+                              disabled
+                              value="Otomatik (sıradaki numara)"
+                              className="w-full border border-slate-200 bg-slate-50 text-slate-500 rounded-lg px-3 py-2 text-xs"
+                            />
+                          ) : isMah && mahalleOnerileri.length > 0 ? (
+                            <select
+                              value={ekFormData[a.alan_kodu] || ""}
+                              onChange={(e) => {
+                                const nextData = { ...ekFormData, [a.alan_kodu]: e.target.value };
+                                for (const f of tumModalAlanlar) {
+                                  if (isSokakAlani(f)) nextData[f.alan_kodu] = "";
+                                }
+                                setEkFormData(nextData);
+                                setSokakOnerileri([]);
+                              }}
+                              className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                            >
+                              <option value="">Seçiniz</option>
+                              {Array.from(new Set([ekFormData[a.alan_kodu] || "", ...mahalleOnerileri].filter(Boolean))).map((opt) => (
+                                <option key={opt} value={opt}>{opt}</option>
+                              ))}
+                            </select>
+                          ) : isSok && sokakOnerileri.length > 0 ? (
+                            <select
+                              value={ekFormData[a.alan_kodu] || ""}
+                              onChange={(e) => setEkFormData({ ...ekFormData, [a.alan_kodu]: e.target.value })}
+                              className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                            >
+                              <option value="">Seçiniz</option>
+                              {Array.from(new Set([ekFormData[a.alan_kodu] || "", ...sokakOnerileri].filter(Boolean))).map((opt) => (
+                                <option key={opt} value={opt}>{opt}</option>
+                              ))}
+                            </select>
+                          ) : (
+                            <input
+                              type={isTarih ? "date" : a.alan_tipi}
+                              placeholder={
+                                isTarih
+                                  ? undefined
+                                  : isMah
+                                  ? mahalleYukleniyor
+                                    ? "Mahalleler yükleniyor..."
+                                    : modalSeciliIlce
+                                      ? "Mahalle yazın"
+                                      : "Önce ilçe seçin"
+                                  : isSok
+                                    ? sokakYukleniyor
+                                      ? "Sokaklar yükleniyor..."
+                                      : modalSeciliMahalle
+                                        ? "Sokak bulunamadı, elle yazın"
+                                        : "Önce mahalle seçin"
+                                    : isPanoDurumu
+                                      ? "Örn: 160-250 → 160 → 250 kVA"
+                                      : undefined
                               }
-                              setEkFormData(nextData);
-                            }}
-                            className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
-                          >
-                            <option value="">Seçiniz</option>
-                            {secenekListesi.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
-                          </select>
-                        ) : isSiraAlani(a) ? (
-                          <input
-                            type="text"
-                            disabled
-                            value="Otomatik (sıradaki numara)"
-                            className="w-full border border-slate-200 bg-slate-50 text-slate-500 rounded-lg px-3 py-2 text-xs"
-                          />
-                        ) : isMah && mahalleOnerileri.length > 0 ? (
-                          <select
-                            value={ekFormData[a.alan_kodu] || ""}
-                            onChange={(e) => setEkFormData({ ...ekFormData, [a.alan_kodu]: e.target.value })}
-                            className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
-                          >
-                            <option value="">Seçiniz</option>
-                            {Array.from(new Set([ekFormData[a.alan_kodu] || "", ...mahalleOnerileri].filter(Boolean))).map((opt) => (
-                              <option key={opt} value={opt}>{opt}</option>
-                            ))}
-                          </select>
-                        ) : isSok && sokakOnerileri.length > 0 ? (
-                          <select
-                            value={ekFormData[a.alan_kodu] || ""}
-                            onChange={(e) => setEkFormData({ ...ekFormData, [a.alan_kodu]: e.target.value })}
-                            className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
-                          >
-                            <option value="">Seçiniz</option>
-                            {Array.from(new Set([ekFormData[a.alan_kodu] || "", ...sokakOnerileri].filter(Boolean))).map((opt) => (
-                              <option key={opt} value={opt}>{opt}</option>
-                            ))}
-                          </select>
-                        ) : (
-                          <input
-                            type={isTarih ? "date" : a.alan_tipi}
-                            placeholder={
-                              isTarih
-                                ? undefined
-                                : isMah
-                                ? mahalleYukleniyor
-                                  ? "Mahalleler yükleniyor..."
-                                  : modalSeciliIlce
-                                    ? "Mahalle yazın"
-                                    : "Önce ilçe seçin"
-                                : isSok
-                                  ? sokakYukleniyor
-                                    ? "Sokaklar yükleniyor..."
-                                    : modalSeciliMahalle
-                                      ? "Sokak bulunamadı, elle yazın"
-                                      : "Önce mahalle seçin"
-                                  : isPanoDurumu
-                                    ? "Örn: 160-250 → 160 → 250 kVA"
-                                    : undefined
-                            }
-                            value={isTarih ? tarihInputDeger(ekFormData[a.alan_kodu]) : (ekFormData[a.alan_kodu] || "")}
-                            onChange={(e) => setEkFormData({ ...ekFormData, [a.alan_kodu]: e.target.value })}
-                            onBlur={(e) => {
-                              if (isPanoDurumu && e.target.value.trim()) {
-                                const f = panoDurumuFormatla(e.target.value);
-                                if (f !== e.target.value) setEkFormData((prev) => ({ ...prev, [a.alan_kodu]: f }));
-                              }
-                            }}
-                            className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
-                          />
-                        )}
-                      </div>
-                    );
-                  })}
+                              value={isTarih ? tarihInputDeger(ekFormData[a.alan_kodu]) : (ekFormData[a.alan_kodu] || "")}
+                              onChange={(e) => setEkFormData({ ...ekFormData, [a.alan_kodu]: e.target.value })}
+                              onBlur={(e) => {
+                                if (isPanoDurumu && e.target.value.trim()) {
+                                  const f = panoDurumuFormatla(e.target.value);
+                                  if (f !== e.target.value) setEkFormData((prev) => ({ ...prev, [a.alan_kodu]: f }));
+                                }
+                              }}
+                              className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                            />
+                          )}
+                        </div>
+                      );
+                    })
+                  ) : (
+                    <>
+                      {modulAlanlari(aktifGorunum).length === 0 && (
+                        <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3">
+                          Bu modülde henüz sütun tanımlanmamış. Önce Yönetim Paneli → Modül &amp; Sütun Tasarımcısı üzerinden sütun ekleyin.
+                        </p>
+                      )}
+                      {modulAlanlari(aktifGorunum).map((a, _idx, tumModalAlanlar) => {
+                        if (panoSeriGizliMi(tumModalAlanlar, a, ekFormData)) return null;
+                        const isIlce = isIlceAlani(a);
+                        const isIslemTuru = /islem.?t[uü]r|i[sş]lem.?t[uü]r|de[gğ]i[sş]im.?t[uü]r/i.test(`${a.alan_adi} ${a.alan_kodu}`);
+                        const isTarih = isTarihField(a);
+                        const isPanoDurumu = isPanoDurumuAlani(a);
+                        const isMah = a.alan_tipi === "text" && isMahalleAlani(a);
+                        const isSok = a.alan_tipi === "text" && isSokakAlani(a);
+                        const varsayilanIslemSecenekleri = ["Sadece Pano", "Sadece Trafo", "Trafo + Pano"];
+                        const secenekListesi =
+                          isIlce && a.secenekler.length === 0
+                            ? ilceler.map((i) => i.ad)
+                            : isIslemTuru && a.secenekler.length === 0
+                            ? Array.from(new Set([ekFormData[a.alan_kodu] || "", ...varsayilanIslemSecenekleri].filter(Boolean)))
+                            : a.secenekler;
+                        return (
+                          <div key={a.alan_kodu}>
+                            <label className="block text-xs font-medium text-slate-600 mb-1">
+                              {a.alan_adi}
+                              {isMah && (
+                                <span className="ml-1.5 text-[10px] font-normal text-slate-400">
+                                  {mahalleYukleniyor ? "· yükleniyor..." : mahalleOnerileri.length > 0 ? `· ${mahalleOnerileri.length} öneri` : ""}
+                                </span>
+                              )}
+                              {isSok && (
+                                <span className="ml-1.5 text-[10px] font-normal text-slate-400">
+                                  {sokakYukleniyor ? "· yükleniyor..." : sokakOnerileri.length > 0 ? `· ${sokakOnerileri.length} öneri` : ""}
+                                </span>
+                              )}
+                            </label>
+                            {a.alan_tipi === "select" || isIlce || isIslemTuru ? (
+                              <select
+                                value={ekFormData[a.alan_kodu] || (isIlce && kullanici.sorumlu_ilce_ad ? kullanici.sorumlu_ilce_ad : "")}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  const nextData = { ...ekFormData, [a.alan_kodu]: val };
+                                  if (isIlce) {
+                                    for (const f of tumModalAlanlar) {
+                                      if (isMahalleAlani(f) || isSokakAlani(f)) nextData[f.alan_kodu] = "";
+                                    }
+                                    setMahalleOnerileri([]);
+                                    setSokakOnerileri([]);
+                                  }
+                                  if (isIslemTuru && !val.toLocaleLowerCase("tr-TR").includes("pano")) {
+                                    for (const f of tumModalAlanlar) {
+                                      if (isPanoSeriAlani(f)) nextData[f.alan_kodu] = "";
+                                    }
+                                  }
+                                  setEkFormData(nextData);
+                                }}
+                                className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                              >
+                                <option value="">Seçiniz</option>
+                                {secenekListesi.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
+                              </select>
+                            ) : isSiraAlani(a) ? (
+                              <input
+                                type="text"
+                                disabled
+                                value="Otomatik (sıradaki numara)"
+                                className="w-full border border-slate-200 bg-slate-50 text-slate-500 rounded-lg px-3 py-2 text-xs"
+                              />
+                            ) : isMah && mahalleOnerileri.length > 0 ? (
+                              <select
+                                value={ekFormData[a.alan_kodu] || ""}
+                                onChange={(e) => {
+                                  const nextData = { ...ekFormData, [a.alan_kodu]: e.target.value };
+                                  for (const f of tumModalAlanlar) {
+                                    if (isSokakAlani(f)) nextData[f.alan_kodu] = "";
+                                  }
+                                  setEkFormData(nextData);
+                                  setSokakOnerileri([]);
+                                }}
+                                className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                              >
+                                <option value="">Seçiniz</option>
+                                {Array.from(new Set([ekFormData[a.alan_kodu] || "", ...mahalleOnerileri].filter(Boolean))).map((opt) => (
+                                  <option key={opt} value={opt}>{opt}</option>
+                                ))}
+                              </select>
+                            ) : isSok && sokakOnerileri.length > 0 ? (
+                              <select
+                                value={ekFormData[a.alan_kodu] || ""}
+                                onChange={(e) => setEkFormData({ ...ekFormData, [a.alan_kodu]: e.target.value })}
+                                className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                              >
+                                <option value="">Seçiniz</option>
+                                {Array.from(new Set([ekFormData[a.alan_kodu] || "", ...sokakOnerileri].filter(Boolean))).map((opt) => (
+                                  <option key={opt} value={opt}>{opt}</option>
+                                ))}
+                              </select>
+                            ) : (
+                              <input
+                                type={isTarih ? "date" : a.alan_tipi}
+                                placeholder={
+                                  isTarih
+                                    ? undefined
+                                    : isMah
+                                    ? mahalleYukleniyor
+                                      ? "Mahalleler yükleniyor..."
+                                      : modalSeciliIlce
+                                        ? "Mahalle yazın"
+                                        : "Önce ilçe seçin"
+                                    : isSok
+                                      ? sokakYukleniyor
+                                        ? "Sokaklar yükleniyor..."
+                                        : modalSeciliMahalle
+                                          ? "Sokak bulunamadı, elle yazın"
+                                          : "Önce mahalle seçin"
+                                      : isPanoDurumu
+                                        ? "Örn: 160-250 → 160 → 250 kVA"
+                                        : undefined
+                                }
+                                value={isTarih ? tarihInputDeger(ekFormData[a.alan_kodu]) : (ekFormData[a.alan_kodu] || "")}
+                                onChange={(e) => setEkFormData({ ...ekFormData, [a.alan_kodu]: e.target.value })}
+                                onBlur={(e) => {
+                                  if (isPanoDurumu && e.target.value.trim()) {
+                                    const f = panoDurumuFormatla(e.target.value);
+                                    if (f !== e.target.value) setEkFormData((prev) => ({ ...prev, [a.alan_kodu]: f }));
+                                  }
+                                }}
+                                className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
+                              />
+                            )}
+                          </div>
+                        );
+                      })}
+                    </>
+                  )}
                 </>
               )}
                 </div>
