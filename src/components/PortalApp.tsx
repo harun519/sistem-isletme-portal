@@ -2731,6 +2731,25 @@ export default function PortalApp() {
     return sonuclar;
   }, [modalAcik, aktifGorunum, duzenlenenId, formData, ekFormData, crmler, aydinlatmalar, hucreler, dinamikKayitlar, dinamikAlanlar, secenekler]);
 
+  function isPanoSeriAlani(a: { alan_kodu: string; alan_adi: string }): boolean {
+    const t = `${a.alan_adi} ${a.alan_kodu}`.toLocaleLowerCase("tr-TR");
+    return t.includes("pano") && t.includes("seri");
+  }
+
+  function islemTuruAlaniBul(alanlar: DinamikAlan[]): DinamikAlan | undefined {
+    return alanlar.find((a) =>
+      /islem.?t[uü]r|i[sş]lem.?t[uü]r|de[gğ]i[sş]im.?t[uü]r/i.test(`${a.alan_adi} ${a.alan_kodu}`)
+    );
+  }
+
+  function panoSeriGizliMi(alanlar: DinamikAlan[], a: DinamikAlan, values: Record<string, string>): boolean {
+    if (!isPanoSeriAlani(a)) return false;
+    const turAlan = islemTuruAlaniBul(alanlar);
+    if (!turAlan) return false;
+    const turDeger = String(values[turAlan.alan_kodu] ?? "").trim().toLocaleLowerCase("tr-TR");
+    return !turDeger.includes("pano");
+  }
+
   async function yeniKayitGonder(e: React.FormEvent) {
     e.preventDefault();
     if (aktifGorunum !== "admin" && mukerrerUyarilar.length > 0) {
@@ -2754,15 +2773,24 @@ export default function PortalApp() {
         : "/api/dinamik/kayitlar";
 
     const isEdit = duzenlenenId !== null && aktifGorunum !== "admin";
+    const temizEkFormData: Record<string, string> = { ...ekFormData };
+    if (isOzelModul) {
+      const modalAlanlar = modulAlanlari(aktifGorunum);
+      for (const a of modalAlanlar) {
+        if (panoSeriGizliMi(modalAlanlar, a, temizEkFormData)) {
+          temizEkFormData[a.alan_kodu] = "";
+        }
+      }
+    }
     const bodyPayload = isOzelModul
       ? isEdit
-        ? { id: duzenlenenId, veriler: ekFormData, ...(duzenlenenGuncellemeTarihi ? { beklenen_guncelleme: duzenlenenGuncellemeTarihi } : {}) }
-        : { modul_kodu: aktifGorunum, ilce_id: null, veriler: ekFormData }
+        ? { id: duzenlenenId, veriler: temizEkFormData, ...(duzenlenenGuncellemeTarihi ? { beklenen_guncelleme: duzenlenenGuncellemeTarihi } : {}) }
+        : { modul_kodu: aktifGorunum, ilce_id: null, veriler: temizEkFormData }
       : aktifGorunum === "admin"
       ? formData
       : isEdit
-      ? { id: duzenlenenId, ...formData, ek_alanlar: ekFormData, ...(duzenlenenGuncellemeTarihi ? { beklenen_guncelleme: duzenlenenGuncellemeTarihi } : {}) }
-      : { ...formData, ek_alanlar: ekFormData };
+      ? { id: duzenlenenId, ...formData, ek_alanlar: temizEkFormData, ...(duzenlenenGuncellemeTarihi ? { beklenen_guncelleme: duzenlenenGuncellemeTarihi } : {}) }
+      : { ...formData, ek_alanlar: temizEkFormData };
 
     try {
       const res = await fetch(endpoint, {
@@ -7142,7 +7170,8 @@ export default function PortalApp() {
                       Bu modülde henüz sütun tanımlanmamış. Önce Yönetim Paneli → Modül &amp; Sütun Tasarımcısı üzerinden sütun ekleyin.
                     </p>
                   )}
-                  {modulAlanlari(aktifGorunum).map((a) => {
+                  {modulAlanlari(aktifGorunum).map((a, _idx, tumModalAlanlar) => {
+                    if (panoSeriGizliMi(tumModalAlanlar, a, ekFormData)) return null;
                     const isIlce = isIlceAlani(a);
                     const isMah = a.alan_tipi === "text" && isMahalleAlani(a);
                     const isSok = a.alan_tipi === "text" && isSokakAlani(a);
