@@ -7173,9 +7173,16 @@ export default function PortalApp() {
                   {modulAlanlari(aktifGorunum).map((a, _idx, tumModalAlanlar) => {
                     if (panoSeriGizliMi(tumModalAlanlar, a, ekFormData)) return null;
                     const isIlce = isIlceAlani(a);
+                    const isIslemTuru = /islem.?t[uü]r|i[sş]lem.?t[uü]r|de[gğ]i[sş]im.?t[uü]r/i.test(`${a.alan_adi} ${a.alan_kodu}`);
                     const isMah = a.alan_tipi === "text" && isMahalleAlani(a);
                     const isSok = a.alan_tipi === "text" && isSokakAlani(a);
-                    const secenekListesi = isIlce && a.secenekler.length === 0 ? ilceler.map((i) => i.ad) : a.secenekler;
+                    const varsayilanIslemSecenekleri = ["Sadece Pano", "Sadece Trafo", "Trafo + Pano"];
+                    const secenekListesi =
+                      isIlce && a.secenekler.length === 0
+                        ? ilceler.map((i) => i.ad)
+                        : isIslemTuru && a.secenekler.length === 0
+                        ? Array.from(new Set([ekFormData[a.alan_kodu] || "", ...varsayilanIslemSecenekleri].filter(Boolean)))
+                        : a.secenekler;
                     return (
                       <div key={a.alan_kodu}>
                         <label className="block text-xs font-medium text-slate-600 mb-1">
@@ -7191,11 +7198,20 @@ export default function PortalApp() {
                             </span>
                           )}
                         </label>
-                        {a.alan_tipi === "select" || isIlce ? (
+                        {a.alan_tipi === "select" || isIlce || isIslemTuru ? (
                           <select
                             value={ekFormData[a.alan_kodu] || (isIlce && kullanici.sorumlu_ilce_ad ? kullanici.sorumlu_ilce_ad : "")}
-                            onChange={(e) => setEkFormData({ ...ekFormData, [a.alan_kodu]: e.target.value })}
-                            className="w-full border border-slate-300 rounded-lg px-3 py-2"
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              const nextData = { ...ekFormData, [a.alan_kodu]: val };
+                              if (isIslemTuru && !val.toLocaleLowerCase("tr-TR").includes("pano")) {
+                                for (const f of tumModalAlanlar) {
+                                  if (isPanoSeriAlani(f)) nextData[f.alan_kodu] = "";
+                                }
+                              }
+                              setEkFormData(nextData);
+                            }}
+                            className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
                           >
                             <option value="">Seçiniz</option>
                             {secenekListesi.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
