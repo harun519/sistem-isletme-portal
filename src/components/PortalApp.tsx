@@ -2357,7 +2357,7 @@ export default function PortalApp() {
     setRaporOnizleme({
       data: {
         modul: "genel",
-        modulBaslik: "GENEL BAKIŞ ÖZET RAPORU",
+        modulBaslik: "DASHBOARD ÖZET RAPORU",
         altBaslik: "Tüm aktif modüllerin güncel kayıt özeti",
         headers,
         rows,
@@ -3319,23 +3319,53 @@ export default function PortalApp() {
   }
 
   function bosTabloIcerik(kod: string, ad: string, baslik: string, altMesaj: string) {
+    const isBuiltin = kod === "crm" || kod === "aydinlatma" || kod === "hucreler";
     return (
-      <div className="py-10 flex flex-col items-center justify-center gap-2.5 text-center">
-        <div className={`w-12 h-12 rounded-2xl border flex items-center justify-center opacity-60 ${modulIkonRenk(kod, ad).box}`}>
-          {modulIkonGetir(kod, ad, "w-6 h-6")}
+      <div className="py-12 px-4 flex flex-col items-center justify-center gap-3 text-center">
+        <div className={`w-14 h-14 rounded-2xl border flex items-center justify-center shadow-sm ${modulIkonRenk(kod, ad).box}`}>
+          {modulIkonGetir(kod, ad, "w-7 h-7")}
         </div>
-        <div>
-          <p className="text-sm font-semibold text-slate-600">{baslik}</p>
-          <p className="text-xs text-slate-400 mt-0.5">{altMesaj}</p>
+        <div className="max-w-sm">
+          <p className="text-sm font-bold text-slate-700">{baslik}</p>
+          <p className="text-xs text-slate-400 mt-1 leading-relaxed">{altMesaj}</p>
         </div>
-        {aktifFiltreVar && (
+        {aktifFiltreVar ? (
           <button
             type="button"
             onClick={tumFiltreleriTemizle}
-            className="mt-1 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 transition"
+            className="mt-1 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 transition"
           >
             <X className="w-3.5 h-3.5" /> Filtreleri Temizle
           </button>
+        ) : (
+          duzenlemeYetkili && (
+            <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => modalAc(kod)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white shadow-sm transition"
+              >
+                <Plus className="w-3.5 h-3.5" /> Yeni Kayıt
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (kod === "aydinlatma") {
+                    setExcelDosyaAdi("");
+                    setExcelSatirlar([]);
+                    setExcelHata(null);
+                    setExcelSonuc(null);
+                    setExcelModalAcik(true);
+                  } else {
+                    evrenselExcelAc(kod, ad, isBuiltin);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5" /> Excel Yükle
+              </button>
+            </div>
+          )
         )}
       </div>
     );
@@ -3947,12 +3977,19 @@ export default function PortalApp() {
             >
               {mobilMenuAcik ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
             </button>
-            <div className="p-1.5 sm:p-2 bg-amber-500 text-slate-950 rounded-lg shrink-0">
-              <Zap className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
-            </div>
-            <h1 className="text-sm sm:text-[15px] font-bold tracking-tight whitespace-nowrap truncate">
-              SİSTEM İŞLETME PORTALI
-            </h1>
+            <button
+              type="button"
+              onClick={() => sekmeSec("genel")}
+              title="Dashboard'a dön"
+              className="flex items-center gap-2.5 min-w-0 group focus:outline-none rounded-lg"
+            >
+              <div className="p-1.5 sm:p-2 bg-amber-500 group-hover:bg-amber-400 text-slate-950 rounded-lg shrink-0 transition">
+                <Zap className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
+              </div>
+              <h1 className="text-sm sm:text-[15px] font-bold tracking-tight whitespace-nowrap truncate group-hover:text-amber-300 transition">
+                SİSTEM İŞLETME PORTALI
+              </h1>
+            </button>
           </div>
 
           {/* Orta: Tek Kapsül Filtre & Arama Barı */}
@@ -4229,7 +4266,7 @@ export default function PortalApp() {
                 </p>
               )}
               {[
-                { id: "genel", label: "GENEL BAKIŞ", icon: <LayoutDashboard className="w-4 h-4 shrink-0" /> },
+                { id: "genel", label: "DASHBOARD", icon: <LayoutDashboard className="w-4 h-4 shrink-0" /> },
                 { id: "ilce_karnesi", label: "İLÇE KARNESİ", icon: <MapPin className="w-4 h-4 shrink-0" /> },
               ].map((item) => {
                 const aktif = aktifGorunum === item.id;
@@ -6557,23 +6594,60 @@ export default function PortalApp() {
           {/* YÖNETİM PANELİ (SADECE ADMİN) */}
           {aktifGorunum === "admin" && kullanici.rol === "admin" && (
             <div className="space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-xl font-bold text-slate-900">Yönetim Paneli</h2>
-                  <p className="text-sm text-slate-500">Açılır listeleri, yeni modül / sütunları ve işlem geçmişini kod yazmadan yönetin</p>
+              <div className="rounded-2xl bg-slate-900 border border-slate-800 px-5 py-4 shadow-sm flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-400/35 text-amber-400 flex items-center justify-center shrink-0">
+                    <Shield className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="text-base sm:text-lg font-bold text-white tracking-tight">Yönetim Paneli</h2>
+                    <p className="text-xs text-slate-400 truncate">Açılır listeleri, modül ve sütunları, işlem geçmişini ve çöp kutusunu tek yerden yönetin</p>
+                  </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button onClick={() => setAdminAltSekme("listeler")} className={`px-3.5 py-2 rounded-xl text-xs font-semibold ${adminAltSekme === "listeler" ? "bg-slate-900 text-white" : "bg-white border border-slate-200"}`}>
-                    Sabit Listeler
+                <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-800/90 border border-slate-700/80">
+                  <button
+                    type="button"
+                    onClick={() => setAdminAltSekme("listeler")}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                      adminAltSekme === "listeler"
+                        ? "bg-amber-500 text-slate-950 shadow-sm"
+                        : "text-slate-300 hover:text-white hover:bg-slate-700/60"
+                    }`}
+                  >
+                    <Layers className="w-3.5 h-3.5" /> Sabit Listeler
                   </button>
-                  <button onClick={() => setAdminAltSekme("tasarimci")} className={`px-3.5 py-2 rounded-xl text-xs font-semibold ${adminAltSekme === "tasarimci" ? "bg-amber-500 text-slate-950" : "bg-white border border-slate-200"}`}>
-                    Modül & Sütun Tasarımcısı
+                  <button
+                    type="button"
+                    onClick={() => setAdminAltSekme("tasarimci")}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                      adminAltSekme === "tasarimci"
+                        ? "bg-amber-500 text-slate-950 shadow-sm"
+                        : "text-slate-300 hover:text-white hover:bg-slate-700/60"
+                    }`}
+                  >
+                    <FolderPlus className="w-3.5 h-3.5" /> Modül &amp; Sütun Tasarımcısı
                   </button>
-                  <button onClick={() => setAdminAltSekme("loglar")} className={`px-3.5 py-2 rounded-xl text-xs font-semibold ${adminAltSekme === "loglar" ? "bg-slate-900 text-white" : "bg-white border border-slate-200"}`}>
-                    İşlem Geçmişi
+                  <button
+                    type="button"
+                    onClick={() => setAdminAltSekme("loglar")}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                      adminAltSekme === "loglar"
+                        ? "bg-amber-500 text-slate-950 shadow-sm"
+                        : "text-slate-300 hover:text-white hover:bg-slate-700/60"
+                    }`}
+                  >
+                    <History className="w-3.5 h-3.5" /> İşlem Geçmişi
                   </button>
-                  <button onClick={() => setAdminAltSekme("cop")} className={`px-3.5 py-2 rounded-xl text-xs font-semibold ${adminAltSekme === "cop" ? "bg-rose-600 text-white" : "bg-white border border-slate-200 text-rose-700"}`}>
-                    Çöp Kutusu
+                  <button
+                    type="button"
+                    onClick={() => setAdminAltSekme("cop")}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                      adminAltSekme === "cop"
+                        ? "bg-rose-600 text-white shadow-sm"
+                        : "text-rose-300 hover:text-rose-200 hover:bg-rose-500/15"
+                    }`}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Çöp Kutusu
                   </button>
                 </div>
               </div>
@@ -6598,7 +6672,7 @@ export default function PortalApp() {
                     <div className="space-y-2">
                       <div className="flex items-center justify-between gap-2">
                         <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                          Modül Sıralaması (Sol Menü &amp; Genel Bakış)
+                          Modül Sıralaması (Sol Menü &amp; Dashboard)
                         </p>
                         <span className="text-[10px] text-slate-400 font-medium">Sürükle-bırak</span>
                       </div>
@@ -8241,7 +8315,7 @@ export default function PortalApp() {
               {(() => {
                 const q = komutArama.trim().toLocaleLowerCase("tr-TR");
                 const modulListesi = [
-                  { id: "genel", label: "GENEL BAKIŞ", tip: "Özet" },
+                  { id: "genel", label: "DASHBOARD", tip: "Özet" },
                   { id: "ilce_karnesi", label: "İLÇE KARNESİ", tip: "Özet" },
                   { id: "crm", label: "CRM SÜREÇLERİ", tip: "Modül" },
                   { id: "aydinlatma", label: "BEKLEYEN AYDINLATMALAR", tip: "Modül" },
