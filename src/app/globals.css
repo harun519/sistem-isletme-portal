@@ -519,3 +519,35 @@ html.dark-portal form button.bg-slate-800:hover {
   background-color: #1d4ed8 !important;
   border-color: #60a5fa !important;
 }
+
+/* Yapışkan İşlem sütunu (açık ve koyu mod uyumlu) */
+tbody tr:nth-child(odd) td.sticky {
+  background-color: #ffffff !important;
+}
+tbody tr:nth-child(even) td.sticky {
+  background-color: #f1f5f9 !important;
+}
+tbody tr:hover td.sticky {
+  background-color: #e2e8f0 !important;
+}
+tbody tr:has(input[type="checkbox"]:checked) td.sticky {
+  background-color: #fde68a !important;
+}
+tbody tr:has(input[type="checkbox"]:checked):hover td.sticky {
+  background-color: #fcd34d !important;
+}
+
+html.dark-portal tbody tr:nth-child(odd) td.sticky {
+  background-color: #111a2e !important;
+  border-left: 1px solid #1e293b;
+}
+html.dark-portal tbody tr:nth-child(even) td.sticky {
+  background-color: #162238 !important;
+  border-left: 1px solid #1e293b;
+}
+html.dark-portal tbody tr:hover td.sticky {
+  background-color: #25344f !important;
+}
+html.dark-portal tbody tr:has(input[type="checkbox"]:checked) td.sticky {
+  background-color: #4a330c !important;
+}
