@@ -38,6 +38,7 @@ export async function POST(req: NextRequest) {
     const me = await getSessionUser();
     if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
 
+  if (me.rol === "izleyici") return NextResponse.json({ error: "Görüntüleyici rolü yalnızca okuma yapabilir." }, { status: 403 });
     const body = await req.json();
     const { ek_alanlar: post_ek_alanlar, sira_no, ilce_id, trafo_id, trafo_adi, hucre_tipi, durum, aciklama } = body;
     const sql = getSql();
@@ -70,6 +71,7 @@ export async function PATCH(req: NextRequest) {
     const me = await getSessionUser();
     if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
 
+  if (me.rol === "izleyici") return NextResponse.json({ error: "Görüntüleyici rolü yalnızca okuma yapabilir." }, { status: 403 });
     const body = await req.json();
     const { id, ids, ilce_id, trafo_id, trafo_adi, ek_alanlar, hucre_tipi, durum, aciklama, beklenen_guncelleme } = body;
     const targetIds: number[] = Array.isArray(ids) ? ids.map(Number).filter(Boolean) : id ? [Number(id)] : [];
@@ -134,6 +136,7 @@ export async function DELETE(req: NextRequest) {
     const me = await getSessionUser();
     if (!me) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
 
+  if (me.rol === "izleyici") return NextResponse.json({ error: "Görüntüleyici rolü yalnızca okuma yapabilir." }, { status: 403 });
     const { id, ids } = await req.json();
     const targetIds: number[] = Array.isArray(ids) ? ids.map(Number).filter(Boolean) : id ? [Number(id)] : [];
     if (targetIds.length === 0) return NextResponse.json({ error: "Kayıt ID zorunludur." }, { status: 400 });
