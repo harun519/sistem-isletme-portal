@@ -406,6 +406,7 @@ export default function PortalApp() {
   } | null>(null);
   const kaydetVeYeniRef = useRef(false);
   const [koyuMod, setKoyuMod] = useState(false);
+  const [profilMenuAcik, setProfilMenuAcik] = useState(false);
   const [seciliIds, setSeciliIds] = useState<number[]>([]);
   const [topluDurum, setTopluDurum] = useState("");
   const [topluAlanKod, setTopluAlanKod] = useState("");
@@ -3043,10 +3044,12 @@ export default function PortalApp() {
         setKomutAcik(false);
         setDetayHedef(null);
         setAcikIslemMenu(null);
+        setProfilMenuAcik(false);
       }
     }
     function disariTikla() {
       setAcikIslemMenu(null);
+      setProfilMenuAcik(false);
     }
     window.addEventListener("keydown", tusDinle);
     window.addEventListener("click", disariTikla);
@@ -3933,116 +3936,141 @@ export default function PortalApp() {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
       <header className="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30">
-        <div className="px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+        <div className="px-3 sm:px-5 h-14 flex items-center justify-between gap-2 sm:gap-3">
+          {/* Sol: Logo + Başlık */}
+          <div className="flex items-center gap-2.5 min-w-0 shrink-0">
             <button
+              type="button"
               onClick={() => setMobilMenuAcik(!mobilMenuAcik)}
-              className="lg:hidden p-2 rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700"
+              className="lg:hidden p-1.5 rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 transition"
               aria-label="Menü"
             >
               {mobilMenuAcik ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
             </button>
-            <div className="p-2 bg-amber-500 text-slate-950 rounded-lg">
-              <Zap className="w-5 h-5" />
+            <div className="p-1.5 sm:p-2 bg-amber-500 text-slate-950 rounded-lg shrink-0">
+              <Zap className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
             </div>
-            <div>
-              <h1 className="text-base sm:text-lg font-bold tracking-tight">SİSTEM İŞLETME PORTALI</h1>
-              <p className="text-xs text-slate-400 flex items-center gap-1.5 mt-0.5">
-                <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-300 text-[10px] font-bold shrink-0">
-                  {kullaniciBasHarf(kullanici.ad_soyad)}
-                </span>
-                <span className="text-slate-200 font-medium">{kullaniciDuzenliAd(kullanici.ad_soyad)}</span>
-                <span>•</span>
-                <span className="uppercase text-amber-300 font-semibold">{kullanici.rol}</span>
-                <span>{kullanici.sorumlu_ilce_ad ? `(${kullanici.sorumlu_ilce_ad})` : "(Tüm İlçeler)"}</span>
-              </p>
+            <h1 className="text-sm sm:text-[15px] font-bold tracking-tight whitespace-nowrap truncate">
+              SİSTEM İŞLETME PORTALI
+            </h1>
+          </div>
+
+          {/* Orta: Tek Kapsül Filtre & Arama Barı */}
+          <div className="flex items-center min-w-0">
+            <div className="inline-flex items-center h-9 rounded-xl bg-slate-800/90 border border-slate-700/90 divide-x divide-slate-700/80 shadow-inner overflow-hidden">
+              <div
+                className={`inline-flex items-center gap-1.5 h-full px-2.5 text-xs transition ${
+                  yilFiltre !== "TÜMÜ"
+                    ? "bg-amber-500/20 text-amber-200"
+                    : "text-slate-300 hover:bg-slate-800"
+                }`}
+                title="Tüm modüller için global yıl filtresi"
+              >
+                <Calendar className={`w-3.5 h-3.5 shrink-0 ${yilFiltre !== "TÜMÜ" ? "text-amber-300" : "text-slate-400"}`} />
+                <select
+                  value={yilFiltre}
+                  onChange={(e) => setYilFiltre(e.target.value)}
+                  className="bg-transparent outline-none font-medium text-xs cursor-pointer pr-0.5"
+                >
+                  <option value="TÜMÜ" className="bg-slate-900 text-slate-100">Tüm Yıllar</option>
+                  {yilSecenekleri.map((y) => (
+                    <option key={y} value={y} className="bg-slate-900 text-slate-100">
+                      {y}
+                    </option>
+                  ))}
+                </select>
+                {yilFiltre !== "TÜMÜ" && (
+                  <button
+                    type="button"
+                    onClick={() => setYilFiltre("TÜMÜ")}
+                    className="hover:text-white p-0.5 rounded transition"
+                    title="Yıl filtresini temizle"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+
+              <div
+                className={`hidden sm:inline-flex items-center gap-1.5 h-full px-2.5 text-xs transition ${
+                  ilceFiltre !== "TÜMÜ"
+                    ? "bg-amber-500/20 text-amber-200"
+                    : "text-slate-300 hover:bg-slate-800"
+                }`}
+                title="Tüm modüller için global ilçe odağı"
+              >
+                <MapPin className={`w-3.5 h-3.5 shrink-0 ${ilceFiltre !== "TÜMÜ" ? "text-amber-300" : "text-slate-400"}`} />
+                <select
+                  value={ilceFiltre}
+                  onChange={(e) => setIlceFiltre(e.target.value)}
+                  className="bg-transparent outline-none font-medium text-xs cursor-pointer pr-0.5 max-w-[130px]"
+                >
+                  <option value="TÜMÜ" className="bg-slate-900 text-slate-100">Tüm İlçeler</option>
+                  {ilceler.map((i) => (
+                    <option key={i.id} value={i.ad} className="bg-slate-900 text-slate-100">
+                      {i.ad}
+                    </option>
+                  ))}
+                </select>
+                {ilceFiltre !== "TÜMÜ" && (
+                  <button
+                    type="button"
+                    onClick={() => setIlceFiltre("TÜMÜ")}
+                    className="hover:text-white p-0.5 rounded transition"
+                    title="İlçe filtresini temizle"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setKomutArama("");
+                  setKomutAcik(true);
+                }}
+                className="inline-flex items-center gap-1.5 h-full px-3 text-xs text-slate-200 hover:bg-slate-700/80 transition whitespace-nowrap"
+                title="Hızlı geçiş ve arama (Ctrl+K)"
+              >
+                <Search className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <span className="hidden md:inline">Ara</span>
+                <kbd className="hidden xl:inline text-[10px] px-1.5 py-0.5 rounded bg-slate-900/90 border border-slate-600 text-slate-400">
+                  Ctrl+K
+                </kbd>
+              </button>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <div
-              className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg border transition ${
-                yilFiltre !== "TÜMÜ"
-                  ? "bg-amber-500/20 border-amber-400/80 text-amber-200 ring-1 ring-amber-400/40"
-                  : "bg-slate-800 border-slate-700 text-slate-300"
-              }`}
-              title="Tüm modüller için global yıl filtresi"
-            >
-              <Calendar className={`w-3.5 h-3.5 shrink-0 ${yilFiltre !== "TÜMÜ" ? "text-amber-300" : "text-slate-400"}`} />
-              <select
-                value={yilFiltre}
-                onChange={(e) => setYilFiltre(e.target.value)}
-                className="bg-transparent outline-none font-medium text-xs cursor-pointer pr-1"
+          {/* Sağ: Durum Noktası + Koyu Mod + Yenile + Yönetim Paneli + Profil Menüsü */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            {cevrimici ? (
+              <span
+                className="hidden sm:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-xs font-medium whitespace-nowrap"
+                title={sonYenileme ? `Neon Canlı • Son yenileme: ${sonYenileme}` : "Veritabanı bağlantısı aktif"}
               >
-                <option value="TÜMÜ" className="bg-slate-900 text-slate-100">Tüm Yıllar</option>
-                {yilSecenekleri.map((y) => (
-                  <option key={y} value={y} className="bg-slate-900 text-slate-100">
-                    {y}
-                  </option>
-                ))}
-              </select>
-              {yilFiltre !== "TÜMÜ" && (
-                <button
-                  onClick={() => setYilFiltre("TÜMÜ")}
-                  className="hover:text-white p-0.5 rounded transition"
-                  title="Yıl filtresini temizle"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              )}
-            </div>
-
-            <div
-              className={`hidden sm:inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg border transition ${
-                ilceFiltre !== "TÜMÜ"
-                  ? "bg-amber-500/20 border-amber-400/80 text-amber-200 ring-1 ring-amber-400/40"
-                  : "bg-slate-800 border-slate-700 text-slate-300"
-              }`}
-              title="Tüm modüller için global ilçe odağı"
-            >
-              <MapPin className={`w-3.5 h-3.5 shrink-0 ${ilceFiltre !== "TÜMÜ" ? "text-amber-300" : "text-slate-400"}`} />
-              <select
-                value={ilceFiltre}
-                onChange={(e) => setIlceFiltre(e.target.value)}
-                className="bg-transparent outline-none font-medium text-xs cursor-pointer pr-1 max-w-[140px]"
+                <span className="relative flex h-2 w-2 shrink-0">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
+                </span>
+                <span className="hidden md:inline">Neon</span>
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => kullanici && verileriYukle(kullanici)}
+                className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-full bg-rose-500/20 text-rose-200 border border-rose-500/40 text-xs font-semibold hover:bg-rose-500/30 transition whitespace-nowrap"
+                title="İnternet bağlantısı yok — tekrar denemek için tıklayın"
               >
-                <option value="TÜMÜ" className="bg-slate-900 text-slate-100">Tüm İlçeler</option>
-                {ilceler.map((i) => (
-                  <option key={i.id} value={i.ad} className="bg-slate-900 text-slate-100">
-                    {i.ad}
-                  </option>
-                ))}
-              </select>
-              {ilceFiltre !== "TÜMÜ" && (
-                <button
-                  onClick={() => setIlceFiltre("TÜMÜ")}
-                  className="hover:text-white p-0.5 rounded transition"
-                  title="İlçe filtresini temizle"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              )}
-            </div>
-
-            <button
-              onClick={() => {
-                setKomutArama("");
-                setKomutAcik(true);
-              }}
-              className="inline-flex items-center gap-2 text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg border border-slate-700 transition"
-              title="Hızlı geçiş ve arama (Ctrl+K)"
-            >
-              <Search className="w-3.5 h-3.5 text-amber-400" />
-              <span className="hidden sm:inline">Hızlı Ara</span>
-              <kbd className="hidden md:inline text-[10px] px-1.5 py-0.5 rounded bg-slate-900 border border-slate-600 text-slate-400">
-                Ctrl+K
-              </kbd>
-            </button>
+                <span className="h-2 w-2 rounded-full bg-rose-400 shrink-0" />
+                <span className="hidden sm:inline">Çevrimdışı</span>
+              </button>
+            )}
 
             <button
               type="button"
               onClick={koyuModDegistir}
-              className="inline-flex items-center justify-center p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 transition"
+              className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 transition"
               title={koyuMod ? "Açık Moda Geç" : "Koyu Moda Geç"}
               aria-label={koyuMod ? "Açık Moda Geç" : "Koyu Moda Geç"}
             >
@@ -4051,82 +4079,122 @@ export default function PortalApp() {
 
             <button
               type="button"
-              onClick={() => setKisayolModalAcik(true)}
-              className="hidden sm:inline-flex items-center justify-center w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-bold transition"
-              title="Klavye kısayolları (?)"
-              aria-label="Klavye kısayolları"
+              onClick={() => verileriYukle(kullanici)}
+              title={sonYenileme ? `Verileri yenile (Son güncelleme: ${sonYenileme})` : "Verileri yenile"}
+              aria-label="Verileri yenile"
+              className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
             >
-              ?
+              <RefreshCw className={`w-3.5 h-3.5 ${yukleniyor ? "animate-spin" : ""}`} />
             </button>
-
-            {cevrimici ? (
-              <span className="hidden md:inline-flex items-center gap-1.5 text-xs bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 px-2.5 py-1.5 rounded-full" title="Veritabanı bağlantısı aktif">
-                <span className="relative flex h-2 w-2 shrink-0">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
-                </span>
-                <Database className="w-3.5 h-3.5" /> Neon Canlı
-              </span>
-            ) : (
-              <button
-                type="button"
-                onClick={() => kullanici && verileriYukle(kullanici)}
-                className="inline-flex items-center gap-1.5 text-xs bg-rose-500/20 text-rose-200 border border-rose-500/40 px-2.5 py-1.5 rounded-full font-semibold hover:bg-rose-500/30 transition"
-                title="İnternet bağlantısı yok — tekrar denemek için tıklayın"
-              >
-                <span className="h-2 w-2 rounded-full bg-rose-400 shrink-0" />
-                <AlertTriangle className="w-3.5 h-3.5" /> Çevrimdışı
-              </button>
-            )}
 
             {kullanici.rol === "admin" && (
               <button
+                type="button"
                 onClick={() => sekmeSec("admin")}
-                className={`inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border transition ${
+                title="Yönetim Paneli"
+                className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-xs transition whitespace-nowrap ${
                   aktifGorunum === "admin"
                     ? "bg-amber-500 text-slate-950 border-amber-400 font-semibold"
                     : "bg-slate-800 hover:bg-slate-700 text-amber-300 border-slate-700"
                 }`}
               >
-                <Shield className="w-3.5 h-3.5" />
-                <span>Yönetim Paneli</span>
+                <Shield className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden lg:inline">Yönetim Paneli</span>
               </button>
             )}
 
-            <button
-              onClick={() => {
-                setSifreHata(null);
-                setSifreBasari(null);
-                setMevcutSifre("");
-                setYeniSifre("");
-                setYeniSifreTekrar("");
-                setSifreModalAcik(true);
-              }}
-              className="inline-flex items-center gap-1.5 text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg border border-slate-700 transition"
-            >
-              <KeyRound className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Şifre Değiştir</span>
-            </button>
+            <div className="relative" onClick={(e) => e.stopPropagation()}>
+              <button
+                type="button"
+                onClick={() => setProfilMenuAcik((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 h-8 pl-1.5 pr-2 rounded-lg border transition ${
+                  profilMenuAcik
+                    ? "bg-slate-700 border-amber-400/60"
+                    : "bg-slate-800 hover:bg-slate-700 border-slate-700"
+                }`}
+                title={`${kullaniciDuzenliAd(kullanici.ad_soyad)} (${kullanici.rol})`}
+                aria-expanded={profilMenuAcik}
+                aria-haspopup="menu"
+              >
+                <span className="inline-flex items-center justify-center w-[22px] h-[22px] rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-300 text-[10px] font-bold shrink-0">
+                  {kullaniciBasHarf(kullanici.ad_soyad)}
+                </span>
+                <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform ${profilMenuAcik ? "rotate-180" : ""}`} />
+              </button>
 
-            <button
-              onClick={() => verileriYukle(kullanici)}
-              title={sonYenileme ? `Verileri yenile (Son güncelleme: ${sonYenileme})` : "Verileri yenile"}
-              className="inline-flex items-center gap-1.5 text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg border border-slate-700 transition"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${yukleniyor ? "animate-spin" : ""}`} />
-              <span className="hidden sm:inline">Yenile</span>
-              {sonYenileme && (
-                <span className="hidden xl:inline text-[10px] text-slate-400 tabular-nums">{sonYenileme}</span>
+              {profilMenuAcik && (
+                <div
+                  role="menu"
+                  className="absolute right-0 top-full mt-2 w-64 rounded-xl bg-slate-900 border border-slate-700 shadow-2xl overflow-hidden z-50"
+                >
+                  <div className="px-3.5 py-3 bg-slate-800/70 border-b border-slate-800 flex items-center gap-2.5">
+                    <span className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-300 text-xs font-bold shrink-0">
+                      {kullaniciBasHarf(kullanici.ad_soyad)}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-slate-100 truncate">
+                        {kullaniciDuzenliAd(kullanici.ad_soyad)}
+                      </div>
+                      <div className="text-[11px] text-slate-400 flex items-center gap-1.5 mt-0.5 truncate">
+                        <span className="uppercase text-amber-300 font-semibold">{kullanici.rol}</span>
+                        <span>•</span>
+                        <span className="truncate">{kullanici.sorumlu_ilce_ad || "Tüm İlçeler"}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="py-1.5">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setProfilMenuAcik(false);
+                        setSifreHata(null);
+                        setSifreBasari(null);
+                        setMevcutSifre("");
+                        setYeniSifre("");
+                        setYeniSifreTekrar("");
+                        setSifreModalAcik(true);
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-200 hover:bg-slate-800 transition text-left"
+                    >
+                      <KeyRound className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span>Şifre Değiştir</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setProfilMenuAcik(false);
+                        setKisayolModalAcik(true);
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-200 hover:bg-slate-800 transition text-left"
+                    >
+                      <span className="inline-flex items-center justify-center w-3.5 h-3.5 rounded border border-slate-500 text-[10px] font-bold text-slate-400 shrink-0">
+                        ?
+                      </span>
+                      <span>Yardım / Kısayollar</span>
+                    </button>
+
+                    <div className="my-1 border-t border-slate-800" />
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setProfilMenuAcik(false);
+                        cikisYap();
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-rose-300 hover:bg-rose-500/15 transition text-left"
+                    >
+                      <LogOut className="w-3.5 h-3.5 shrink-0" />
+                      <span>Çıkış Yap</span>
+                    </button>
+                  </div>
+                </div>
               )}
-            </button>
-
-            <button
-              onClick={cikisYap}
-              className="inline-flex items-center gap-1.5 text-xs bg-rose-600/20 hover:bg-rose-600/30 text-rose-200 px-3 py-1.5 rounded-lg border border-rose-500/30 transition"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Çıkış</span>
-            </button>
+            </div>
           </div>
         </div>
         {yukleniyor && (
