@@ -4983,7 +4983,7 @@ export default function PortalApp() {
                   </div>
                 )}
                 {(() => { const c = renderIlceCipleri(yilCrmler); const ids = filtreliCrm.map((r) => r.id); const hepsiSecili = ids.length > 0 && ids.every((id) => seciliIds.includes(id)); if (!c && !(duzenlemeYetkili && ids.length > 0)) return null; return <div className="px-3.5 py-2 bg-slate-50/70 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2">{c || <span />}{duzenlemeYetkili && ids.length > 0 && <button type="button" onClick={() => toggleTumunuSec(ids)} className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition shrink-0 ${hepsiSecili ? "bg-slate-900 text-amber-300 border-slate-900" : "bg-white hover:bg-slate-100 text-slate-700 border-slate-300"}`}>{hepsiSecili ? "Seçimi Kaldır" : `Tümünü Seç (${ids.length})`}</button>}</div>; })()}
-                <div className="overflow-auto max-h-[calc(100vh-340px)] min-h-[280px]">
+                <div className="overflow-auto max-h-[calc(100vh-285px)] min-h-[280px]">
                   <table className="w-full min-w-max text-sm text-left whitespace-nowrap">
                     <thead className="sticky top-0 z-20 bg-slate-800 text-slate-100 text-[11px] font-bold tracking-wider uppercase select-none border-b-2 border-sky-400 [&_tr]:divide-x [&_tr]:divide-slate-700/80">
                       <tr>
@@ -5296,7 +5296,7 @@ export default function PortalApp() {
                   </div>
                 )}
                 {(() => { const c = renderIlceCipleri(yilAydinlatmalar); const ids = filtreliAydinlatma.map((r) => r.id); const hepsiSecili = ids.length > 0 && ids.every((id) => seciliIds.includes(id)); if (!c && !(duzenlemeYetkili && ids.length > 0)) return null; return <div className="px-3.5 py-2 bg-slate-50/70 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2">{c || <span />}{duzenlemeYetkili && ids.length > 0 && <button type="button" onClick={() => toggleTumunuSec(ids)} className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition shrink-0 ${hepsiSecili ? "bg-slate-900 text-amber-300 border-slate-900" : "bg-white hover:bg-slate-100 text-slate-700 border-slate-300"}`}>{hepsiSecili ? "Seçimi Kaldır" : `Tümünü Seç (${ids.length})`}</button>}</div>; })()}
-                <div className="overflow-auto max-h-[calc(100vh-340px)] min-h-[280px]">
+                <div className="overflow-auto max-h-[calc(100vh-285px)] min-h-[280px]">
                   <table className="w-full min-w-max text-sm text-left whitespace-nowrap">
                     <thead className="sticky top-0 z-20 bg-slate-800 text-slate-100 text-[11px] font-bold tracking-wider uppercase select-none border-b-2 border-amber-400 [&_tr]:divide-x [&_tr]:divide-slate-700/80">
                       <tr>
@@ -5573,7 +5573,7 @@ export default function PortalApp() {
                   </div>
                 )}
                 {(() => { const c = renderIlceCipleri(yilHucreler); const ids = filtreliHucreler.map((r) => r.id); const hepsiSecili = ids.length > 0 && ids.every((id) => seciliIds.includes(id)); if (!c && !(duzenlemeYetkili && ids.length > 0)) return null; return <div className="px-3.5 py-2 bg-slate-50/70 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2">{c || <span />}{duzenlemeYetkili && ids.length > 0 && <button type="button" onClick={() => toggleTumunuSec(ids)} className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition shrink-0 ${hepsiSecili ? "bg-slate-900 text-amber-300 border-slate-900" : "bg-white hover:bg-slate-100 text-slate-700 border-slate-300"}`}>{hepsiSecili ? "Seçimi Kaldır" : `Tümünü Seç (${ids.length})`}</button>}</div>; })()}
-                <div className="overflow-auto max-h-[calc(100vh-340px)] min-h-[280px]">
+                <div className="overflow-auto max-h-[calc(100vh-285px)] min-h-[280px]">
                   <table className="w-full min-w-max text-sm text-left whitespace-nowrap">
                     <thead className="sticky top-0 z-20 bg-slate-800 text-slate-100 text-[11px] font-bold tracking-wider uppercase select-none border-b-2 border-rose-400 [&_tr]:divide-x [&_tr]:divide-slate-700/80">
                       <tr>
@@ -6437,7 +6437,7 @@ export default function PortalApp() {
                     );
                   })()}
                   {(() => { const c = renderIlceCipleri(dinamikKayitlar); const ids = filtreliDinamik.map((r) => r.id); const hepsiSecili = ids.length > 0 && ids.every((id) => seciliIds.includes(id)); if (!c && !(duzenlemeYetkili && ids.length > 0)) return null; return <div className="px-3.5 py-2 bg-slate-50/70 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2">{c || <span />}{duzenlemeYetkili && ids.length > 0 && <button type="button" onClick={() => toggleTumunuSec(ids)} className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition shrink-0 ${hepsiSecili ? "bg-slate-900 text-amber-300 border-slate-900" : "bg-white hover:bg-slate-100 text-slate-700 border-slate-300"}`}>{hepsiSecili ? "Seçimi Kaldır" : `Tümünü Seç (${ids.length})`}</button>}</div>; })()}
-                <div className="overflow-auto max-h-[calc(100vh-340px)] min-h-[280px]">
+                <div className="overflow-auto max-h-[calc(100vh-285px)] min-h-[280px]">
                   <table className="w-full min-w-max text-sm text-left whitespace-nowrap">
                     <thead className="sticky top-0 z-20 bg-slate-800 text-slate-100 text-[11px] font-bold tracking-wider uppercase select-none border-b-2 border-emerald-400 [&_tr]:divide-x [&_tr]:divide-slate-700/80">
                       <tr>
