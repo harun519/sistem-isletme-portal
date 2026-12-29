@@ -6575,14 +6575,6 @@ export default function PortalApp() {
                   <button onClick={() => setAdminAltSekme("cop")} className={`px-3.5 py-2 rounded-xl text-xs font-semibold ${adminAltSekme === "cop" ? "bg-rose-600 text-white" : "bg-white border border-slate-200 text-rose-700"}`}>
                     Çöp Kutusu
                   </button>
-                  <a
-                    href="https://balikesir-sistem-isletme.vercel.app/kullanicilar"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold px-4 py-2 rounded-xl"
-                  >
-                    <Users className="w-4 h-4" /> Merkezi Kullanıcı Yönetimi ↗
-                  </a>
                 </div>
               </div>
 
