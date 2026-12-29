@@ -3959,7 +3959,7 @@ export default function PortalApp() {
     );
   }
 
-  const duzenlemeYetkili = true;
+  const duzenlemeYetkili = kullanici.rol === "admin" || kullanici.rol === "operator";
   const toplamAktifModul = 4 + dinamikModuller.length;
   const ozelModulObj = dinamikModuller.find((m) => m.modul_kodu === aktifGorunum);
 
